@@ -1,6 +1,8 @@
 {
   "name": "innkeep-api",
-  "main": "src/index.ts",
+  "main": "src/worker.ts",
+  "rules": [{ "type": "Text", "globs": ["**/*.yaml"], "fallthrough": true }],
+  "workflows": [{ "name": "innkeep-n8n", "binding": "PROVISION", "class_name": "ProvisionN8n" }],
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,

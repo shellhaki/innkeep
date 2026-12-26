@@ -21,3 +21,13 @@ Both endpoints require an HS256 bearer JWT signed with SERVICE_SECRET. Set issue
 | GET | /users/:id/machines | Returns a machines array of id, name, status, region and isolated. Returns 404 when unconnected. |
 
 A mismatched subject returns 403. A Boxd failure returns 502. Neither endpoint returns upstream errors, keys or ciphertext. Listing uses inventory only and never executes commands on a machine.
+
+## Provisioning n8n
+
+POST `/users/:id/services/n8n` with a fresh UUID in the Idempotency-Key header. Reuse it when retrying the same request. A 202 response identifies the service. A 503 during dispatch means retry with the same key. Replacing the Boxd connection is blocked while setup or cleanup is active.
+
+GET `/users/:id/services/:serviceId` returns the state and completed steps. Only a ready service includes a URL. Provisioning requires an isolated, unshared machine with Boxd sign-in explicitly enabled on its only HTTPS route. The owner signs into Boxd to complete n8n setup. Anonymous webhook delivery is unavailable on this private route.
+
+The machine starts with a one-hour deletion timer. The workflow clears it after successful readiness checks. On failure it records cleanup_required, locates the machine by its unique service label and generated name, and checks deletion before marking the service failed. Check Boxd and the job record if cleanup_required persists.
+
+Local verification used Wrangler Workflows, temporary Postgres and a fake Boxd SDK. The image and proxy have not yet been tested together on a real machine.

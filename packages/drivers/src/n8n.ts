@@ -1,0 +1,87 @@
+import { Boxd } from "@boxd-sh/sdk/web"
+
+const launch = `cd /home/boxd/innkeep && (
+  flock -n 9 || exit 0
+  docker compose up -d > launch.log 2>&1
+  echo $? > result
+) 9>launch.lock </dev/null >/dev/null 2>&1 &`
+
+export function n8nDriver(apiKey: string, serviceId: string) {
+  const { machines, orgs } = new Boxd({ apiKey })
+  const name = "ik-" + serviceId.replaceAll("-", "").slice(0, 16)
+
+  async function find() {
+    const list = await machines.list({ region: "all", labels: { innkeep: serviceId } })
+    if (list.unavailable.length || list.elsewhere.length || list.length > 1) throw new Error("Ambiguous inventory")
+    const machine = list[0]
+    if (machine && (
+      machine.labels.innkeep !== serviceId || machine.name !== name ||
+      machine.shared || !machine.networking.isolated
+    )) throw new Error("Unexpected service machine")
+    return machine
+  }
+
+  async function owned(id: string) {
+    const machine = await find()
+    if (!machine || machine.id !== id) throw new Error("Service machine missing")
+    return machine
+  }
+
+  async function privateProxy(id: string) {
+    const routes = await machines.proxies.list(id)
+    if (routes.length !== 1 || !routes[0]?.isDefault || !routes[0].auth ||
+      routes[0].authSetting !== "on" || routes[0].port !== 5678) throw new Error("Unsafe proxy")
+  }
+
+  return {
+    async allocate() {
+      const existing = await find()
+      if (existing) return existing.id
+      const limit = await orgs.getMachineLimit()
+      if (limit.vmCount >= limit.maxVms) throw new Error("Machine limit reached")
+      const machine = await machines.create({
+        name, isolated: true, shared: false, labels: { innkeep: serviceId },
+        config: { autoSuspendTimeout: 0 }, deleteAfter: 3600,
+      })
+      return machine.id
+    },
+    async secure(id: string) {
+      await owned(id)
+      await machines.waitUntilReady(id)
+      await machines.proxies.setAuth(id, "on")
+      await machines.proxies.setPort(id, 5678)
+      await privateProxy(id)
+    },
+    async start(id: string, compose: string) {
+      const machine = await owned(id)
+      await privateProxy(id)
+      const origin = new URL(machine.access.url)
+      if (origin.protocol !== "https:" || !origin.hostname.endsWith(".boxd.sh")) throw new Error("Unexpected origin")
+      const dir = await machines.exec(id, { command: ["mkdir", "-p", "/home/boxd/innkeep"] })
+      if (!dir.success) throw new Error("Setup failed")
+      await machines.files.upload(id, "/home/boxd/innkeep/compose.yaml", compose)
+      await machines.files.upload(id, "/home/boxd/innkeep/.env", "ORIGIN=" + origin.origin + "\n")
+      const result = await machines.exec(id, { command: launch })
+      if (!result.success) throw new Error("Launch failed")
+    },
+    async healthy(id: string) {
+      const machine = await owned(id)
+      await privateProxy(id)
+      const result = await machines.exec(id, {
+        command: ["curl", "-fsS", "--max-time", "3", "http://127.0.0.1:5678/healthz/readiness"],
+      })
+      if (!result.success || JSON.parse(result.stdout).status !== "ok") throw new Error("Not ready")
+      return machine.access.url
+    },
+    async retain(id: string) {
+      await owned(id)
+      await machines.setDeleteAfter(id, 0)
+    },
+    async cleanup() {
+      const machine = await find()
+      if (!machine) return
+      await machines.delete(machine.id)
+      if (await find()) throw new Error("Deletion pending")
+    },
+  }
+}

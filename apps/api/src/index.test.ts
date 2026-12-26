@@ -21,7 +21,11 @@ beforeEach(() => {
   vi.resetAllMocks()
   rows.clear()
   vi.mocked(connect).mockResolvedValue({
-    async save(id, key) { rows.set(id, key) },
+    services: vi.fn(),
+    async save(id, key) {
+      rows.set(id, key)
+      return true
+    },
     async read(id) { return rows.get(id) },
     close,
   })
@@ -73,4 +77,16 @@ it("rejects malformed and oversized keys before contacting Boxd", async () => {
   expect((await request("PUT", user, user, 30, "invalid")).status).toBe(400)
   expect((await request("PUT", user, user, 30, "a".repeat(1200))).status).toBe(413)
   expect(listMachines).not.toHaveBeenCalled()
+})
+
+it.each(["GET", "POST"])("refuses cross-user service %s", async method => {
+  const token = await sign({
+    iss: "innkeep-web", aud: "innkeep-api", sub: other, exp: Math.floor(Date.now() / 1000) + 30,
+  }, env.SERVICE_SECRET, "HS256")
+  const path = method === "POST" ? "n8n" : crypto.randomUUID()
+  const result = await app.request(`/users/${user}/services/${path}`, {
+    method, headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": crypto.randomUUID() },
+  }, env)
+  expect(result.status).toBe(403)
+  expect(connect).not.toHaveBeenCalled()
 })

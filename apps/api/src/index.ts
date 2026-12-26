@@ -6,7 +6,8 @@ import { verify } from "hono/jwt"
 import { z } from "zod"
 import { openKey, seal } from "./keys"
 
-type Bindings = {
+export type Bindings = {
+  PROVISION: Workflow<import("./workflow").Provision>
   DB: { connectionString: string }
   KEYRING: string
   SERVICE_SECRET: string
@@ -46,7 +47,7 @@ app.put("/users/:id/boxd", bodyLimit({ maxSize: 1024, onError: c => c.body(null,
   }
   const db = await connect(c.env.DB.connectionString)
   try {
-    await db.save(userId, key)
+    if (!await db.save(userId, key)) return c.json({ error: "provisioning_active" }, 409)
     return c.body(null, 204)
   } finally {
     await db.close()
@@ -64,6 +65,37 @@ app.get("/users/:id/machines", async c => {
   } catch {
     return c.json({ error: "boxd_unavailable" }, 502)
   }
+})
+
+app.post("/users/:id/services/n8n", async c => {
+  const requestId = z.uuid().safeParse(c.req.header("Idempotency-Key"))
+  if (!requestId.success) return c.json({ error: "missing_request_id" }, 400)
+  const userId = c.get("userId")
+  const db = await connect(c.env.DB.connectionString)
+  const service = await db.services(userId).reserve(requestId.data).finally(db.close)
+  if (!service) return c.json({ error: "not_connected" }, 404)
+  if (service.state === "pending") {
+    try {
+      await c.env.PROVISION.create({ id: service.id, params: { userId, serviceId: service.id } })
+    } catch {
+      try {
+        const existing = await c.env.PROVISION.get(service.id)
+        await existing.status()
+      } catch {
+        return c.json({ error: "retry_with_same_id" }, 503)
+      }
+    }
+  }
+  return c.json(service, 202)
+})
+
+app.get("/users/:id/services/:serviceId", async c => {
+  const serviceId = z.uuid().safeParse(c.req.param("serviceId"))
+  if (!serviceId.success) return c.body(null, 400)
+  const db = await connect(c.env.DB.connectionString)
+  const service = await db.services(c.get("userId")).get(serviceId.data).finally(db.close)
+  if (!service) return c.body(null, 404)
+  return c.json(service)
 })
 
 export default app

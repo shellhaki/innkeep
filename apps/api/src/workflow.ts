@@ -1,0 +1,57 @@
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers"
+import { connect } from "@innkeep/db"
+import { n8nDriver } from "@innkeep/drivers"
+import compose from "../../../templates/n8n/compose.yaml"
+import type { Bindings } from "./index"
+import { openKey } from "./keys"
+
+export type Provision = { userId: string; serviceId: string }
+
+export class ProvisionN8n extends WorkflowEntrypoint<Bindings, Provision> {
+  async run(event: WorkflowEvent<Provision>, step: WorkflowStep) {
+    const { userId, serviceId } = event.payload
+    const execute = (name: string, task: (driver: ReturnType<typeof n8nDriver>) => Promise<string>) =>
+      step.do(name, { retries: { limit: name === "health" ? 40 : 3, delay: "5 seconds" } }, async () => {
+        const db = await connect(this.env.DB.connectionString)
+        try {
+          const services = db.services(userId)
+          await services.progress(serviceId, name, false)
+          const key = await db.read(userId)
+          if (!key) throw new Error("Disconnected")
+          const driver = n8nDriver(await openKey(this.env.KEYRING, userId, key), serviceId)
+          const result = await task(driver)
+          if (name === "allocate") await services.update(serviceId, "pending", result)
+          await services.progress(serviceId, name, true)
+          return result
+        } catch {
+          throw new Error("Provisioning step failed")
+        } finally {
+          await db.close()
+        }
+      })
+
+    const finish = (state: "ready" | "failed" | "cleanup_required", url?: string) =>
+      step.do("record " + state, async () => {
+        const db = await connect(this.env.DB.connectionString)
+        try {
+          await db.services(userId).update(serviceId, state, undefined, url)
+        } finally {
+          await db.close()
+        }
+      })
+
+    try {
+      const id = await execute("allocate", driver => driver.allocate())
+      await execute("secure", async driver => { await driver.secure(id); return id })
+      await execute("start", async driver => { await driver.start(id, compose); return id })
+      const url = await execute("health", driver => driver.healthy(id))
+      await execute("retain", async driver => { await driver.retain(id); return id })
+      await finish("ready", url)
+    } catch {
+      await finish("cleanup_required")
+      await execute("cleanup", async driver => { await driver.cleanup(); return "removed" })
+      await finish("failed")
+      throw new Error("Service creation failed")
+    }
+  }
+}

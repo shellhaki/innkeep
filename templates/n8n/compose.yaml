@@ -1,0 +1,17 @@
+name: innkeep
+services:
+  n8n:
+    image: n8nio/n8n:2.50.20@sha256:3c9a1d50887db9e6b4ba90cc68528c92ec0bf13527be0ad9ef3220434e456899
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_PROXY_HOPS: "1"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_EDITOR_BASE_URL: ${ORIGIN:?}
+      WEBHOOK_URL: ${ORIGIN:?}
+    volumes:
+      - data:/home/node/.n8n
+volumes:
+  data:

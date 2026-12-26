@@ -1,0 +1,88 @@
+import { beforeEach, expect, it, vi } from "vitest"
+import { n8nDriver } from "./n8n"
+
+const service = crypto.randomUUID()
+const id = crypto.randomUUID()
+const machine = {
+  id, labels: { innkeep: service }, name: "ik-" + service.replaceAll("-", "").slice(0, 16),
+  networking: { isolated: true }, shared: false, access: { url: "https://example.boxd.sh" },
+}
+const route = { isDefault: true, auth: true, authSetting: "on", port: 5678 }
+const result = { success: true, stdout: '{"status":"ok"}' }
+
+function fake() {
+  let exists = false
+  return {
+    orgs: { getMachineLimit: vi.fn(async () => ({ vmCount: 0, maxVms: 2 })) },
+    machines: {
+      list: vi.fn(async () => Object.assign(exists ? [machine] : [], { unavailable: [], elsewhere: [] })),
+      create: vi.fn(async () => { exists = true; return machine }),
+      waitUntilReady: vi.fn(),
+      proxies: { list: vi.fn(async () => [route]), setAuth: vi.fn(), setPort: vi.fn() },
+      files: { upload: vi.fn() },
+      exec: vi.fn(async () => result),
+      setDeleteAfter: vi.fn(),
+      delete: vi.fn(async () => { exists = false }),
+    },
+  }
+}
+
+let client: ReturnType<typeof fake>
+vi.mock("@boxd-sh/sdk/web", () => ({ Boxd: class { constructor() { return client } } }))
+beforeEach(() => { client = fake() })
+
+it("reconciles a lost allocation result without creating another machine", async () => {
+  const driver = n8nDriver("fake", service)
+  const create = client.machines.create.getMockImplementation()!
+  client.machines.create.mockImplementationOnce(async () => {
+    await create()
+    throw new Error("lost")
+  })
+  await expect(driver.allocate()).rejects.toThrow()
+  expect(await driver.allocate()).toBe(id)
+  expect(client.machines.create).toHaveBeenCalledTimes(1)
+  await driver.cleanup()
+  await driver.cleanup()
+  expect(client.machines.delete).toHaveBeenCalledTimes(1)
+})
+
+it("refuses to allocate at capacity", async () => {
+  client.orgs.getMachineLimit.mockResolvedValue({ vmCount: 2, maxVms: 2 })
+  await expect(n8nDriver("fake", service).allocate()).rejects.toThrow()
+  expect(client.machines.create).not.toHaveBeenCalled()
+})
+
+it("never launches or discloses a URL with an unauthenticated proxy", async () => {
+  const driver = n8nDriver("fake", service)
+  await driver.allocate()
+  client.machines.proxies.list.mockResolvedValue([{ ...route, auth: false }])
+  await expect(driver.secure(id)).rejects.toThrow()
+  await expect(driver.start(id, "compose")).rejects.toThrow()
+  await expect(driver.healthy(id)).rejects.toThrow()
+  expect(client.machines.exec).not.toHaveBeenCalled()
+})
+
+it.each(["secure", "start", "health", "retain", "cleanup"])("recovers from a transient %s failure", async stage => {
+  const driver = n8nDriver("fake", service)
+  const { machines } = client
+  await driver.allocate()
+  const failure = new Error("temporary")
+  const actions = {
+    secure: () => driver.secure(id),
+    start: () => driver.start(id, "compose"),
+    health: () => driver.healthy(id),
+    retain: () => driver.retain(id),
+    cleanup: () => driver.cleanup(),
+  }
+  if (stage === "secure") machines.proxies.setPort.mockRejectedValueOnce(failure)
+  if (stage === "start") machines.files.upload.mockRejectedValueOnce(failure)
+  if (stage === "retain") machines.setDeleteAfter.mockRejectedValueOnce(failure)
+  if (stage === "cleanup") machines.delete.mockRejectedValueOnce(failure)
+  for (const [name, action] of Object.entries(actions)) {
+    if (stage === "health" && name === stage) machines.exec.mockRejectedValueOnce(failure)
+    if (name === stage) await expect(action()).rejects.toThrow()
+    await action()
+  }
+  expect(machines.create).toHaveBeenCalledTimes(1)
+  expect(await machines.list()).toHaveLength(0)
+})
