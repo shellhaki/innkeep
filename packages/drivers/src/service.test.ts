@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
-import { n8nDriver } from "./n8n"
+import { serviceDriver } from "./service"
 
 const service = crypto.randomUUID()
 const id = crypto.randomUUID()
@@ -18,6 +18,8 @@ function fake() {
       list: vi.fn(async () => Object.assign(exists ? [machine] : [], { unavailable: [], elsewhere: [] })),
       create: vi.fn(async () => { exists = true; return machine }),
       waitUntilReady: vi.fn(),
+      setAutoHibernateTimeout: vi.fn(),
+      setIdleIgnoreOutbound: vi.fn(),
       proxies: { list: vi.fn(async () => [route]), setAuth: vi.fn(), setPort: vi.fn() },
       files: { upload: vi.fn() },
       exec: vi.fn(async () => result),
@@ -32,7 +34,7 @@ vi.mock("@boxd-sh/sdk/web", () => ({ Boxd: class { constructor() { return client
 beforeEach(() => { client = fake() })
 
 it("reconciles a lost allocation result without creating another machine", async () => {
-  const driver = n8nDriver("fake", service)
+  const driver = serviceDriver("fake", service)
   const create = client.machines.create.getMockImplementation()!
   client.machines.create.mockImplementationOnce(async () => {
     await create()
@@ -48,12 +50,12 @@ it("reconciles a lost allocation result without creating another machine", async
 
 it("refuses to allocate at capacity", async () => {
   client.orgs.getMachineLimit.mockResolvedValue({ vmCount: 2, maxVms: 2 })
-  await expect(n8nDriver("fake", service).allocate()).rejects.toThrow()
+  await expect(serviceDriver("fake", service).allocate()).rejects.toThrow()
   expect(client.machines.create).not.toHaveBeenCalled()
 })
 
 it("never launches or discloses a URL with an unauthenticated proxy", async () => {
-  const driver = n8nDriver("fake", service)
+  const driver = serviceDriver("fake", service)
   await driver.allocate()
   client.machines.proxies.list.mockResolvedValue([{ ...route, auth: false }])
   await expect(driver.secure(id)).rejects.toThrow()
@@ -63,7 +65,7 @@ it("never launches or discloses a URL with an unauthenticated proxy", async () =
 })
 
 it.each(["secure", "start", "health", "retain", "cleanup"])("recovers from a transient %s failure", async stage => {
-  const driver = n8nDriver("fake", service)
+  const driver = serviceDriver("fake", service)
   const { machines } = client
   await driver.allocate()
   const failure = new Error("temporary")
@@ -88,7 +90,7 @@ it.each(["secure", "start", "health", "retain", "cleanup"])("recovers from a tra
 })
 
 it("returns only a collector hash and retries setup on the same machine", async () => {
-  const driver = n8nDriver("fake", service)
+  const driver = serviceDriver("fake", service)
   await driver.allocate()
   const { machines } = client
   const hash = "f".repeat(64)
@@ -99,4 +101,28 @@ it("returns only a collector hash and retries setup on the same machine", async 
   expect(await install()).toBe(hash)
   expect(machines.create).toHaveBeenCalledTimes(1)
   expect(machines.files.upload).not.toHaveBeenCalledWith(id, expect.stringMatching(/\/token$/), expect.anything())
+})
+
+it("lets Memos sleep despite collector uploads after private setup", async () => {
+  const { machines } = client
+  const driver = serviceDriver("fake", service, "memos")
+  machines.proxies.list.mockResolvedValue([{ ...route, port: 5230 }])
+  machines.exec.mockResolvedValue({ success: true, stdout: "Service ready." })
+  await driver.allocate()
+  expect(machines.create).toHaveBeenCalledWith(expect.objectContaining({
+    config: { autoSuspendTimeout: 0, idleIgnoreOutbound: true },
+  }))
+  await driver.secure(id)
+  expect(machines.setAutoHibernateTimeout).toHaveBeenCalledWith(id, 0)
+  expect(await driver.healthy(id)).toBe(machine.access.url)
+  await driver.retain(id)
+  expect(machines.setIdleIgnoreOutbound).toHaveBeenCalledWith(id, true)
+  expect(machines.setAutoHibernateTimeout).toHaveBeenLastCalledWith(id, 900)
+})
+
+it("keeps n8n awake independently of the standby timer", async () => {
+  const driver = serviceDriver("fake", service)
+  await driver.allocate()
+  await driver.secure(id)
+  expect(client.machines.setAutoHibernateTimeout).toHaveBeenCalledWith(id, 0)
 })

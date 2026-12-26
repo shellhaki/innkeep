@@ -55,3 +55,13 @@ On 2026-12-27 the local API and Workflow provisioned one isolated, unshared mach
 The default proxy required Boxd sign-in and forwarded to port 5678. Anonymous GET requests to /, /setup and /rest/owner/setup returned 302 to app.boxd.sh. The machine-local readiness endpoint returned 200 with status ok and the root returned 200. No owner account was claimed. Docker reported 441.4 MiB for the idle container in one sample. This is insufficient for a sizing recommendation.
 
 The workflow reached ready. Reusing the idempotency key returned the same service ID. The standard cleanup driver deleted the labeled machine and an independent all-region inventory matched the single pre-existing machine ID. The initial run used the default retry backoff. Fixed five-second intervals now avoid increasingly long waits while pulling the image.
+
+## Live metrics and Memos sleep
+
+On 2026-12-27 a temporary isolated Boxd machine ran Memos 26.11.3 and the compiled Linux collector. The local health endpoint returned Service ready. Anonymous HTTPS requests redirected to Boxd sign-in. A temporary HTTPS tunnel forwarded only sample submissions for that machine to the local Wrangler API. The test registered the machine and collector hash in a disposable database and Durable Object through a local test harness. Deployment to hosted Cloudflare was outside this check.
+
+Two Chromium tabs connected with separate tickets and received 15 identical live samples. With outbound traffic ignored and a 60-second test idle timer, Boxd reported hibernated while both sockets stayed open. No more samples arrived during the next 13 seconds. A third tab received the last stored sample and Boxd still reported hibernated. Only inventory calls were used to observe sleep.
+
+Boxd's standby and hibernation timers are independent. During provisioning both timers are disabled. n8n stays awake. The Memos driver enables a 15-minute idle hibernation timer on retention and ignores outbound traffic. The test kept the deletion timer active and used the shorter hibernation interval. The Memos catalog endpoint remains phase 5 work.
+
+The temporary machine, local database and tunnel were removed. An all-region inventory confirmed only the original machine remained.

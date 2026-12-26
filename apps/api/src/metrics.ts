@@ -26,8 +26,12 @@ export class Metrics {
     if (path === "/collector" && request.method === "PUT") {
       const hash = credential.safeParse(await request.text())
       if (!hash.success) return new Response(null, { status: 400 })
+      if (hash.data !== kv.get("collector")) kv.delete("latest")
       kv.put("collector", hash.data)
       return new Response(null, { status: 204 })
+    }
+    if (path === "/ready" && request.method === "GET") {
+      return new Response(null, { status: kv.get("latest") ? 204 : 503 })
     }
     if (path === "/ticket" && request.method === "POST") {
       const token = credential.safeParse(request.headers.get("X-Innkeep-Ticket"))

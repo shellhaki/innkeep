@@ -1,6 +1,6 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers"
 import { connect } from "@innkeep/db"
-import { n8nDriver } from "@innkeep/drivers"
+import { serviceDriver } from "@innkeep/drivers"
 import collector from "../generated/collector.txt"
 import collectorCompose from "../../collector/compose.yaml"
 import compose from "../../../templates/n8n/compose.yaml"
@@ -12,15 +12,21 @@ export type Provision = { userId: string; serviceId: string }
 export class ProvisionN8n extends WorkflowEntrypoint<Bindings, Provision> {
   async run(event: WorkflowEvent<Provision>, step: WorkflowStep) {
     const { userId, serviceId } = event.payload
-    const execute = (name: string, task: (driver: ReturnType<typeof n8nDriver>) => Promise<string>) =>
-      step.do(name, { retries: { limit: name === "health" ? 40 : 3, delay: "5 seconds", backoff: "constant" } }, async () => {
+    const execute = (name: string, task: (driver: ReturnType<typeof serviceDriver>) => Promise<string>) =>
+      step.do(name, {
+        retries: {
+          limit: name === "health" || name === "first sample" ? 40 : 3,
+          delay: "5 seconds",
+          backoff: "constant",
+        },
+      }, async () => {
         const db = await connect(this.env.DB.connectionString)
         try {
           const services = db.services(userId)
           await services.progress(serviceId, name, false)
           const key = await db.read(userId)
           if (!key) throw new Error("Disconnected")
-          const driver = n8nDriver(await openKey(this.env.KEYRING, userId, key), serviceId)
+          const driver = serviceDriver(await openKey(this.env.KEYRING, userId, key), serviceId)
           const result = await task(driver)
           if (name === "allocate") await services.update(serviceId, "pending", result)
           await services.progress(serviceId, name, true)
@@ -59,8 +65,16 @@ export class ProvisionN8n extends WorkflowEntrypoint<Bindings, Provision> {
           if (!result.ok) throw new Error("Registration failed")
           return id
         })
+        await execute("first sample", async () => {
+          const result = await this.env.METRICS.getByName(id).fetch("https://metrics/ready")
+          if (!result.ok) throw new Error("Waiting for collector")
+          return id
+        })
       }
-      await execute("retain", async driver => { await driver.retain(id); return id })
+      await execute("retain", async driver => {
+        await driver.retain(id)
+        return id
+      })
       await finish("ready", url)
     } catch {
       await finish("cleanup_required")

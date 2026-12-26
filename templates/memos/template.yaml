@@ -1,0 +1,5 @@
+name: memos
+version: "26.11.3"
+keep_awake: false
+health_path: /healthz
+memory_mb: null

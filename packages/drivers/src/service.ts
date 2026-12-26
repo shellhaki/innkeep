@@ -6,7 +6,9 @@ const launch = `cd /home/boxd/innkeep && (
   echo $? > result
 ) 9>launch.lock </dev/null >/dev/null 2>&1 &`
 
-export function n8nDriver(apiKey: string, serviceId: string) {
+export function serviceDriver(apiKey: string, serviceId: string, app: "n8n" | "memos" = "n8n") {
+  const memos = app === "memos"
+  const port = memos ? 5230 : 5678
   const { machines, orgs } = new Boxd({ apiKey })
   const name = "ik-" + serviceId.replaceAll("-", "").slice(0, 16)
 
@@ -30,7 +32,7 @@ export function n8nDriver(apiKey: string, serviceId: string) {
   async function privateProxy(id: string) {
     const routes = await machines.proxies.list(id)
     if (routes.length !== 1 || !routes[0]?.isDefault || !routes[0].auth ||
-      routes[0].authSetting !== "on" || routes[0].port !== 5678) throw new Error("Unsafe proxy")
+      routes[0].authSetting !== "on" || routes[0].port !== port) throw new Error("Unsafe proxy")
   }
 
   return {
@@ -41,15 +43,16 @@ export function n8nDriver(apiKey: string, serviceId: string) {
       if (limit.vmCount >= limit.maxVms) throw new Error("Machine limit reached")
       const machine = await machines.create({
         name, isolated: true, shared: false, labels: { innkeep: serviceId },
-        config: { autoSuspendTimeout: 0 }, deleteAfter: 3600,
+        config: { autoSuspendTimeout: 0, idleIgnoreOutbound: memos }, deleteAfter: 3600,
       })
       return machine.id
     },
     async secure(id: string) {
       await owned(id)
       await machines.waitUntilReady(id)
+      await machines.setAutoHibernateTimeout(id, 0)
       await machines.proxies.setAuth(id, "on")
-      await machines.proxies.setPort(id, 5678)
+      await machines.proxies.setPort(id, port)
       await privateProxy(id)
     },
     async start(id: string, compose: string) {
@@ -67,10 +70,11 @@ export function n8nDriver(apiKey: string, serviceId: string) {
     async healthy(id: string) {
       const machine = await owned(id)
       await privateProxy(id)
-      const result = await machines.exec(id, {
-        command: ["curl", "-fsS", "--max-time", "3", "http://127.0.0.1:5678/healthz/readiness"],
-      })
-      if (!result.success || JSON.parse(result.stdout).status !== "ok") throw new Error("Not ready")
+      const url = memos ? "http://127.0.0.1:5230/healthz" : "http://127.0.0.1:5678/healthz/readiness"
+      const result = await machines.exec(id, { command: ["curl", "-fsS", "--max-time", "3", url] })
+      if (!result.success) throw new Error("Not ready")
+      const ready = memos ? result.stdout.trim() === "Service ready." : JSON.parse(result.stdout).status === "ok"
+      if (!ready) throw new Error("Not ready")
       return machine.access.url
     },
     async collector(id: string, endpoint: string, compose: string, source: string) {
@@ -96,6 +100,10 @@ tr -d '\n' < token | sha256sum`,
     },
     async retain(id: string) {
       await owned(id)
+      if (memos) {
+        await machines.setIdleIgnoreOutbound(id, true)
+        await machines.setAutoHibernateTimeout(id, 900)
+      }
       await machines.setDeleteAfter(id, 0)
     },
     async cleanup() {
