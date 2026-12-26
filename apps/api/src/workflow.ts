@@ -11,7 +11,7 @@ export class ProvisionN8n extends WorkflowEntrypoint<Bindings, Provision> {
   async run(event: WorkflowEvent<Provision>, step: WorkflowStep) {
     const { userId, serviceId } = event.payload
     const execute = (name: string, task: (driver: ReturnType<typeof n8nDriver>) => Promise<string>) =>
-      step.do(name, { retries: { limit: name === "health" ? 40 : 3, delay: "5 seconds" } }, async () => {
+      step.do(name, { retries: { limit: name === "health" ? 40 : 3, delay: "5 seconds", backoff: "constant" } }, async () => {
         const db = await connect(this.env.DB.connectionString)
         try {
           const services = db.services(userId)

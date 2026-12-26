@@ -30,4 +30,4 @@ GET `/users/:id/services/:serviceId` returns the state and completed steps. Only
 
 The machine starts with a one-hour deletion timer. The workflow clears it after successful readiness checks. On failure it records cleanup_required, locates the machine by its unique service label and generated name, and checks deletion before marking the service failed. Check Boxd and the job record if cleanup_required persists.
 
-Local verification used Wrangler Workflows, temporary Postgres and a fake Boxd SDK. The image and proxy have not yet been tested together on a real machine.
+Local verification used Wrangler Workflows, temporary Postgres and both fake and real Boxd machines. See the [live test results](boxd-notes.md).

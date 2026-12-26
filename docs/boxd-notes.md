@@ -47,3 +47,11 @@ The [Boxd TypeScript SDK](https://docs.boxd.sh/reference/typescript-sdk.md) docu
 ## Saved key verification
 
 On 2026-12-27 the local API Worker used a disposable PostgreSQL 18 database through Wrangler's local Hyperdrive binding. Running the migration twice succeeded. An authenticated PUT saved the supplied key, and a later GET returned the original machine ID. A different user received 403 for the owner's route and 404 for their own unconnected account. The database dump contained the encrypted row and no plaintext key. The temporary database was removed. Hosted Hyperdrive and Neon remain untested.
+
+## Private n8n verification
+
+On 2026-12-27 the local API and Workflow provisioned one isolated, unshared machine running n8n 2.50.20. The test checkout kept the one-hour expiry active and reserved deletion for explicit cleanup. Production provisioning clears the timer on success. This test did not exercise cancellation of the timer.
+
+The default proxy required Boxd sign-in and forwarded to port 5678. Anonymous GET requests to /, /setup and /rest/owner/setup returned 302 to app.boxd.sh. The machine-local readiness endpoint returned 200 with status ok and the root returned 200. No owner account was claimed. Docker reported 441.4 MiB for the idle container in one sample. This is insufficient for a sizing recommendation.
+
+The workflow reached ready. Reusing the idempotency key returned the same service ID. The standard cleanup driver deleted the labeled machine and an independent all-region inventory matched the single pre-existing machine ID. The initial run used the default retry backoff. Fixed five-second intervals now avoid increasingly long waits while pulling the image.
