@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { proveLifecycle } from "./proof"
+
+type Options = { name: string; labels: { innkeep: string }; isolated: boolean; deleteAfter: number }
+
+function fakeBoxd() {
+  const org = { id: "test" }
+  const data = new Map<string, string>()
+  const machines = new Map<string, ReturnType<typeof machine>>()
+  let snapshot = ""
+
+  function machine(options: Options) {
+    const id = crypto.randomUUID()
+    const item = { ...options, id, org, networking: { isolated: options.isolated } }
+    machines.set(id, item)
+    return item
+  }
+
+  return {
+    orgs: {
+      getMachineLimit: vi.fn(async () => ({ orgId: org.id, vmCount: machines.size, maxVms: 2 })),
+    },
+    machines: {
+      list: vi.fn(async () => Object.assign([...machines.values()], { unavailable: [] as string[], elsewhere: [] })),
+      create: vi.fn(async (options: Options) => machine(options)),
+      fork: vi.fn(async (id: string, options: Options) => {
+        const copy = machine(options)
+        data.set(copy.id, data.get(id) ?? "")
+        return copy
+      }),
+      waitUntilReady: vi.fn(async (id: string) => machines.get(id)),
+      exec: vi.fn(async (id: string, { command }: { command: string | string[] }) => {
+        if (command === "echo original > /tmp/innkeep-proof") data.set(id, "original")
+        if (command === "echo changed > /tmp/innkeep-proof") data.set(id, "changed")
+        return { success: true, stdout: data.get(id) ?? "" }
+      }),
+      checkpoints: {
+        create: vi.fn(async (id: string) => { snapshot = data.get(id) ?? "" }),
+        list: vi.fn(async () => [{ name: "before-change", status: "ready", available: true }]),
+        restore: vi.fn(async (id: string) => { data.set(id, snapshot) }),
+      },
+      delete: vi.fn(async (id: string) => { machines.delete(id) }),
+    },
+  }
+}
+
+let client: ReturnType<typeof fakeBoxd>
+vi.mock("@boxd-sh/sdk/web", () => ({ Boxd: class { constructor() { return client } } }))
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  client = fakeBoxd()
+})
+
+afterEach(() => { vi.useRealTimers() })
+
+async function run() {
+  const result = proveLifecycle("unused")
+  await vi.runAllTimersAsync()
+  return result
+}
+
+it("waits for a restorable checkpoint and verifies both independent copies", async () => {
+  const { machines } = client
+  machines.checkpoints.list.mockResolvedValueOnce([{ name: "before-change", status: "pending", available: false }])
+  expect(await run()).toEqual({ stage: "complete", cleanup: "verified" })
+  expect(machines.checkpoints.list).toHaveBeenCalledTimes(2)
+  expect(machines.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ isolated: true, deleteAfter: 900 }))
+  expect(machines.fork).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({ isolated: true, deleteAfter: 900 }))
+  expect(machines.delete).toHaveBeenCalledTimes(2)
+  expect(await machines.list()).toHaveLength(0)
+})
+
+it.each([[0, 1], [1, 2]])("rejects an unsuitable account with %i used slots of %i", async (vmCount, maxVms) => {
+  client.orgs.getMachineLimit.mockResolvedValueOnce({ orgId: "test", vmCount, maxVms })
+  expect((await run()).stage).toBe("account")
+  expect(client.machines.create).not.toHaveBeenCalled()
+})
+
+it("refuses incomplete regional lists", async () => {
+  const list = await client.machines.list()
+  list.unavailable.push("missing")
+  client.machines.list.mockResolvedValueOnce(list)
+  expect((await run()).stage).toBe("inventory")
+  expect(client.machines.create).not.toHaveBeenCalled()
+})
+
+it("rechecks capacity before the fork", async () => {
+  client.orgs.getMachineLimit.mockResolvedValueOnce({ orgId: "test", vmCount: 0, maxVms: 2 })
+    .mockResolvedValueOnce({ orgId: "test", vmCount: 2, maxVms: 2 })
+  expect(await run()).toEqual({ stage: "capacity", cleanup: "verified" })
+  expect(client.machines.fork).not.toHaveBeenCalled()
+})
+
+it.each(["create", "fork"])("recovers from a lost %s response by label", async stage => {
+  const { machines } = client
+  const create = machines.create.getMockImplementation()!
+  const loseResponse = async (options: Options) => {
+    await create(options)
+    throw new Error("lost response")
+  }
+  if (stage === "create") machines.create.mockImplementationOnce(loseResponse)
+  else machines.fork.mockImplementationOnce((_, options) => loseResponse(options))
+  expect(await run()).toEqual({ stage, cleanup: "verified" })
+  expect(await machines.list()).toHaveLength(0)
+})
+
+it.each(["failed", "pending"])("does not change data when the checkpoint remains %s", async status => {
+  client.machines.checkpoints.list.mockResolvedValue([{ name: "before-change", status, available: false }])
+  expect(await run()).toEqual({ stage: "checkpoint", cleanup: "verified" })
+  expect(client.machines.checkpoints.restore).not.toHaveBeenCalled()
+  expect(client.machines.exec.mock.calls.flatMap(([, input]) => input.command)).not.toContain("echo changed > /tmp/innkeep-proof")
+})
+
+it("detects a restore that acknowledges without reverting the data", async () => {
+  client.machines.checkpoints.restore.mockResolvedValueOnce(undefined)
+  expect(await run()).toEqual({ stage: "restore", cleanup: "verified" })
+})
+
+it("retries a failed deletion without deleting the other machine twice", async () => {
+  client.machines.delete.mockRejectedValueOnce(new Error())
+  expect((await run()).cleanup).toBe("verified")
+  expect(client.machines.delete).toHaveBeenCalledTimes(3)
+})
+
+it("refuses to delete machines whose label changed", async () => {
+  const { machines } = client
+  machines.checkpoints.restore.mockImplementationOnce(async () => {
+    for (const machine of await machines.list()) machine.labels.innkeep = "other"
+  })
+  expect((await run()).cleanup).toBe("unverified")
+  expect(machines.delete).not.toHaveBeenCalled()
+})
