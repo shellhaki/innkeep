@@ -131,3 +131,32 @@ it("refuses to delete machines whose label changed", async () => {
   expect((await run()).cleanup).toBe("unverified")
   expect(machines.delete).not.toHaveBeenCalled()
 })
+
+it("reports unverified cleanup while quota still counts a machine", async () => {
+  const limit = client.orgs.getMachineLimit
+  limit.mockResolvedValueOnce({ orgId: "test", vmCount: 0, maxVms: 2 })
+    .mockResolvedValue({ orgId: "test", vmCount: 1, maxVms: 2 })
+  expect(await run()).toEqual({ stage: "complete", cleanup: "unverified" })
+})
+
+it.each(["seed", "fork", "checkpoint", "mutate", "restore"])("cleans up after a %s failure", async stage => {
+  const { machines } = client
+  const failure = new Error("private SDK failure")
+  if (stage === "seed") machines.exec.mockRejectedValueOnce(failure)
+  if (stage === "fork") machines.fork.mockRejectedValueOnce(failure)
+  if (stage === "checkpoint") machines.checkpoints.create.mockRejectedValueOnce(failure)
+  if (stage === "mutate") machines.checkpoints.create.mockImplementationOnce(async () => {
+    machines.exec.mockRejectedValueOnce(failure)
+  })
+  if (stage === "restore") machines.checkpoints.restore.mockRejectedValueOnce(failure)
+  expect(await run()).toEqual({ stage, cleanup: "verified" })
+  expect(await machines.list()).toHaveLength(0)
+})
+
+it("does not execute marker commands on an unisolated machine", async () => {
+  const { machines } = client
+  const create = machines.create.getMockImplementation()!
+  machines.create.mockImplementationOnce(options => create({ ...options, isolated: false }))
+  expect(await run()).toEqual({ stage: "create", cleanup: "verified" })
+  expect(machines.exec).not.toHaveBeenCalled()
+})

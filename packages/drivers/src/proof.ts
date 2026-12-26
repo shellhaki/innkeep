@@ -24,7 +24,8 @@ async function waitForCheckpoint(machines: Machines, id: string) {
   throw new Error("Checkpoint timed out")
 }
 
-async function cleanup(machines: Machines, org: string, run: string, ids: Set<string>) {
+async function cleanup(client: Boxd, org: string, run: string, ids: Set<string>) {
+  const { machines, orgs } = client
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const list = await inventory(machines, org)
@@ -32,7 +33,10 @@ async function cleanup(machines: Machines, org: string, run: string, ids: Set<st
         machine.org?.id === org && machine.labels.innkeep === run && [source, fork].includes(machine.name)
       )
       const outstanding = list.some(machine => ids.has(machine.id) || machine.labels.innkeep === run)
-      if (!outstanding && attempt > 0) return
+      if (!outstanding && attempt > 0) {
+        const limit = await orgs.getMachineLimit(org)
+        if (limit.orgId === org && limit.vmCount === 0) return
+      }
       if (attempt === 4) break
       await Promise.allSettled(owned.map(machine => machines.delete(machine.id)))
     } catch {
@@ -44,11 +48,24 @@ async function cleanup(machines: Machines, org: string, run: string, ids: Set<st
 }
 
 export async function proveLifecycle(apiKey: string) {
-  const { orgs, machines } = new Boxd({ apiKey })
+  const client = new Boxd({ apiKey })
+  const { orgs, machines } = client
   const run = crypto.randomUUID()
   let stage = "account"
   let org = ""
   const ids = new Set<string>()
+
+  async function readyMachine(id: string, name: string) {
+    ids.add(id)
+    const machine = await machines.waitUntilReady(id)
+    if (
+      machine.id !== id ||
+      machine.name !== name ||
+      machine.org?.id !== org ||
+      machine.labels.innkeep !== run ||
+      !machine.networking.isolated
+    ) throw new Error("Unexpected machine")
+  }
 
   async function checkMarker(id: string, expected: string) {
     const result = await machines.exec(id, { command: ["cat", "/tmp/innkeep-proof"] })
@@ -71,41 +88,35 @@ export async function proveLifecycle(apiKey: string) {
     stage = "create"
     org = limit.orgId
     const original = await machines.create({ ...options, name: source, org })
-    ids.add(original.id)
-    const live = await machines.waitUntilReady(original.id)
-    if (!live.networking.isolated || live.labels.innkeep !== run || live.org?.id !== org) throw new Error("Unexpected machine")
+    await readyMachine(original.id, source)
     stage = "seed"
-    await writeMarker(live.id, "echo original > /tmp/innkeep-proof", "original")
+    await writeMarker(original.id, "echo original > /tmp/innkeep-proof", "original")
 
     stage = "capacity"
     const current = await orgs.getMachineLimit(org)
     if (current.orgId !== org || current.vmCount !== 1 || current.maxVms < 2) throw new Error("Account changed")
     stage = "fork"
-    const copy = await machines.fork(live.id, { ...options, name: fork })
-    ids.add(copy.id)
-    const ready = await machines.waitUntilReady(copy.id)
-    if (!ready.networking.isolated || ready.labels.innkeep !== run || ready.id === live.id || ready.org?.id !== org) {
-      throw new Error("Unexpected fork")
-    }
+    const copy = await machines.fork(original.id, { ...options, name: fork })
+    await readyMachine(copy.id, fork)
     await checkMarker(copy.id, "original")
 
     stage = "checkpoint"
-    await machines.checkpoints.create(live.id, checkpoint)
-    await waitForCheckpoint(machines, live.id)
+    await machines.checkpoints.create(original.id, checkpoint)
+    await waitForCheckpoint(machines, original.id)
     stage = "mutate"
-    await writeMarker(live.id, "echo changed > /tmp/innkeep-proof", "changed")
+    await writeMarker(original.id, "echo changed > /tmp/innkeep-proof", "changed")
     await checkMarker(copy.id, "original")
     stage = "restore"
-    await machines.checkpoints.restore(live.id, checkpoint)
-    await machines.waitUntilReady(live.id)
-    await checkMarker(live.id, "original")
+    await machines.checkpoints.restore(original.id, checkpoint)
+    await readyMachine(original.id, source)
+    await checkMarker(original.id, "original")
     stage = "complete"
   } catch {
     if (!org) return { stage, cleanup: "unneeded" }
   }
 
   try {
-    await cleanup(machines, org, run, ids)
+    await cleanup(client, org, run, ids)
     return { stage, cleanup: "verified" }
   } catch {
     return { stage, cleanup: "unverified" }
