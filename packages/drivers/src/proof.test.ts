@@ -54,8 +54,8 @@ beforeEach(() => {
 
 afterEach(() => { vi.useRealTimers() })
 
-async function run() {
-  const result = proveLifecycle("unused")
+async function run(count = 0) {
+  const result = proveLifecycle("unused", count)
   await vi.runAllTimersAsync()
   return result
 }
@@ -159,4 +159,18 @@ it("does not execute marker commands on an unisolated machine", async () => {
   machines.create.mockImplementationOnce(options => create({ ...options, isolated: false }))
   expect(await run()).toEqual({ stage: "create", cleanup: "verified" })
   expect(machines.exec).not.toHaveBeenCalled()
+})
+
+it.each(["existing", "innkeep-proof", "innkeep-copy"])("protects the pre-existing machine named %s", async name => {
+  const { machines, orgs } = client
+  const existing = await machines.create({ name, labels: { innkeep: "other" }, isolated: true, deleteAfter: 0 })
+  orgs.getMachineLimit.mockImplementation(async () => ({
+    orgId: "test", vmCount: (await machines.list()).length, maxVms: 3,
+  }))
+  const result = await run(1)
+  expect(result.stage).toBe(name === "existing" ? "complete" : "inventory")
+  expect(machines.waitUntilReady).not.toHaveBeenCalledWith(existing.id)
+  expect(machines.delete).not.toHaveBeenCalledWith(existing.id)
+  expect(machines.exec).not.toHaveBeenCalledWith(existing.id, expect.anything())
+  expect((await machines.list()).map(item => item.id)).toEqual([existing.id])
 })

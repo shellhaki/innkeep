@@ -4,11 +4,11 @@
 
 Local tests exercise the Worker handler and the lifecycle with a fake Boxd SDK. A Wrangler dry run bundles the web SDK. The local Workers runtime rejected an invalid bearer token and a request missing the machine names.
 
-The live create, fork, checkpoint, restore and cleanup sequence remains unverified. Keep phase 0 open until a real run succeeds.
+On 2026-12-27 the local Worker completed a real run using SDK 0.3.11. With explicit permission it recorded one existing machine, created an isolated source and fork, and verified that the fork retained the original marker after the source changed. Restoring the ready checkpoint recovered the original marker. The Worker removed both temporary machines. A separate all-region list confirmed the original machine ID was the only one left and quota usage returned to one.
 
 ## Run locally
 
-Use a dedicated, empty Boxd test account with two free machine slots and an API key scoped to its test organization. The proof can incur charges. Do not use a production key. Run only one proof at a time.
+Use a dedicated, empty Boxd test account with two free machine slots and an API key scoped to its test organization. The proof can incur charges. Do not use a production key. Run only one proof at a time. The default requires zero existing machines. Only with explicit permission, set `PROOF_EXISTING_COUNT=1` in the local variables file to protect one existing machine by ID. A name collision aborts the run.
 
 Set the key in the shell through a secret manager. In zsh, this also works without putting its value in shell history.
 
@@ -36,7 +36,7 @@ A successful response has `stage` equal to `complete` and `cleanup` equal to `ve
 ## What to check on failure
 
 - An account or inventory failure occurs before allocation. Check the key scope, quota and regional availability.
-- Once creation starts, cleanup looks for the confirmed names and a unique per-run Innkeep label. It retries and checks that the organization is empty. A missing label prevents automatic deletion.
+- Once creation starts, cleanup looks for the confirmed names and a unique per-run Innkeep label. It retries and checks that the inventory and quota match the initial state. A missing label prevents automatic deletion.
 - An interrupted request or unverified cleanup requires checking the Boxd console. Both machines request a 15-minute deletion timer when allocated. Confirm the machines have disappeared before retrying. Never remove a machine based on its name alone.
 - A restore failure means the original marker could not be verified. Do not advance the build phase. Record only the failing stage and sanitized observations.
 

@@ -1,6 +1,6 @@
 # Innkeep
 
-Innkeep is a control plane for services on isolated Boxd machines. It is in the [machine lifecycle proof](docs/plan.md) phase. The dashboard and product API are pending.
+Innkeep is a control plane for services on isolated Boxd machines. The [machine lifecycle proof](docs/boxd-notes.md) passed. The [backend foundation](docs/plan.md) is in progress. Dashboard work is on hold.
 
 ## Local checks
 
@@ -18,4 +18,4 @@ The tests use a fake Boxd account. TypeScript checks unused code and control flo
 
 ## Live verification
 
-The [Boxd proof runbook](docs/boxd-notes.md) covers the opt-in test. It requires an empty, dedicated Boxd test account and can spend credit.
+The [Boxd proof runbook](docs/boxd-notes.md) covers the opt-in test. It requires two free Boxd slots and can spend credit.

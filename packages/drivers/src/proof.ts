@@ -24,18 +24,18 @@ async function waitForCheckpoint(machines: Machines, id: string) {
   throw new Error("Checkpoint timed out")
 }
 
-async function cleanup(client: Boxd, org: string, run: string, ids: Set<string>) {
+async function cleanup(client: Boxd, org: string, run: string, baseline: Set<string>) {
   const { machines, orgs } = client
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const list = await inventory(machines, org)
       const owned = list.filter(machine =>
-        machine.org?.id === org && machine.labels.innkeep === run && [source, fork].includes(machine.name)
+        !baseline.has(machine.id) && machine.org?.id === org && machine.labels.innkeep === run && [source, fork].includes(machine.name)
       )
-      const outstanding = list.some(machine => ids.has(machine.id) || machine.labels.innkeep === run)
-      if (!outstanding && attempt > 0) {
+      const restored = list.length === baseline.size && list.every(machine => baseline.has(machine.id))
+      if (restored && attempt > 0) {
         const limit = await orgs.getMachineLimit(org)
-        if (limit.orgId === org && limit.vmCount === 0) return
+        if (limit.orgId === org && limit.vmCount === baseline.size) return
       }
       if (attempt === 4) break
       await Promise.allSettled(owned.map(machine => machines.delete(machine.id)))
@@ -47,16 +47,16 @@ async function cleanup(client: Boxd, org: string, run: string, ids: Set<string>)
   throw new Error("Cleanup unverified")
 }
 
-export async function proveLifecycle(apiKey: string) {
+export async function proveLifecycle(apiKey: string, expectedCount = 0) {
   const client = new Boxd({ apiKey })
   const { orgs, machines } = client
   const run = crypto.randomUUID()
   let stage = "account"
   let org = ""
-  const ids = new Set<string>()
+  const baseline = new Set<string>()
 
   async function readyMachine(id: string, name: string) {
-    ids.add(id)
+    if (baseline.has(id)) throw new Error("Existing machine refused")
     const machine = await machines.waitUntilReady(id)
     if (
       machine.id !== id ||
@@ -80,9 +80,13 @@ export async function proveLifecycle(apiKey: string) {
 
   try {
     const limit = await orgs.getMachineLimit()
-    if (!limit.orgId || limit.vmCount !== 0 || limit.maxVms < 2) throw new Error("Account refused")
+    if (!limit.orgId || limit.vmCount !== expectedCount || limit.maxVms - limit.vmCount < 2) throw new Error("Account refused")
     stage = "inventory"
-    if ((await inventory(machines, limit.orgId)).length) throw new Error("Test account must be empty")
+    for (const machine of await inventory(machines, limit.orgId)) {
+      if ([source, fork].includes(machine.name)) throw new Error("Name already in use")
+      baseline.add(machine.id)
+    }
+    if (baseline.size !== expectedCount) throw new Error("Unexpected inventory")
 
     const options = { isolated: true, deleteAfter: 900, labels: { innkeep: run } }
     stage = "create"
@@ -94,7 +98,7 @@ export async function proveLifecycle(apiKey: string) {
 
     stage = "capacity"
     const current = await orgs.getMachineLimit(org)
-    if (current.orgId !== org || current.vmCount !== 1 || current.maxVms < 2) throw new Error("Account changed")
+    if (current.orgId !== org || current.vmCount !== baseline.size + 1 || current.maxVms <= current.vmCount) throw new Error("Account changed")
     stage = "fork"
     const copy = await machines.fork(original.id, { ...options, name: fork })
     await readyMachine(copy.id, fork)
@@ -116,7 +120,7 @@ export async function proveLifecycle(apiKey: string) {
   }
 
   try {
-    await cleanup(client, org, run, ids)
+    await cleanup(client, org, run, baseline)
     return { stage, cleanup: "verified" }
   } catch {
     return { stage, cleanup: "unverified" }
