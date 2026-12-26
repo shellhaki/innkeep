@@ -1,0 +1,23 @@
+# Internal API
+
+The Hono Worker is intended for a service binding. Public routes and preview URLs are disabled. A future dashboard server must authenticate its session before signing an internal request. Never forward a user-supplied identity or give signing credentials to a browser.
+
+## Local setup
+
+Use a disposable Postgres database. Set DATABASE_URL for migrations and CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB to the same URL for local Wrangler. Run `bun run db:migrate` and then `bun run dev`. The all-zero Hyperdrive ID is a local placeholder. Provision an actual Hyperdrive binding to Neon before deployment.
+
+Set two independent secrets in the ignored local file `apps/api/.dev.vars`.
+
+- SERVICE_SECRET is a random signing secret of at least 32 characters shared with the trusted dashboard server.
+- KEYRING is a JSON string with a positive integer `active` and a `keys` object mapping version numbers to standard base64-encoded 32-byte random keys. Only the API Worker receives it. Keep previous versions until all records have been re-encrypted.
+
+## Requests
+
+Both endpoints require an HS256 bearer JWT signed with SERVICE_SECRET. Set issuer to `innkeep-web`, audience to `innkeep-api`, subject to the authenticated user's UUID and expiration to at most 60 seconds from issue. Use lowercase UUIDs in paths.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| PUT | /users/:id/boxd | Accepts a JSON object with an apiKey field. Validates inventory access before replacing the encrypted record. Returns 204. |
+| GET | /users/:id/machines | Returns a machines array of id, name, status, region and isolated. Returns 404 when unconnected. |
+
+A mismatched subject returns 403. A Boxd failure returns 502. Neither endpoint returns upstream errors, keys or ciphertext. Listing uses inventory only and never executes commands on a machine.

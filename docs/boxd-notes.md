@@ -21,7 +21,7 @@ PROOF_TOKEN=$(openssl rand -hex 32)
   printf 'BOXD_TEST_KEY=%s\nPROOF_TOKEN=%s\n' "$BOXD_TEST_KEY" "$PROOF_TOKEN" > apps/api/proof/.dev.vars
 )
 unset BOXD_TEST_KEY
-bun run dev
+bun run proof:dev
 ```
 
 Keep the Worker on loopback. In another terminal at the repository root, confirm the exact names of the two temporary machines that will be created and deleted.
@@ -43,3 +43,7 @@ A successful response has `stage` equal to `complete` and `cleanup` equal to `ve
 ## API references
 
 The [Boxd TypeScript SDK](https://docs.boxd.sh/reference/typescript-sdk.md) documents the web entry point, organization limits and regional lists. The [checkpoint guide](https://docs.boxd.sh/guides/checkpoints.md) describes in-place restoration. The [deletion timer guide](https://docs.boxd.sh/guides/delete-after.md) covers fork timers. The Worker uses Cloudflare's [fetch handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/).
+
+## Saved key verification
+
+On 2026-12-27 the local API Worker used a disposable PostgreSQL 18 database through Wrangler's local Hyperdrive binding. Running the migration twice succeeded. An authenticated PUT saved the supplied key, and a later GET returned the original machine ID. A different user received 403 for the owner's route and 404 for their own unconnected account. The database dump contained the encrypted row and no plaintext key. The temporary database was removed. Hosted Hyperdrive and Neon remain untested.

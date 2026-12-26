@@ -7,11 +7,13 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "wrangler dev --local --config apps/api/proof/wrangler.jsonc",
+    "dev": "wrangler dev --local --config apps/api/wrangler.jsonc",
     "typecheck": "tsc",
     "lint": "tsc --noUnusedLocals --noUnusedParameters --noImplicitReturns --noFallthroughCasesInSwitch --allowUnreachableCode false",
     "test": "vitest run",
-    "build": "wrangler deploy --dry-run --config apps/api/proof/wrangler.jsonc --outdir dist"
+    "build": "wrangler deploy --dry-run --config apps/api/proof/wrangler.jsonc --outdir dist && wrangler deploy --dry-run --config apps/api/wrangler.jsonc --outdir dist",
+    "db:migrate": "bun run packages/db/src/migrate.ts",
+    "proof:dev": "wrangler dev --local --config apps/api/proof/wrangler.jsonc"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261223.1",

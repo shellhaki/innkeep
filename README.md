@@ -1,6 +1,6 @@
 # Innkeep
 
-Innkeep is a control plane for services on isolated Boxd machines. The [machine lifecycle proof](docs/boxd-notes.md) passed. The [backend foundation](docs/plan.md) is in progress. Dashboard work is on hold.
+Innkeep is a control plane for services on isolated Boxd machines. The [machine lifecycle proof](docs/boxd-notes.md) passed. The [internal API](docs/api.md) can save a Boxd key and list machines. The [next phase](docs/plan.md) is n8n provisioning. Dashboard work is on hold.
 
 ## Local checks
 

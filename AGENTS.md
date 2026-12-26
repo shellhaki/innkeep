@@ -188,7 +188,7 @@ Work on one phase at a time, and don't start the next until its check passes.
 5. **Catalog and speed:** all three services pass create, upgrade and delete tests, within the size budget.
 6. **Release:** a stranger creates a service without help.
 
-**Current phase: 1.** Update this line when a phase is finished.
+**Current phase: 2.** Update this line when a phase is finished.
 
 ## How to work
 

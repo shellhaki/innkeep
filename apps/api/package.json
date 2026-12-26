@@ -4,6 +4,8 @@
   "type": "module",
   "dependencies": {
     "@innkeep/drivers": "workspace:*",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@innkeep/db": "workspace:*",
+    "hono": "5.0.6"
   }
 }
