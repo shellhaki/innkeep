@@ -1,0 +1,7 @@
+{
+  "name": "@innkeep/drivers",
+  "private": true,
+  "type": "module",
+  "exports": { "./proof": "./src/proof.ts" },
+  "dependencies": { "@boxd-sh/sdk": "0.3.11" }
+}

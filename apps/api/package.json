@@ -1,0 +1,9 @@
+{
+  "name": "@innkeep/api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@innkeep/drivers": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
