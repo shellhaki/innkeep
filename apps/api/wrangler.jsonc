@@ -1,8 +1,10 @@
 {
   "name": "innkeep-api",
   "main": "src/worker.ts",
-  "rules": [{ "type": "Text", "globs": ["**/*.yaml"], "fallthrough": true }],
+  "rules": [{ "type": "Text", "globs": ["**/*.yaml", "**/*.txt"], "fallthrough": true }],
   "workflows": [{ "name": "innkeep-n8n", "binding": "PROVISION", "class_name": "ProvisionN8n" }],
+  "durable_objects": { "bindings": [{ "name": "METRICS", "class_name": "Metrics" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Metrics"] }],
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,

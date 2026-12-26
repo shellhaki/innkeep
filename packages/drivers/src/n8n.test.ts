@@ -86,3 +86,17 @@ it.each(["secure", "start", "health", "retain", "cleanup"])("recovers from a tra
   expect(machines.create).toHaveBeenCalledTimes(1)
   expect(await machines.list()).toHaveLength(0)
 })
+
+it("returns only a collector hash and retries setup on the same machine", async () => {
+  const driver = n8nDriver("fake", service)
+  await driver.allocate()
+  const { machines } = client
+  const hash = "f".repeat(64)
+  machines.exec.mockResolvedValue({ success: true, stdout: hash + "  -\n" })
+  machines.files.upload.mockRejectedValueOnce(new Error("upload interrupted"))
+  const install = () => driver.collector(id, "https://example.com/samples", "compose", "source")
+  await expect(install()).rejects.toThrow()
+  expect(await install()).toBe(hash)
+  expect(machines.create).toHaveBeenCalledTimes(1)
+  expect(machines.files.upload).not.toHaveBeenCalledWith(id, expect.stringMatching(/\/token$/), expect.anything())
+})

@@ -7,13 +7,14 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "wrangler dev --local --config apps/api/wrangler.jsonc",
+    "dev": "bun run collector:build && wrangler dev --local --config apps/api/wrangler.jsonc",
     "typecheck": "tsc",
     "lint": "tsc --noUnusedLocals --noUnusedParameters --noImplicitReturns --noFallthroughCasesInSwitch --allowUnreachableCode false",
     "test": "vitest run",
-    "build": "wrangler deploy --dry-run --config apps/api/proof/wrangler.jsonc --outdir dist && wrangler deploy --dry-run --config apps/api/wrangler.jsonc --outdir dist",
+    "build": "bun run collector:build && wrangler deploy --dry-run --config apps/api/proof/wrangler.jsonc --outdir dist && wrangler deploy --dry-run --config apps/api/wrangler.jsonc --outdir dist",
     "db:migrate": "bun run packages/db/src/migrate.ts",
-    "proof:dev": "wrangler dev --local --config apps/api/proof/wrangler.jsonc"
+    "proof:dev": "wrangler dev --local --config apps/api/proof/wrangler.jsonc",
+    "collector:build": "bun build apps/collector/src/main.ts --target=node --outfile apps/api/generated/collector.txt"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261223.1",

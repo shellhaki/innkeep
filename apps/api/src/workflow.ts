@@ -1,6 +1,8 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers"
 import { connect } from "@innkeep/db"
 import { n8nDriver } from "@innkeep/drivers"
+import collector from "../generated/collector.txt"
+import collectorCompose from "../../collector/compose.yaml"
 import compose from "../../../templates/n8n/compose.yaml"
 import type { Bindings } from "./index"
 import { openKey } from "./keys"
@@ -45,6 +47,19 @@ export class ProvisionN8n extends WorkflowEntrypoint<Bindings, Provision> {
       await execute("secure", async driver => { await driver.secure(id); return id })
       await execute("start", async driver => { await driver.start(id, compose); return id })
       const url = await execute("health", driver => driver.healthy(id))
+      if (this.env.METRICS_ORIGIN) {
+        const origin = new URL(this.env.METRICS_ORIGIN)
+        if (origin.protocol !== "https:") throw new Error("HTTPS required")
+        await execute("collector", async driver => {
+          const endpoint = new URL("/metrics/" + encodeURIComponent(id) + "/samples", origin)
+          const hash = await driver.collector(id, endpoint.href, collectorCompose, collector)
+          const result = await this.env.METRICS.getByName(id).fetch("https://metrics/collector", {
+            method: "PUT", body: hash,
+          })
+          if (!result.ok) throw new Error("Registration failed")
+          return id
+        })
+      }
       await execute("retain", async driver => { await driver.retain(id); return id })
       await finish("ready", url)
     } catch {

@@ -1,0 +1,65 @@
+import { afterEach, expect, it, vi } from "vitest"
+import { digest, Metrics } from "./metrics"
+
+const token = "a".repeat(64)
+const sample = { cpuPercent: 20, memoryBytes: 30, totalBytes: 90 }
+
+function setup() {
+  const storage = new Map<string, unknown>()
+  const sockets = [{ send: vi.fn() }, { send: vi.fn() }]
+  const ctx = {
+    storage: { kv: { get: storage.get.bind(storage), put: storage.set.bind(storage) } },
+    getWebSockets: () => sockets,
+    acceptWebSocket: vi.fn(),
+  } as unknown as DurableObjectState
+  const request = (path: string, init: RequestInit) =>
+    new Metrics(ctx).fetch(new Request("https://metrics/" + path, init))
+  return {
+    storage, sockets,
+    register: async () => request("collector", { method: "PUT", body: await digest(token) }),
+    send: (data = sample) => request("samples", {
+      method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify(data),
+    }),
+    ticket: () => request("ticket", { method: "POST", headers: { "X-Innkeep-Ticket": token } }),
+    live: () => request("live", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "innkeep.v1, " + token } }),
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+it("rejects unregistered senders, validates samples and fans out the same stored value", async () => {
+  const a = setup()
+  const b = setup()
+  await a.register()
+  expect((await b.send()).status).toBe(401)
+  expect((await a.send({ ...sample, memoryBytes: 100 })).status).toBe(400)
+  expect((await a.send()).status).toBe(204)
+  for (const socket of a.sockets) expect(socket.send).toHaveBeenCalledExactlyOnceWith(a.storage.get("latest"))
+  expect(a.storage.get("collector")).toBe(await digest(token))
+})
+
+it("expires tickets after 30 seconds even when the object is recreated", async () => {
+  vi.useFakeTimers()
+  const a = setup()
+  expect((await a.ticket()).status).toBe(204)
+  vi.advanceTimersByTime(30000)
+  expect((await a.live()).status).toBe(401)
+})
+
+it("admits only one concurrent upgrade per ticket", async () => {
+  vi.stubGlobal("WebSocketPair", class {
+    0 = {}
+    1 = { serializeAttachment: vi.fn() }
+  })
+  vi.stubGlobal("Response", class {
+    status: number
+    constructor(_: unknown, options: ResponseInit) { this.status = options.status ?? 200 }
+  })
+  const a = setup()
+  await a.ticket()
+  const results = await Promise.all([a.live(), a.live()])
+  expect(results.map(result => result.status).sort()).toEqual([101, 401])
+})

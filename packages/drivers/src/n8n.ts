@@ -73,6 +73,27 @@ export function n8nDriver(apiKey: string, serviceId: string) {
       if (!result.success || JSON.parse(result.stdout).status !== "ok") throw new Error("Not ready")
       return machine.access.url
     },
+    async collector(id: string, endpoint: string, compose: string, source: string) {
+      await owned(id)
+      const path = "/home/boxd/innkeep/metrics"
+      const init = await machines.exec(id, {
+        command: `umask 077
+mkdir -p /home/boxd/innkeep/metrics/config && cd /home/boxd/innkeep/metrics/config || exit 1
+echo "COLLECTOR_USER=$(id -u):$(id -g)" > ../.env || exit 1
+if [ ! -s token ]; then openssl rand -hex 32 > token || exit 1; fi
+tr -d '\n' < token | sha256sum`,
+      })
+      const hash = init.stdout.split(" ")[0]
+      if (!init.success || !hash || !/^[0-9a-f]{64}$/.test(hash)) throw new Error("Collector setup failed")
+      await machines.files.upload(id, path + "/config/endpoint", endpoint)
+      await machines.files.upload(id, path + "/config/main.mjs", source)
+      await machines.files.upload(id, path + "/compose.yaml", compose)
+      const result = await machines.exec(id, {
+        command: "cd /home/boxd/innkeep/metrics && (flock -n 9 && docker compose up -d) 9>launch.lock </dev/null >launch.log 2>&1 &",
+      })
+      if (!result.success) throw new Error("Collector launch failed")
+      return hash
+    },
     async retain(id: string) {
       await owned(id)
       await machines.setDeleteAfter(id, 0)

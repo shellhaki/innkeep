@@ -31,3 +31,13 @@ GET `/users/:id/services/:serviceId` returns the state and completed steps. Only
 The machine starts with a one-hour deletion timer. The workflow clears it after successful readiness checks. On failure it records cleanup_required, locates the machine by its unique service label and generated name, and checks deletion before marking the service failed. Check Boxd and the job record if cleanup_required persists.
 
 Local verification used Wrangler Workflows, temporary Postgres and both fake and real Boxd machines. See the [live test results](boxd-notes.md).
+
+## Machine metrics
+
+Set METRICS_ORIGIN only when the API has an HTTPS origin reachable from Boxd. Without that setting provisioning skips the collector. Only the sample endpoint needs to be exposed to collectors. The collector generates a 256-bit token on the machine. The workflow registers its SHA-256 hash in the machine's Durable Object. The plaintext stays in a restricted file on the machine.
+
+The Linux collector samples aggregate CPU utilization and used and total memory every five seconds. It sends a bearer-authenticated POST to `/metrics/:machineId/samples`. The Durable Object validates each sample, adds a server timestamp, stores the latest sample and broadcasts it to connected sockets. No database writes occur on the sample path.
+
+For each connection, generate a fresh 32-byte random ticket encoded as lowercase hexadecimal. Register it through the authenticated POST `/users/:id/metrics/:machineId/ticket` in the X-Innkeep-Ticket header. Only an owner with a ready service can register one. Connect to `/metrics/:machineId/live` within 30 seconds using WebSocket subprotocols `["innkeep.v1", ticket]`. The server selects innkeep.v1 and consumes the ticket. Avoid logging request headers. A reconnect needs a new ticket. The first message may be a stored sample, so use its at timestamp to detect stale data.
+
+Local Wrangler verification used a fake Boxd account, a simulated collector, temporary Postgres and two WebSocket clients. Both clients received identical data. Reused tickets and writes to a different machine were refused. A third connection recovered the latest sample. Live collector installation, hosted hibernation and Memos sleep remain unverified.

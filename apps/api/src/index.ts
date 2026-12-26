@@ -4,9 +4,12 @@ import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { verify } from "hono/jwt"
 import { z } from "zod"
+import { machineId } from "./metrics"
 import { openKey, seal } from "./keys"
 
 export type Bindings = {
+  METRICS: DurableObjectNamespace
+  METRICS_ORIGIN?: string
   PROVISION: Workflow<import("./workflow").Provision>
   DB: { connectionString: string }
   KEYRING: string
@@ -96,6 +99,32 @@ app.get("/users/:id/services/:serviceId", async c => {
   const service = await db.services(c.get("userId")).get(serviceId.data).finally(db.close)
   if (!service) return c.body(null, 404)
   return c.json(service)
+})
+
+app.post("/users/:id/metrics/:machine/ticket", async c => {
+  const machine = machineId.safeParse(c.req.param("machine"))
+  if (!machine.success) return c.body(null, 400)
+  const db = await connect(c.env.DB.connectionString)
+  const owned = await db.services(c.get("userId")).ownsMachine(machine.data).finally(db.close)
+  if (!owned) return c.body(null, 404)
+  return c.env.METRICS.getByName(machine.data).fetch("https://metrics/ticket", {
+    method: "POST", headers: { "X-Innkeep-Ticket": c.req.header("X-Innkeep-Ticket") ?? "" },
+  })
+})
+
+app.post("/metrics/:machine/samples", bodyLimit({ maxSize: 1024, onError: c => c.body(null, 413) }), async c => {
+  const machine = machineId.safeParse(c.req.param("machine"))
+  if (!machine.success) return c.body(null, 400)
+  return c.env.METRICS.getByName(machine.data).fetch("https://metrics/samples", {
+    method: "POST", headers: { Authorization: c.req.header("Authorization") ?? "" },
+    body: await c.req.text(),
+  })
+})
+
+app.get("/metrics/:machine/live", c => {
+  const machine = machineId.safeParse(c.req.param("machine"))
+  if (!machine.success) return c.body(null, 400)
+  return c.env.METRICS.getByName(machine.data).fetch(new Request("https://metrics/live", c.req.raw))
 })
 
 export default app

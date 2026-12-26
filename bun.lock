@@ -20,6 +20,9 @@
         "zod": "4.6.7",
       },
     },
+    "apps/collector": {
+      "name": "@innkeep/collector",
+    },
     "packages/db": {
       "name": "@innkeep/db",
       "dependencies": {
@@ -174,6 +177,8 @@
     "@img/sharp-win32-x64": ["@img/sharp-win32-x64@0.35.5", "", { "os": "win32", "cpu": "x64" }, "sha512-x76eH0vEiHlcMQu8Y8IenntaACtddpT6W0wmXtWrnKcnKI7ME5DdgqhAD6SEWOEl1v2zDvkZDhFA9KnURwpfqg=="],
 
     "@innkeep/api": ["@innkeep/api@workspace:apps/api"],
+
+    "@innkeep/collector": ["@innkeep/collector@workspace:apps/collector"],
 
     "@innkeep/db": ["@innkeep/db@workspace:packages/db"],
 

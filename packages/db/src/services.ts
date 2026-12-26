@@ -2,6 +2,13 @@ import type { Client } from "pg"
 
 export function services(db: Client, userId: string) {
   return {
+    async ownsMachine(machineId: string) {
+      const result = await db.query(
+        "SELECT 1 FROM services WHERE user_id = $1 AND machine_id = $2 AND state = 'ready'",
+        [userId, machineId],
+      )
+      return result.rowCount === 1
+    },
     async reserve(requestId: string) {
       const { rows } = await db.query<{ id: string; state: string }>(
         `INSERT INTO services (user_id, request_id)

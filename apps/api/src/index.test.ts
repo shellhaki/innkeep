@@ -90,3 +90,14 @@ it.each(["GET", "POST"])("refuses cross-user service %s", async method => {
   expect(result.status).toBe(403)
   expect(connect).not.toHaveBeenCalled()
 })
+
+it("rejects another user's metrics ticket before accessing the namespace", async () => {
+  const token = await sign({
+    iss: "innkeep-web", aud: "innkeep-api", sub: other, exp: Math.floor(Date.now() / 1000) + 30,
+  }, env.SERVICE_SECRET, "HS256")
+  const response = await app.request(`/users/${user}/metrics/machine/ticket`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "X-Innkeep-Ticket": "a".repeat(64) },
+  }, env)
+  expect(response.status).toBe(403)
+  expect(connect).not.toHaveBeenCalled()
+})
