@@ -2,19 +2,22 @@
   "name": "@innkeep/web",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build && node export.mjs"
+    "dev": "bun run art && next dev",
+    "build": "bun run art && next build && node export.mjs",
+    "art": "bun build scenes/load.ts --splitting --chunk-naming=[name].js --minify --outdir public/art"
   },
   "dependencies": {
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
     "tailwindcss": "4.3.5"
   }
 }

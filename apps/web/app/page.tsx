@@ -2,18 +2,21 @@ const templates = [
   [
     "n8n",
     "n8n.svg",
+    "flow",
     "Connect your tools and run workflows on a schedule or from a webhook.",
     "Always awake",
   ],
   [
     "Uptime Kuma",
     "kuma.svg",
+    "signal",
     "Watch your sites and APIs around the clock and get alerts when they go down.",
     "Always awake",
   ],
   [
     "Memos",
     "memos.webp",
+    "pages",
     "Capture notes and search your personal archive from any device.",
     "Sleeps when idle",
   ],
@@ -83,6 +86,16 @@ function Brand() {
   )
 }
 
+function Scene({ name }: { name: string }) {
+  const width = name === "stack" || name === "orb" ? 720 : 400
+  return (
+    <div className="scene" aria-hidden="true">
+      <img src={`/${name}.webp`} width={width} height="400" alt="" loading="lazy" />
+      <canvas data-scene={name} width={width} height="400" />
+    </div>
+  )
+}
+
 export default function Landing() {
   return (
     <>
@@ -127,9 +140,9 @@ export default function Landing() {
               role="img"
               aria-label="Three layers of an Innkeep machine, from app template to isolated compute and persistent storage"
             >
-              {["storage", "compute", "template"].map((layer) => (
-                <img key={layer} src={`/${layer}.webp`} width="1248" height="1040" fetchPriority="high" alt="" />
-              ))}
+              <span />
+              <span />
+              <span />
             </div>
             <figcaption aria-hidden="true">
               <span>
@@ -153,6 +166,7 @@ export default function Landing() {
                 <br />
                 One private machine.
               </h2>
+              <Scene name="stack" />
             </div>
             <ol>
               {steps.map(([title, text]) => (
@@ -167,9 +181,10 @@ export default function Landing() {
             <p className="label">Templates</p>
             <h2>What will you host?</h2>
             <div className="cards">
-              {templates.map(([name, icon, description, mode]) => (
+              {templates.map(([name, icon, scene, description, mode]) => (
                 <article key={name}>
                   <img src={`/${icon}`} alt="" width="44" height="44" loading="lazy" />
+                  <Scene name={scene} />
                   <h3>{name}</h3>
                   <p>{description}</p>
                   <small>{mode}</small>
@@ -181,6 +196,7 @@ export default function Landing() {
             <div>
               <p className="label">FAQ</p>
               <h2>Common questions</h2>
+              <Scene name="orb" />
             </div>
             <div>
               {questions.map(([question, answer]) => (
@@ -211,6 +227,7 @@ export default function Landing() {
           Boxd pricing <Arrow />
         </a>
       </footer>
+      <script type="module" src="/art/load.js" />
     </>
   )
 }

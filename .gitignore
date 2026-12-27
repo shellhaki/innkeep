@@ -10,3 +10,4 @@ coverage/
 out/
 *.tsbuildinfo
 next-env.d.ts
+/apps/web/public/art/

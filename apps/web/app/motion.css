@@ -1,85 +1,181 @@
 @keyframes rise {
-  from { opacity: 0; transform: translateY(16px) }
-  to { opacity: 1; transform: translateY(0) }
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes settle {
-  from { transform: translateY(20px) }
-  to { transform: translateY(0) }
+  from {
+    transform: translateY(20px);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 
 @keyframes separate {
-  from { transform: translateY(var(--offset)) }
-  to { transform: translateY(0) }
+  from {
+    transform: translateY(var(--offset));
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 
 @keyframes illuminate {
-  from { opacity: .32; transform: translateX(-50%) scaleY(.74) }
-  to { opacity: 1; transform: translateX(-50%) scaleY(1) }
+  from {
+    opacity: 0.32;
+    transform: translateX(-50%) scaleY(0.74);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scaleY(1);
+  }
 }
 
 @keyframes progress {
-  from { transform: scaleX(0) }
-  to { transform: scaleX(1) }
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   :root {
-    --ease: cubic-bezier(.22,1,.36,1);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
     scroll-behavior: smooth;
   }
 
-  .intro > * { animation: rise .65s var(--ease) backwards }
-  .intro h1 { animation-delay: 60ms }
-  .intro p { animation-delay: 120ms }
-  .intro .button, .intro small { animation-delay: 180ms }
+  @media (min-width: 1001px) and (hover: hover) and (pointer: fine) {
+    .intro > * {
+      animation: rise 0.65s var(--ease) backwards;
+    }
+    .intro h1 {
+      animation-delay: 60ms;
+    }
+    .intro p {
+      animation-delay: 120ms;
+    }
+    .intro .button,
+    .intro small {
+      animation-delay: 180ms;
+    }
 
-  figure .light { animation: illuminate 1.3s var(--ease) backwards }
-  .machine img:first-child { --offset: -8% }
-  .machine img:last-child { --offset: 8% }
-  .machine img:is(:first-child,:last-child) { animation: separate 1.2s var(--ease) .12s backwards }
-  figcaption span { animation: rise .6s var(--ease) .56s backwards }
-  figcaption span:nth-child(2) { animation-delay: .64s }
-  figcaption span:last-child { animation-delay: .72s }
-
-  nav a::after, summary::after, .button svg, .powered svg, footer svg {
-    transition: transform .32s var(--ease);
+    figure .light {
+      animation: illuminate 1.3s var(--ease) backwards;
+    }
+    .machine span:first-child {
+      --offset: -8%;
+    }
+    .machine span:last-child {
+      --offset: 8%;
+    }
+    .machine span:is(:first-child, :last-child) {
+      animation: separate 1.2s var(--ease) 0.12s backwards;
+    }
+    figcaption span {
+      animation: rise 0.6s var(--ease) 0.56s backwards;
+    }
+    figcaption span:nth-child(2) {
+      animation-delay: 0.64s;
+    }
+    figcaption span:last-child {
+      animation-delay: 0.72s;
+    }
   }
-  .button:active { scale: .97 }
-  .button { transition: scale .18s, translate .24s var(--ease) }
-  details[open] p { animation: rise .32s var(--ease) }
+
+  nav a::after,
+  summary::after,
+  .button svg,
+  .powered svg,
+  footer svg {
+    transition: transform 0.32s var(--ease);
+  }
+  .button:active {
+    scale: 0.97;
+  }
+  .button {
+    transition:
+      scale 0.18s,
+      translate 0.24s var(--ease);
+  }
+  details[open] p {
+    animation: rise 0.32s var(--ease);
+  }
 
   @media (hover: hover) {
-    .button:hover { translate: 0 -2px }
-    a[href^="https"]:hover svg { transform: translate(2px,-2px) }
-    a[href="#start"]:hover svg { transform: translateY(3px) rotate(135deg) }
-    article::before { transition: opacity .4s }
-    article:hover::before { opacity: .25 }
-    article img { transition: transform .48s var(--ease) }
-    article:hover img { transform: translateY(-4px) scale(1.08) }
+    .button:hover {
+      translate: 0 -2px;
+    }
+    a[href^="https"]:hover svg {
+      transform: translate(2px, -2px);
+    }
+    a[href="#start"]:hover svg {
+      transform: translateY(3px) rotate(135deg);
+    }
+    article::before {
+      transition: opacity 0.4s;
+    }
+    article:hover::before {
+      opacity: 0.25;
+    }
+    article > img {
+      transition: transform 0.48s var(--ease);
+    }
+    article:hover > img {
+      transform: translateY(-4px) scale(1.08);
+    }
   }
 
-  @supports (animation-timeline: view()) and (animation-range: entry 0% cover 20%) {
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0 0 auto;
-      height: 2px;
-      background: linear-gradient(90deg,#ff753a,#ffdaa4);
-      z-index: 4;
-      transform-origin: left;
-      animation: progress linear both;
-      animation-timeline: scroll(root);
-    }
-    .wrap :is(.label,h2,li,article,details):not(:focus-within) {
-      animation: settle linear both;
-      animation-timeline: view();
-      animation-range: entry 0% cover 16%;
-    }
-    .start .light {
-      animation: illuminate linear both;
-      animation-timeline: view();
-      animation-range: entry 0% cover 42%;
+  @media (min-width: 1001px) and (hover: hover) and (pointer: fine) {
+    @supports (animation-timeline: view()) and (animation-range: entry 0% cover 20%) {
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0 0 auto;
+        height: 2px;
+        background: linear-gradient(90deg, #ff753a, #ffdaa4);
+        z-index: 4;
+        transform-origin: left;
+        animation: progress linear both;
+        animation-timeline: scroll(root);
+      }
+      .wrap :is(.label, h2, li, article, details):not(:focus-within) {
+        animation: settle linear both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 16%;
+      }
+      .start .light {
+        animation: illuminate linear both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 42%;
+      }
     }
   }
+}
+
+.low-power
+  :is(
+    .intro > *,
+    .machine span,
+    .light,
+    figcaption span,
+    .wrap li,
+    .wrap h2,
+    .wrap article,
+    .wrap details,
+    .wrap .label
+  ),
+.low-power body::before {
+  animation: none;
+}
+.low-power body::before {
+  display: none;
 }

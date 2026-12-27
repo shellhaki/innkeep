@@ -6,7 +6,7 @@ Innkeep manages isolated Boxd machines for n8n, Uptime Kuma and Memos. The [inte
 
 Run `bun run dev:web` to open the landing site locally. The API has its own `bun run dev` command. The page uses local assets and native browser controls. It needs no credentials.
 
-`bun run --cwd apps/web build` writes the static site to `apps/web/out`. Only the landing document has Next’s hydration scripts removed. Keep its controls functional without JavaScript. The signup link opens Boxd, where visitors can claim credits. See the [design spec](DESIGN.md) for layout and identity rules.
+`bun run --cwd apps/web build` writes the static site to `apps/web/out`. Only the landing document has Next’s hydration scripts removed. The small scene loader imports Three.js on capable desktops when artwork enters view. Keep all controls functional without JavaScript. The signup link opens Boxd, where visitors can claim credits. See the [design spec](DESIGN.md) for layout and identity rules.
 
 ## Local checks
 
