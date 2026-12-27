@@ -28,6 +28,7 @@ import {
   type Machine,
   type Service,
   type Workspace as Work,
+  wholeMachine,
 } from "./model"
 import { servicePath, type Actions, type Ask } from "./service"
 
@@ -650,7 +651,7 @@ export default function Workspace() {
             </Suspense>
           ) : inside.tab === "agents" ? (
             <Suspense fallback={<p role="status">Loading…</p>}>
-              <MachineAgents machine={machine} />
+              <MachineAgents machine={machine} services={hosted} />
             </Suspense>
           ) : inside.tab === "services" ? (
             <MachineServices machine={machine} services={hosted} activity={work.activity} {...actions} />
@@ -725,7 +726,7 @@ export default function Workspace() {
       ) : ask ? (
         <Confirm ask={ask} close={close} confirm={confirm} />
       ) : inside?.agent === "new" && machine ? (
-        !machine.job && (
+        !machine.job && !hosted.some((s) => wholeMachine.includes(s.kind)) && (
           <Suspense>
             <AddAgent machine={machine} operate={operate} close={() => go(`${base}/agents`)} />
           </Suspense>

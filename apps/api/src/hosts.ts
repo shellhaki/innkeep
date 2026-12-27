@@ -95,6 +95,9 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
     const current = h.services.find((s) => s.name === service)
     if (action === "install") {
       if (current || reserved(service) || catalog[input.kind].minimum > h.vcpu * 4096) return false
+      // An app that controls Docker could read or delete everything else on its machine.
+      if (catalog[input.kind].wholeMachine ? h.services.length || h.agents?.length : h.services.some((s) => catalog[s.kind].wholeMachine))
+        return false
       const used = new Set(h.services.map((s) => s.slot))
       let slot = 1
       while (used.has(slot)) slot++
@@ -160,6 +163,7 @@ function visible(s: App, machine: string) {
     ...(reserved(s.name) ? { privateName: privateName(s) } : {}),
     adminUsername: admin ?? catalog[s.kind].admin?.username,
     ownerOnly: catalog[s.kind].access === "owner",
+    ...(catalog[s.kind].sites ? { sites: true } : {}),
     machine,
     domains: domains?.map(({ name, status }) => ({ name, status })),
     ...(s.free && url && ["Running", "Restored"].includes(s.phase) ? { url: "https://" + primary(s) } : {}),

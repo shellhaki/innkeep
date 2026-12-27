@@ -1,0 +1,49 @@
+name: innkeep
+services:
+  dokploy:
+    image: dokploy/dokploy:v0.32.0@sha256:a5c24515d3fe8702f1e2074ee65b82a3924a60562de207f11abad9d71c837a88
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: "postgres://dokploy:${DB_PASSWORD:?}@db:5432/dokploy"
+      BETTER_AUTH_SECRET: "${AUTH_SECRET:?}"
+      BETTER_AUTH_URL: "${ORIGIN:?}"
+      RELEASE_TAG: "latest"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /etc/dokploy:/etc/dokploy
+      - docker:/root/.docker
+    networks: [default, dokploy-network]
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "dokploy"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "dokploy"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dokploy"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  traefik:
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    container_name: dokploy-traefik
+    restart: unless-stopped
+    volumes:
+      - /etc/dokploy/traefik/traefik.yml:/etc/traefik/traefik.yml
+      - /etc/dokploy/traefik/dynamic:/etc/dokploy/traefik/dynamic
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [default, dokploy-network]
+networks:
+  dokploy-network:
+    external: true
+volumes:
+  docker:
+  db:

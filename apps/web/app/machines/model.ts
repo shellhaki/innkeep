@@ -1,8 +1,8 @@
 import { projected } from "../../../../packages/shared/memory"
-import { catalog } from "../../../../packages/shared/catalog"
+import { catalog, wholeMachine } from "../../../../packages/shared/catalog"
 import { agents, type AgentKind } from "../../../../packages/shared/agents"
 import type { Agent, Endpoint } from "../../../../packages/shared/agent-state"
-export { agents, catalog }
+export { agents, catalog, wholeMachine }
 export type { Agent, AgentKind }
 const popular: AgentKind[] = ["codex", "openclaw", "hermes", "opencode", "gemini-cli", "github-copilot-cli", "cline"]
 export const agentKinds = [...new Set([...popular, ...(Object.keys(agents) as AgentKind[])])].filter(
@@ -45,6 +45,7 @@ export type Service = {
   adminUsername?: string
   ownerOnly?: boolean
   customDomains?:boolean
+  sites?: boolean
   domains?:{name:string;status:string}[]
   machine: string
   kind: Kind
@@ -52,6 +53,13 @@ export type Service = {
   phase: Phase
   version: string
   changed: number
+}
+/** Why an app cannot join a machine because one of them needs it alone. */
+export function sharing(kind: Kind, machine: Machine, services: Service[]) {
+  if (wholeMachine.includes(kind))
+    return services.length || machine.agents?.length ? `${catalog[kind].title} needs an empty machine.` : undefined
+  const owner = services.find((s) => wholeMachine.includes(s.kind))
+  return owner && `${catalog[owner.kind].title} needs this machine to itself.`
 }
 export type Workspace = {
   email?: string

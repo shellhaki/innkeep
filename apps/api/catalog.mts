@@ -42,17 +42,22 @@ const metadata = z.strictObject({
   derived: z.array(z.string().regex(/^[A-Z][A-Z_0-9]*_(32|B64)$/)).default([]),
   // Serve through the machine's relay. Extra paths go to another container, with the path removed.
   relay: z.record(z.string().regex(/^\/_[a-z]+$/), z.string().regex(/^[a-z][a-z0-9-]*:\d+$/)).optional(),
+  // Send every address except the app's own to this container, for apps that host other sites.
+  sites: z.string().regex(/^[a-z][a-z0-9-]*:\d+$/).optional(),
+  // The app controls Docker on its machine, so nothing else may share it.
+  whole_machine: z.boolean().default(false),
   // Shown when picking the app and on its page, such as a default sign-in to change.
   note: z.string().min(1).max(240).optional(),
   legacy: z.boolean().default(false),
   rewrite_origin: z.boolean().default(false),
   access: z.enum(["public", "owner"]).default("public"),
-  admin: z.strictObject({ username: z.string().min(1), email: z.boolean().default(false), password: z.string() }).optional(),
+  admin: z.strictObject({ username: z.string().min(1), email: z.boolean().default(false), prefix: z.string().regex(/^[\w-]+$/).optional(), password: z.string() }).optional(),
 })
 // Allow only the Compose features used here. In particular no mounts outside the project.
 const compose = z.strictObject({
   name: z.literal("innkeep"),
   volumes: z.record(word, z.null()).default({}),
+  networks: z.record(word, z.strictObject({ external: z.literal(true) })).optional(),
   services: z.record(
     word,
     z.strictObject({
@@ -64,7 +69,9 @@ const compose = z.strictObject({
       user: z.literal("0:0").optional(),
       init: z.boolean().optional(),
       environment: z.record(z.string(), z.string()).optional(),
-      volumes: z.array(z.string().regex(/^[a-z][a-z0-9-]*:\/[\w/.-]+$/)).default([]),
+      volumes: z.array(z.string().regex(/^([a-z][a-z0-9-]*:\/[\w/.-]+|(\/var\/run\/docker\.sock|\/etc\/dokploy[\w/.-]*):\/[\w/.:-]+)$/)).default([]),
+      container_name: word.optional(),
+      networks: z.array(word).optional(),
       depends_on: z.record(word, z.strictObject({ condition: z.enum(["service_healthy", "service_started"]) })).optional(),
       healthcheck: z
         .strictObject({
@@ -81,6 +88,7 @@ const picker: Record<string, unknown> = {}
 const client: Record<string, unknown> = {},
   server: Record<string, unknown> = {},
   helpers = new Set<string>(["relay"])
+const whole: string[] = []
 const imports = [],
   entries = []
 for (const name of readdirSync("templates").sort()) {
@@ -88,9 +96,11 @@ for (const name of readdirSync("templates").sort()) {
   const read = (file: string) => readFileSync("templates/" + name + "/" + file + ".yaml", "utf8")
   const m = metadata.parse(Bun.YAML.parse(read("template")))
   const raw = read("compose")
-  const { services, volumes } = compose.parse(Bun.YAML.parse(raw))
+  const { services, volumes, networks } = compose.parse(Bun.YAML.parse(raw))
   const web = services[name]
-  assert(!raw.includes("docker.sock"))
+  // Host access is only for an app that has the machine to itself.
+  if (!m.whole_machine)
+    assert(!raw.includes("docker.sock") && !networks && !/^\s+(container_name|networks):|^\s+- "?\//m.test(raw))
   assert(web && raw.startsWith("name: innkeep\n"))
   const folder = "templates/" + name + "/"
   const icon = readFileSync(folder + m.icon)
@@ -107,6 +117,7 @@ for (const name of readdirSync("templates").sort()) {
   assert(!services.relay && !raw.includes("configs:"))
   const relay = m.relay ?? (m.access === "owner" ? {} : null)
   for (const to of Object.values(relay ?? {})) assert(services[to.split(":")[0]])
+  if (m.sites) assert(relay && services[m.sites.split(":")[0]!])
   if (relay) assert(raw.includes('\n    ports:\n      - "' + web.ports?.[0] + '"\n'))
   for (const key of m.derived) {
     assert(m.secrets.includes(key.replace(/_(32|B64)$/, "")) && raw.includes("${" + key + ":?}"))
@@ -125,7 +136,7 @@ for (const name of readdirSync("templates").sort()) {
   )
   for (const [key, s] of Object.entries(services)) {
     if (key !== name) helpers.add(key)
-    for (const mount of s.volumes) assert(Object.hasOwn(volumes, mount.split(":")[0]))
+    for (const mount of s.volumes) if (!mount.startsWith("/")) assert(Object.hasOwn(volumes, mount.split(":")[0]))
   }
   assert(m.secrets.every((key) => raw.includes("${" + key + ":?}") || m.derived.some((d) => d.startsWith(key + "_")) || local.initialize?.includes(key)))
   if (m.legacy) assert(!m.secrets.length && Object.keys(services).length === 1)
@@ -145,6 +156,7 @@ for (const name of readdirSync("templates").sort()) {
     ...(m.access === "owner" ? { untested: true } : {}),
     ...(m.note ? { note: m.note } : {}),
   }
+  if (m.whole_machine) whole.push(name)
   client[name] = {
     title: m.title,
     version: version(web.image),
@@ -160,6 +172,10 @@ for (const name of readdirSync("templates").sort()) {
     legacy: m.legacy,
     access: m.access,
     admin: m.admin ?? null,
+    prepare: local.prepare ?? "",
+    dispose: local.dispose ?? "",
+    sites: m.sites ?? "",
+    wholeMachine: m.whole_machine,
     probe: local.probe ?? "",
     initialize: local.initialize ?? "",
     finalize: local.finalize ?? "",
@@ -196,7 +212,8 @@ emit(
   "export const catalog = " +
     JSON.stringify(client, null, 2) +
     "\nexport const helpers = " +
-    JSON.stringify([...helpers]) + "\nexport const pickerUrl = " + JSON.stringify("/" + filename),
+    JSON.stringify([...helpers]) +
+    "\n/** Apps that control Docker and cannot share a machine. */\nexport const wholeMachine: readonly string[] = " + JSON.stringify(whole) + "\nexport const pickerUrl = " + JSON.stringify("/" + filename),
 )
 emit(
   "packages/drivers/src/releases.ts",

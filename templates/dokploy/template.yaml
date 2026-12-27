@@ -1,0 +1,17 @@
+title: Dokploy
+label: dokploy
+icon: dokploy.svg
+category: Developer tools
+description: "Deploy your own apps and databases from Git, Docker images or templates."
+minimum_mb: 4096
+memory_mb: 266
+keep_awake: true
+health_path: /api/health
+health: { ok: true }
+setup: machine
+whole_machine: true
+relay: {}
+sites: "traefik:80"
+secrets: [DB_PASSWORD, AUTH_SECRET, ADMIN_PASSWORD]
+admin: { username: admin@example.org, email: true, prefix: "Ik-", password: ADMIN_PASSWORD }
+note: "Dokploy controls Docker, so it needs a machine of its own. Removing it deletes everything you deployed with it."

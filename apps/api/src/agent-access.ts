@@ -1,6 +1,7 @@
 import {z} from "zod"
 import { agents, type AgentKind } from "../../../packages/shared/agents"
 import type { Host } from "@innkeep/db"
+import { wholeMachine } from "../../../packages/shared/catalog"
 
 export const agentKind = z.enum(Object.keys(agents) as AgentKind[]).refine(k=>agents[k].enabled)
 const invalid = () => { throw new Error("Invalid public key") }
@@ -57,7 +58,7 @@ export async function reserveAgent(h:Host,input:z.infer<typeof agentInput>){
   const list=h.agents??=[]
   const current=list.find(a=>a.kind===agent)
   if(op==="install"){
-    if(current) return false
+    if(current || h.services.some(s=>wholeMachine.includes(s.kind))) return false
     list.push({kind:agent,version:agents[agent].version,phase:"Starting",configured:false})
   }else if(!current) return false
   else if(op==="keys"){

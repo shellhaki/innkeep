@@ -91,3 +91,7 @@ Each memory value is one Docker stats sample after the upgrade on an otherwise i
 The API refused deletion with incorrect names, other user identities and active upgrades. Correct owner confirmations removed all three temporary services. Repeated deletion returned 204. An independent all-region list matched the original single machine ID. A separate Postgres test raced upgrade reservation against deletion for each template and verified that only one could proceed.
 
 This run excluded the optional collector and hosted Cloudflare deployment. Dashboard JavaScript has no measurable page bundle until the UI exists.
+
+## Docker Swarm
+
+On 2026-12-28 a 2 vCPU machine ran Docker 29.1.3 on kernel 6.18.0-boxd6. A one-node Swarm that advertises 127.0.0.1 starts, creates overlay networks and survives a reboot. The kernel has no IPVS and no module for it, so a service's virtual address is unreachable. Services with `--endpoint-mode dnsrr` work. Boxd's proxy keeps an incoming X-Forwarded-Host header, adds one when it is missing, and replaces X-Forwarded-For. See [Dokploy](dokploy.md).

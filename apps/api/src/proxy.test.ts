@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { catalog } from "@innkeep/drivers"
 import { connect } from "@innkeep/db"
-import { custom } from "./domains"
+import { custom, siteOwner } from "./domains"
 import { forward, serve } from "./proxy"
 import { digest } from "./metrics"
 import { seal } from "./keys"
@@ -24,6 +24,9 @@ it("only permits external DNS names", () => {
   ])
     expect(custom.safeParse(name).success).toBe(false)
   expect(custom.safeParse("status.example.org").success).toBe(true)
+  expect(siteOwner("my-blog--dokploy-abc234.innkeep.tech")).toBe("dokploy-abc234.innkeep.tech")
+  for (const name of ["dokploy-abc234.innkeep.tech", "--dokploy-abc234.innkeep.tech", "a--b.example.org", "a--b.c.innkeep.tech"])
+    expect(siteOwner(name)).toBeUndefined()
 })
 it("streams requests, preserves app credentials and checks upgrade origin before translating for Kuma", async () => {
   const upstream = vi.fn(
@@ -162,6 +165,26 @@ it.skipIf(!url)(
       await hosts.write(h, h.revision)
       expect((await visit()).status).toBe(200)
       expect(new Headers(upstream.mock.calls.at(-1)![1].headers).has("authorization")).toBe(false)
+      // Only an app that hosts sites answers on addresses below its own.
+      const site = "https://blog--" + free + "/"
+      const page = (init?: RequestInit) => serve(new Request(site, init), env)
+      expect((await page()).status).toBe(404)
+      h.services[0]!.kind = "dokploy"
+      h.services[0]!.published = false
+      await hosts.write(h, h.revision)
+      upstream.mockClear()
+      expect((await page({ headers: { Cookie: headers.Cookie } })).status).toBe(403)
+      expect(upstream).not.toHaveBeenCalled()
+      h.services[0]!.published = true
+      await hosts.write(h, h.revision)
+      expect((await page()).status).toBe(200)
+      const seen = new Headers(upstream.mock.calls.at(-1)![1].headers)
+      expect(seen.get("X-Forwarded-Host")).toBe("blog--" + free)
+      expect(seen.has("authorization")).toBe(false)
+      const socket = { headers: { Origin: "https://other.test", Upgrade: "websocket" } }
+      expect((await page(socket)).status).toBe(200)
+      const own = await serve(new Request("https://" + free, socket), { ...env })
+      expect(own.status).toBe(403)
     } finally {
       await db.close()
     }

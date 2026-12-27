@@ -21,6 +21,10 @@ To promote an app, add a probe or a setup rule, change `access` to public, and p
 
 `relay` can also be set on a tested app to send a path to a second container. Paths start with an underscore, such as `/_api: "api:8080"`.
 
+## Add an app that controls Docker
+
+Set `whole_machine: true` and export `prepare` and `dispose` from `setup.ts`. `prepare` runs before every start and must be repeatable. `dispose` runs on removal and deletes everything the app created. Set `sites` to the container that serves the apps it hosts. See [Dokploy](dokploy.md).
+
 ## Private addresses and setup
 
 Services on one machine share a trust boundary. The driver connects just the web container to `innkeep` by service name. Existing services join on Start or Restart. Older names that are now reserved, such as db, use their unique slot name privately. Copy the private URL from Domains, for example `http://notes:5230`. Helpers stay on the project network. The collector measures the entire machine.

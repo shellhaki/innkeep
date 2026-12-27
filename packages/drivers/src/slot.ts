@@ -19,8 +19,22 @@ function forward(to: string) {
             }`
 }
 
+// Boxd always adds this header, so only the machine's own health check arrives without it.
+function siteRoute(to: string) {
+  const host = "{http.request.header.X-Forwarded-Host}"
+  return `        @site {
+          header X-Forwarded-Host *
+          not header X-Forwarded-Host {env.HOST}
+        }
+        handle @site {
+          ${forward(to).replaceAll("{env.HOST}", host)}
+        }
+`
+}
+
 function relayed(kind: ServiceKind, inside: number, port: number, compose: string) {
   const ports = `    ports:\n      - "${inside}:${inside}"\n`
+  const { sites } = catalog[kind]
   const owner = catalog[kind].access === "owner"
   if (!compose.includes(ports)) throw new Error("Unexpected service template")
   return (
@@ -48,7 +62,7 @@ services:
         auto_https off
       }
       :8080 {
-        route {
+${sites ? siteRoute(sites) : ""}        route {
 ${owner ? ownHeader : ""}          request_header -X-Innkeep-Authorization
 ${Object.entries(catalog[kind].relay ?? {})
   .map(([path, to]) => `          handle_path ${path}/* {

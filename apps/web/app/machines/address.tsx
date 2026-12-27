@@ -122,10 +122,24 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
         ) : (
           <Row label={live ? "Preparing address…" : "Sandbox"}>No public address</Row>
         )}
-        <Row label="Private address" hint="Other services on this machine can use this address.">
-          <code>{privateUrl}</code>
-          <Copy value={privateUrl} />
-        </Row>
+        {!s.sites && (
+          <Row label="Private address" hint="Other services on this machine can use this address.">
+            <code>{privateUrl}</code>
+            <Copy value={privateUrl} />
+          </Row>
+        )}
+        {s.sites && s.free && (
+          <Row
+            label="Your sites"
+            hint={
+              s.published
+                ? `Put any name and two dashes in front of this address, such as blog--${s.free}. Enter it as a domain on your app in ${catalog[s.kind].title}. HTTPS already works.`
+                : "Addresses for the apps you deploy start working after setup."
+            }
+          >
+            <Copy value={"--" + s.free} />
+          </Row>
+        )}
         {s.domains?.map((d) => (
           <div key={d.name}>
             <Row label={d.name} hint={d.status[0]!.toUpperCase() + d.status.slice(1) + (s.url === "https://" + d.name ? " · Primary" : "")}>
@@ -156,8 +170,8 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
               : !s.published
                 ? "Finish setup first."
                 : !s.domains?.length
-                  ? "No domains added. The first active domain becomes primary."
-                  : "Changing the primary address may restart the app."
+                  ? s.sites ? "Use your own domain for an app you deploy." : "No domains added. The first active domain becomes primary."
+                  : s.sites ? `Enter each domain on your app in ${catalog[s.kind].title} too.` : "Changing the primary address may restart the app."
           }
         >
           {s.customDomains && s.published && (
@@ -187,8 +201,10 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
                 />
               </label>
               <p>
-                Use a subdomain that supports a DNS-only CNAME. Activating the first domain may restart the
-                app.
+                Use a subdomain that supports a DNS-only CNAME.{" "}
+                {s.sites
+                  ? `Then enter the same domain on your app in ${catalog[s.kind].title}.`
+                  : "Activating the first domain may restart the app."}
               </p>
               <Problem>{task.error}</Problem>
               <div className="actions">

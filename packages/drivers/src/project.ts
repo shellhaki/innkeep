@@ -49,6 +49,7 @@ export function up(kind: ServiceKind) {
   return `set -e
 ${environmentScript(kind, true)}
 ${ensureNetwork}
+${catalog[kind].prepare}
 docker compose up -d
 ${catalog[kind].initialize}
 ${join(kind)}`

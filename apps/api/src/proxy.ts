@@ -2,7 +2,7 @@ import { catalog } from "@innkeep/drivers"
 import { connect } from "@innkeep/db"
 import { z } from "zod"
 import type { Bindings } from "./index"
-import { hostname } from "./domains"
+import { hostname, siteOwner } from "./domains"
 import { openKey } from "./keys"
 import { digest } from "./metrics"
 import { boxdOrigin as originSchema } from "./setup"
@@ -14,13 +14,14 @@ const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-r
 const missing = () => new Response("Not found", { status: 404, headers: noStore })
 const pending = () => new Response("This service is being set up.", { status: 403, headers: noStore })
 // Published routing is public, so an isolate may reuse it briefly instead of querying for every asset.
-const routes = new Map<string, { origin: string; kuma: boolean; until: number }>()
+const routes = new Map<string, { origin: string; kuma: boolean; site: boolean; until: number }>()
 const reuse = 15000
 
-export function forward(request: Request, origin: string, key?: string, kuma = false, relayed = false) {
+export function forward(request: Request, origin: string, key?: string, kuma = false, relayed = false, site = false) {
   const url = new URL(request.url)
   const headers = new Headers(request.headers)
-  if (headers.has("Upgrade") && headers.has("Origin")) {
+  // A hosted site decides for itself which pages may open its sockets.
+  if (!site && headers.has("Upgrade") && headers.has("Origin")) {
     if (headers.get("Origin") !== url.origin) return Promise.resolve(new Response(null, { status: 403 }))
     if (kuma) headers.set("Origin", origin)
   }
@@ -57,16 +58,18 @@ export async function serve(request: Request, env: Bindings) {
     return Response.redirect("https://" + url.host + url.pathname + url.search, 308)
   const route = routes.get(url.hostname)
   if (route && route.until > Date.now() && url.pathname !== "/.innkeep/open")
-    return forward(request, route.origin, undefined, route.kuma)
+    return forward(request, route.origin, undefined, route.kuma, false, route.site)
   routes.delete(url.hostname)
   const db = await connect(env.DB.connectionString)
   try {
-    const h = await db.addresses.resolve(url.hostname)
+    const owner = siteOwner(url.hostname)
+    const h = await db.addresses.resolve(owner ?? url.hostname)
     if (
       !h ||
       !h.app.free ||
       !h.app.url ||
       !originSchema.safeParse(h.app.url).success ||
+      (owner && !catalog[h.app.kind].sites) ||
       (h.job?.action === "remove" && h.job.service === h.app.name)
     )
       return missing()
@@ -75,11 +78,12 @@ export async function serve(request: Request, env: Bindings) {
     const exchange = url.pathname === "/.innkeep/open" && request.method === "POST"
     const privateApp = catalog[s.kind].access === "owner"
     if (!privateApp && s.published) {
-      if (exchange) return missing()
+      const site = !!catalog[s.kind].sites && url.hostname !== s.free
+      if (exchange && !site) return missing()
       const kuma = catalog[s.kind].rewriteOrigin
       if (routes.size >= 1000) routes.clear()
-      if (!h.job) routes.set(url.hostname, { origin, kuma, until: Date.now() + reuse })
-      return forward(request, origin, undefined, kuma)
+      if (!h.job) routes.set(url.hostname, { origin, kuma, site, until: Date.now() + reuse })
+      return forward(request, origin, undefined, kuma, false, site)
     }
     if (url.hostname !== s.free) return pending()
     if (exchange) {

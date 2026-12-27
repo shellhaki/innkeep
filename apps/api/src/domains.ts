@@ -1,4 +1,5 @@
 import type { App } from "@innkeep/db"
+import { catalog } from "@innkeep/drivers"
 import { z } from "zod"
 import type { Bindings } from "./index"
 
@@ -6,8 +7,14 @@ export const hostname = z
   .string()
   .max(253)
   .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
+/** Finds the app behind a site address such as blog--dokploy-abc234.innkeep.tech. */
+export function siteOwner(name: string) {
+  return /^[a-z0-9][a-z0-9-]*--([a-z0-9-]+\.innkeep\.tech)$/.exec(name)?.[1]
+}
 export const custom = hostname.refine((x) => !/(^|\.)(innkeep\.tech|boxd\.sh)$/.test(x))
+/** An app that hosts other sites keeps its own address, because added domains belong to those sites. */
 export function primary(s: App) {
+  if (catalog[s.kind].sites) return s.free!
   return s.domains?.find((d) => d.status === "active")?.name ?? s.free!
 }
 

@@ -166,7 +166,7 @@ exit 0`,
       const { success, stdout } = await machines.exec(id, {
         command: `cd ${slotInfo(slot).dir} && sed -n 's/^${admin.password}=//p' .env`,
       })
-      return success && /^[a-f0-9]{64}$/.test(stdout.trim()) ? stdout.trim() : null
+      return success && /^[a-f0-9]{64}$/.test(stdout.trim()) ? (admin.prefix ?? "") + stdout.trim() : null
     },
     async publish(id: string, slot: number) {
       if (catalog[app].access === "owner") throw new Error("Private service")
@@ -196,6 +196,7 @@ ${setupCommand(app)}
 cd ${dir}
 ${environmentScript(app)}
 if test -s alias; then ${ensureNetwork}; fi
+${catalog[app].prepare}
 docker compose up -d
 ${join(app)}`,
           })
@@ -241,6 +242,7 @@ if test -f ${dir}/compose.yaml; then
  cd ${dir}
  flock -w 3 launch.lock docker compose down --volumes
 fi
+${catalog[app].dispose}
 rm -rf -- ${dir}`
         if (!(await machines.exec(id, { command })).success) throw new Error("Removal failed")
         return
@@ -255,6 +257,7 @@ rm -rf -- ${dir}`
           : `set -e
 cd ${dir}
 ${ensureNetwork}
+${catalog[app].prepare ? catalog[app].prepare + "\ndocker compose up --no-start" : ""}
 docker compose ${action}
 ${join(app)}`
       if (!(await machines.exec(id, { command })).success) throw new Error("Service command failed")

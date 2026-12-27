@@ -290,6 +290,17 @@ it.skipIf(!url)(
       expect(await read()).toMatchObject({ job: null, agents: [{ kind: "codex", phase: "Running", configured: false }] })
       expect(driver.policy).toHaveBeenLastCalledWith(remote, true)
       expect(await operate("install")).toBe(false)
+      // Dokploy controls Docker, so it never shares a machine with an app or an agent.
+      expect(await submit({ action: "install", kind: "dokploy", service: "deploys" })).toBe(false)
+      const shared = await read()
+      const alone = { ...shared, services: [], agents: [] }
+      const command = { action: "install", machine: "dev", revision: shared.revision, service: "deploys" } as const
+      expect(reserve(alone, { ...command, kind: "dokploy" })).toBe(true)
+      const taken = { ...alone, job: null, revision: shared.revision }
+      expect(reserve(taken, { ...command, kind: "memos", service: "memo" })).toBe(false)
+      expect(
+        await reserveAgent(taken, { action: "agent", machine: "dev", revision: shared.revision, agent: "codex", op: "install" }),
+      ).toBe(false)
       expect(await operate("finish")).toBe(true)
       expect((await read()).agents![0]!.configured).toBe(true)
       const add = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f"

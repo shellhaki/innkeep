@@ -34,6 +34,27 @@ it("serves untested apps privately through a relay that hides the Boxd key", () 
   expect(["502", "000", ""].some(catalog.miniflux.ready)).toBe(false)
 })
 
+it("sends Dokploy's own address to its dashboard and every other address to Traefik", () => {
+  const compose = scopedCompose("dokploy", 1, readFileSync("templates/dokploy/compose.yaml", "utf8"))
+  const [sites, own] = compose.split("handle @site {")[1]!.split("route {")
+  expect(compose).toContain("not header X-Forwarded-Host {env.HOST}")
+  expect(sites).toContain("reverse_proxy traefik:80")
+  expect(sites).toContain("header_up Host {http.request.header.X-Forwarded-Host}")
+  expect(own).toContain("reverse_proxy dokploy:3000")
+  expect(own).toContain("header_up Host {env.HOST}")
+  // Traefik and the dashboard are reachable through the relay alone.
+  expect(compose.match(/^ {4}ports:/gm)).toHaveLength(1)
+  expect(compose).toContain('"10001:8080"')
+})
+
+it("gives Docker access only to an app with a machine of its own", () => {
+  for (const [kind, app] of Object.entries(catalog)) {
+    const source = readFileSync("templates/" + kind + "/compose.yaml", "utf8")
+    expect(source.includes("docker.sock"), kind).toBe(app.wholeMachine)
+    expect(!!app.prepare && !!app.dispose, kind).toBe(app.wholeMachine)
+  }
+})
+
 it("keeps saved secrets and derives their short forms", () => {
   const cwd = mkdtempSync(tmpdir() + "/env")
   const run = (install: boolean) => {

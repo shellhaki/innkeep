@@ -11,6 +11,7 @@ import {
   kinds,
   policy,
   regions,
+  sharing,
   sizes,
   validName,
   type Kind,
@@ -266,7 +267,9 @@ function Installer({
   })
   const selected = results.includes(kind)
   const app = catalog[kind]
-  const blocked = app.minimum > machine.vcpu * 4096
+  const small = app.minimum > machine.vcpu * 4096
+  const alone = sharing(kind, machine, services)
+  const blocked = small || !!alone
   const taken = names.includes(name)
   const { pending, error, checked, submit } = useNamed(taken || reserved(name), name)
   function choose(k: Kind) {
@@ -323,7 +326,11 @@ function Installer({
         </fieldset>
         {results.length > 0 && !selected && <p role="status">Select an app to continue.</p>}
         {selected &&
-          (blocked ? (
+          (alone ? (
+            <p role="status">
+              {alone} <a href="/machines">Choose another machine</a>
+            </p>
+          ) : small ? (
             <p role="status">
               {app.title} needs at least {app.minimum / 1024} GiB.{" "}
               <a href={`/machines/${machine.name}/settings`}>Change size</a>
@@ -442,7 +449,7 @@ function copy(ask: Confirmable): { title: string; text: string; button: string; 
     case "remove":
       return {
         title: `Remove ${ask.service.name}`,
-        text: `The service and its data are deleted permanently. ${ask.service.machine} keeps running.`,
+        text: `The service and its data are deleted permanently.${ask.service.sites ? " So is everything you deployed with it." : ""} ${ask.service.machine} keeps running.`,
         button: "Remove service",
         type: ask.service.name,
       }

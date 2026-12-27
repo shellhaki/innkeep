@@ -6,7 +6,7 @@ import { Dialog } from "./dialogs"
 import { Panel, Problem, Row, Submit, useTask } from "./form"
 import { Icon } from "./icons"
 import { live } from "./live"
-import { agentKinds, agents, agentSections, type Agent, type AgentKind, type AgentSection, type Machine } from "./model"
+import { agentKinds, agents, agentSections, catalog, wholeMachine, type Agent, type AgentKind, type AgentSection, type Machine, type Service } from "./model"
 import { Status } from "./service"
 
 type Operation = "install" | "start" | "stop" | "restart" | "update" | "remove" | "finish" | "keys"
@@ -28,8 +28,21 @@ function Mark({ kind, size = 24 }: { kind: AgentKind; size?: number }) {
 
 const stale = (a: Agent) => a.phase !== "Starting" && a.version !== agents[a.kind].version
 
-export function MachineAgents({ machine }: { machine: Machine }) {
+export function MachineAgents({ machine, services }: { machine: Machine; services: Service[] }) {
   const list = machine.agents ?? []
+  const owner = services.find((s) => wholeMachine.includes(s.kind))
+  if (owner)
+    return (
+      <div className="heading">
+        <div>
+          <h1>Agents</h1>
+          <p>
+            {catalog[owner.kind].title} needs {machine.name} to itself. <a href="/machines">Choose another machine</a> for
+            agents.
+          </p>
+        </div>
+      </div>
+    )
   const add = `/machines/${machine.name}/agents/new`
   return (
     <>

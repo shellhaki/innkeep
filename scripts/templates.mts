@@ -18,7 +18,9 @@ if (arg && arg !== "untested" && !Object.hasOwn(catalog, arg)) throw Error("Unkn
 // Untested apps only get a start check, and only when named or with APP=untested.
 const all = Object.keys(catalog) as ServiceKind[]
 const untested = (k: ServiceKind) => catalog[k].access === "owner"
-const kinds = arg === "untested" ? all.filter(untested) : arg ? [arg as ServiceKind] : all.filter((k) => !untested(k))
+// An app that controls Docker would change this computer, so it is only tested on a throwaway machine.
+if (arg && arg !== "untested" && catalog[arg as ServiceKind].wholeMachine) throw Error("Test this app on a throwaway machine. See docs/dokploy.md")
+const kinds = arg === "untested" ? all.filter(untested) : arg ? [arg as ServiceKind] : all.filter((k) => !untested(k) && !catalog[k].wholeMachine)
 const failed: string[] = []
 const run = "ikt" + crypto.randomUUID().replaceAll("-", "")
 const network = run + "net"

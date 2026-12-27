@@ -9,6 +9,7 @@ function release(kind: ServiceKind) {
     ...cards[kind],
     ...r,
     relay: r.relay as Record<string, string> | null,
+    admin: r.admin as { username: string; email: boolean; prefix?: string; password: string } | null,
     derived: r.derived as readonly string[],
     access: r.access as "owner" | "public",
     ready(body: string) {

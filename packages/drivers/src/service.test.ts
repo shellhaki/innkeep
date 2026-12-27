@@ -231,6 +231,16 @@ it("reads logs only from a running machine and never wakes a sleeping one", asyn
   expect(client.machines.exec).toHaveBeenLastCalledWith(id, { command: expect.stringContaining("launch.log") })
 })
 
+it("shows a generated password in the form the app accepted", async () => {
+  await serviceDriver("fake", service).allocate()
+  client.machines.list.mockResolvedValue(
+    Object.assign([{ ...machine, status: "running" }], { unavailable: [], elsewhere: [] }),
+  )
+  client.machines.exec.mockResolvedValue({ success: true, stdout: "a".repeat(64) + "\n" })
+  expect(await serviceDriver("fake", service, "dokploy").password(id, 1)).toBe("Ik-" + "a".repeat(64))
+  expect(await serviceDriver("fake", service, "umami").password(id, 1)).toBe("a".repeat(64))
+})
+
 it("refuses unprotected sibling routes before launching a service", async () => {
   const driver = serviceDriver("fake", service)
   await driver.allocate()

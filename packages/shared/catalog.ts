@@ -189,6 +189,15 @@ export const catalog = {
     "minimum": 4096,
     "keepAwake": true
   },
+  "dokploy": {
+    "title": "Dokploy",
+    "version": "v0.32.0",
+    "previous": "",
+    "port": 3000,
+    "memory": 266,
+    "minimum": 4096,
+    "keepAwake": true
+  },
   "drawio": {
     "title": "draw.io",
     "version": "33.0.9",
@@ -910,5 +919,7 @@ export const catalog = {
     "keepAwake": true
   }
 }
-export const helpers = ["relay","db","redis","worker","api","immich-machine-learning","meilisearch","mongo","clickhouse"]
-export const pickerUrl = "/catalog-e5aa300609b5cba2.json"
+export const helpers = ["relay","db","redis","worker","traefik","api","immich-machine-learning","meilisearch","mongo","clickhouse"]
+/** Apps that control Docker and cannot share a machine. */
+export const wholeMachine: readonly string[] = ["dokploy"]
+export const pickerUrl = "/catalog-dbda90310d05e997.json"
