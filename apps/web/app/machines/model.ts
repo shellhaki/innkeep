@@ -1,6 +1,13 @@
 import { projected } from "../../../../packages/shared/memory"
 import { catalog } from "../../../../packages/shared/catalog"
-export { catalog }
+import { agents, type AgentKind } from "../../../../packages/shared/agents"
+import type { Agent, Endpoint } from "../../../../packages/shared/agent-state"
+export { agents, catalog }
+export type { Agent, AgentKind }
+const popular: AgentKind[] = ["codex", "openclaw", "hermes", "opencode", "gemini-cli", "github-copilot-cli", "cline"]
+export const agentKinds = [...new Set([...popular, ...(Object.keys(agents) as AgentKind[])])].filter(
+  (k) => agents[k].enabled,
+)
 
 export type Kind = keyof typeof catalog
 export const kinds = Object.keys(catalog) as Kind[]
@@ -24,7 +31,10 @@ export type Machine = {
   status?: string
   remote?: string
   revision?: string
-  job?: undefined | { action: string; vcpu?: number; until?: number; service?: string; failed?: boolean; reason?: string }
+  agents?: Agent[]
+  fingerprints?: string[]
+  endpoint?: Endpoint
+  job?: undefined | { action: string; agent?: AgentKind; op?: string; vcpu?: number; until?: number; service?: string; failed?: boolean; reason?: string }
 }
 export type Service = {
   locked?: boolean
@@ -214,11 +224,13 @@ export function machineState(services: Service[]) {
 
 export const sections = ["logs", "domains", "version", "settings"] as const
 export type Section = (typeof sections)[number]
-export const tabs = ["services", "usage", "activity", "settings"] as const
+export const agentSections = ["terminal", "connect", "logs", "settings"] as const
+export type AgentSection = (typeof agentSections)[number]
+export const tabs = ["services", "agents", "usage", "activity", "settings"] as const
 export type Tab = (typeof tabs)[number]
 export type Route =
   | { page: "machines" | "activity" | "settings" | "missing" }
-  | { page: "machine"; machine: string; tab: Tab; service?: string; section?: Section }
+  | { page: "machine"; machine: string; tab: Tab; service?: string; section?: Section; agent?: AgentKind | "new"; view?: AgentSection }
 
 /** /machines, /machines/:machine/:tab and /machines/:machine/services/:service */
 export function parseRoute(path: string): Route {
@@ -228,6 +240,12 @@ export function parseRoute(path: string): Route {
     return { page: root === "machines" || root === "activity" || root === "settings" ? root : "missing" }
   }
   const tab = tabs.find((t) => t === section)
+  if (root === "machines" && tab === "agents" && service && !extra) {
+    const agent = service === "new" ? service : agentKinds.find((k) => k === service)
+    const view = agentSections.find((s) => s === (detail ?? "terminal"))
+    if (!agent || !view || detail === "terminal" || (agent === "new" && detail)) return { page: "missing" }
+    return { page: "machine", machine, tab, agent, view }
+  }
   if (root !== "machines" || !tab || extra || (service && tab !== "services")) return { page: "missing" }
   if (detail) {
     const section = sections.find((s) => s !== "logs" && s === detail)
@@ -286,6 +304,29 @@ const steps: Record<string, readonly (readonly [string, string])[]> = {
   unbind: [["domain", "Disconnecting the domain"]],
   delete: [["delete empty host", "Deleting the machine"], ["forget metrics", "Clearing its metrics"]],
 }
+const control = (text: string) => [["agent control", text], ["sleep policy", "Setting the sleep policy"]] as const
+const awaited = (text: string) => [["agent control", text], ["wait for agent", "Waiting for it to answer"], finish] as const
+const build = [
+  ["agent build", "Sending the agent to the machine"],
+  ["wait for agent", "Building and starting it"],
+  finish,
+] as const
+const agentSteps: Record<string, readonly (readonly [string, string])[]> = {
+  install: build,
+  update: build,
+  start: awaited("Starting the container"),
+  restart: awaited("Restarting the container"),
+  stop: control("Stopping the container"),
+  remove: control("Removing the agent and its data"),
+  finish: [["finish", "Saving"]],
+  keys: [["agent keys", "Updating SSH access"]],
+}
+const agentTitles: Record<string, string> = { update: "Updating", finish: "Finishing setup for", keys: "Updating SSH keys for" }
+/** What a job is about: an app, an agent or the machine itself. */
+export function subject(machine: Machine) {
+  const { job } = machine
+  return (job?.agent && agents[job.agent].title) ?? job?.service ?? machine.name
+}
 const titles: Record<string, string> = {
   resize: "Resizing",
   create: "Creating",
@@ -307,13 +348,13 @@ export function progress(machine: Machine, services: Service[], activity: Worksp
   const { job } = machine
   if (!job) return
   const applying = services.some((s) => s.name === job.service && s.phase === "Applying")
-  const plan = job.action === "rehearse" ? (applying ? apply : upgrade) : (steps[job.action] ?? [])
+  const plan = job.action === "rehearse" ? (applying ? apply : upgrade) : ((job.op ? agentSteps[job.op] : steps[job.action]) ?? [])
   const events = activity.filter((e) => e.machine === machine.name)
   const end = events.findIndex((e) => !e.text.startsWith(done))
   const recent = (end < 0 ? events : events.slice(0, end)).map((e) => e.text.slice(done.length))
   const current = Math.min(plan.filter(([name]) => recent.includes(name)).length, plan.length - 1)
   return {
-    title: `${titles[job.action] ?? "Working on"} ${job.service ?? machine.name}`,
+    title: `${(job.op && agentTitles[job.op]) ?? titles[job.op ?? job.action] ?? "Working on"} ${subject(machine)}`,
     text: plan[current]?.[1] ?? "Working",
     current,
     total: plan.length,

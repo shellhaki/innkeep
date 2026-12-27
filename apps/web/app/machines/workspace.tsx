@@ -1,15 +1,17 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { live, SignIn, useRemote, Connect } from "./live"
 import { Dialog, AddService, Confirm, NewMachine, Search } from "./dialogs"
 import { Icon, type IconName } from "./icons"
 import { MachineServices, MachineSettings, Machines } from "./machines"
 import { Panel, Row, useTask, type Outcome } from "./form"
 import { Charts, MemoryNotice, Scan, Steps } from "./metrics"
+import type { Operate } from "./agents"
 import { Switcher } from "./switcher"
 import {
   advance,
+  agents,
   busy,
   catalog,
   changeMachine,
@@ -19,13 +21,28 @@ import {
   parseRoute,
   progress,
   record,
+  subject as about,
   tabs,
+  type Agent,
   type Kind,
   type Machine,
   type Service,
   type Workspace as Work,
 } from "./model"
-import { ServiceDetail, servicePath, type Actions, type Ask } from "./service"
+import { servicePath, type Actions, type Ask } from "./service"
+
+// After a deploy an open page asks for a file that is gone, so load the new page instead.
+const stale = () => {
+  location.reload()
+  return new Promise<never>(() => {})
+}
+const screens = () => import("./agents").catch(stale)
+const ServiceDetail = lazy(async () => ({
+  default: (await import("./service-detail").catch(stale)).ServiceDetail,
+}))
+const MachineAgents = lazy(async () => ({ default: (await screens()).MachineAgents }))
+const AgentDetail = lazy(async () => ({ default: (await screens()).AgentDetail }))
+const AddAgent = lazy(async () => ({ default: (await screens()).AddAgent }))
 
 const storage = "innkeep.preview.v2"
 const empty: Work = { connected: false, machines: [], services: [], activity: [] }
@@ -175,12 +192,12 @@ function JobPanel({
   const { job } = machine
   const state = progress(machine, services, activity)
   if (!job || !state) return null
-  const subject = job.service ?? machine.name
+  const subject = about(machine)
   if (job.failed)
     return (
       <div className="job" data-failed role="alert">
         <div>
-          <strong>{failed[job.action] ?? "The last action failed for"} {subject}</strong>
+          <strong>{failed[job.op ?? job.action] ?? "The last action failed for"} {subject}</strong>
           <p>
             {job.action === "rehearse"
               ? "Upgrade recovery needs attention, so changes to this machine are locked."
@@ -233,6 +250,9 @@ const failed: Record<string, string> = {
   check: "Couldn’t check the domain for",
   unbind: "Couldn’t remove the domain from",
   rehearse: "Couldn’t finish the upgrade for",
+  update: "Couldn’t update",
+  finish: "Couldn’t finish setup for",
+  keys: "Couldn’t update SSH keys for",
 }
 
 export default function Workspace() {
@@ -366,8 +386,11 @@ export default function Workspace() {
     : []
   const adding = inside?.service === "new"
   const service = adding ? undefined : hosted.find((s) => s.name === inside?.service)
+  const agent = machine?.agents?.find((a) => a.kind === inside?.agent)
   const missing =
-    route.page === "missing" || (inside && (!machine || (inside.service && !adding && !service)))
+    route.page === "missing" ||
+    (inside &&
+      (!machine || (inside.service && !adding && !service) || (inside.agent && inside.agent !== "new" && !agent)))
   const base = machine && `/machines/${machine.name}`
 
   const close = () => setAsk(undefined)
@@ -388,6 +411,45 @@ export default function Workspace() {
         if (action === "remove" || action === "install") go(base + "/services")
       },
     )
+  }
+  const operate: Operate = async (kind, op, extra) => {
+    if (!machine || !base) return
+    if (live)
+      return remote.submit(
+        { action: "agent", machine: machine.name, revision: machine.revision, agent: kind, op, ...extra },
+        () => {
+          if (op === "install") go(`${base}/agents/${kind}`)
+          if (op === "remove") go(`${base}/agents`)
+        },
+      )
+    const at = Date.now()
+    const { title, version } = agents[kind]
+    const change = (list: Agent[]): Agent[] =>
+      op === "remove"
+        ? list.filter((a) => a.kind !== kind)
+        : op === "install"
+          ? [...list, { kind, version, phase: "Running", configured: false }]
+          : list.map((a) =>
+              a.kind !== kind
+                ? a
+                : op === "stop"
+                  ? { ...a, phase: "Stopped" }
+                  : op === "finish"
+                    ? { ...a, configured: true }
+                    : { ...a, phase: "Running" },
+            )
+    if (op === "keys") return "SSH needs a real machine."
+    setWork(
+      (w) =>
+        w && {
+          ...w,
+          machines: w.machines.map((m) => (m.name === machine.name ? { ...m, agents: change(m.agents ?? []) } : m)),
+          activity: [{ name: title, machine: machine.name, text: `Agent ${op} complete`, at }, ...w.activity],
+        },
+    )
+    if (op === "install") go(`${base}/agents/${kind}`)
+    if (op === "remove") go(`${base}/agents`)
+    return
   }
   /** For buttons outside a dialog, which have nowhere of their own to show a problem. */
   const act = async (action: string, service?: string) => {
@@ -466,6 +528,7 @@ export default function Workspace() {
         label: capital(tab),
         current: inside?.tab === tab,
         ...(tab === "services" && { count: hosted.length }),
+        ...(tab === "agents" && { count: machine?.agents?.length ?? 0 }),
       }))
     : (["machines", "activity", "settings"] as const).map((page) => ({
         href: "/" + page,
@@ -556,6 +619,12 @@ export default function Workspace() {
             Services on {machine.name}
           </a>
         )}
+        {machine && agent && (
+          <a className="crumb" href={`${base}/agents`}>
+            <Icon name="back" size={15} />
+            Agents on {machine.name}
+          </a>
+        )}
         {missing ? (
           <div className="welcome">
             <h1>Nothing at this address</h1>
@@ -566,7 +635,23 @@ export default function Workspace() {
           </div>
         ) : machine && inside ? (
           service ? (
-            <ServiceDetail section={inside.section ?? "logs"} submit={remote.submit} service={service} machine={machine} {...actions} />
+            <Suspense fallback={<p role="status">Loading…</p>}>
+              <ServiceDetail section={inside.section ?? "logs"} submit={remote.submit} service={service} machine={machine} {...actions} />
+            </Suspense>
+          ) : agent ? (
+            <Suspense fallback={<p role="status">Loading…</p>}>
+              <AgentDetail
+                key={machine.name + agent.kind}
+                machine={current!}
+                agent={agent}
+                view={inside.view ?? "terminal"}
+                operate={operate}
+              />
+            </Suspense>
+          ) : inside.tab === "agents" ? (
+            <Suspense fallback={<p role="status">Loading…</p>}>
+              <MachineAgents machine={machine} />
+            </Suspense>
           ) : inside.tab === "services" ? (
             <MachineServices machine={machine} services={hosted} activity={work.activity} {...actions} />
           ) : inside.tab === "settings" ? (
@@ -639,6 +724,12 @@ export default function Workspace() {
         </Dialog>
       ) : ask ? (
         <Confirm ask={ask} close={close} confirm={confirm} />
+      ) : inside?.agent === "new" && machine ? (
+        !machine.job && (
+          <Suspense>
+            <AddAgent machine={machine} operate={operate} close={() => go(`${base}/agents`)} />
+          </Suspense>
+        )
       ) : (
         adding &&
         machine &&

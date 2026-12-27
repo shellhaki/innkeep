@@ -2,10 +2,10 @@
 const commit = "0d55abbf6ffd0d19544b962291d076a4eb8c5d81"
 const digest = "6ffb3ecc257919efe8247f894063c097495d2a0529fc7d36073b3f6c699b255a"
 
-const signIn = `body=$(sed -n 's/^ADMIN_PASSWORD=\\(.*\\)$/{"email":"admin@example.org","password":"\\1"}/p' .env) &&
-  test -n "$body" &&
+const signIn = `email=$(sed -n 's/^ADMIN_EMAIL=//p' .env) && password=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) &&
+  test -n "$email" && test -n "$password" &&
   port=$(docker compose port relay 8080) &&
-  printf %s "$body" | curl -fsS --max-time 8 -o /dev/null -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:\${port##*:}/_api/auth/password"`
+  printf '{"email":"%s","password":"%s"}' "$email" "$password" | curl -fsS --max-time 8 -o /dev/null -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:\${port##*:}/_api/auth/password"`
 
 // The tables load in one transaction, so a retry finds either all of them or none.
 export const initialize = `if ! test -f confirmed; then
@@ -15,7 +15,8 @@ export const initialize = `if ! test -f confirmed; then
     docker compose exec -T db psql -q -1 -v ON_ERROR_STOP=1 -U envi < schema.sql >/dev/null
     rm schema.sql
   fi
-  sed -n 's/^ADMIN_PASSWORD=\\(.*\\)$/[[user]]\\nemail = "admin@example.org"\\nrole = "admin"\\npassword = "\\1"/p' .env |
+  printf '[[user]]\\nemail = "%s"\\nrole = "admin"\\npassword = "%s"\\n' \\
+    "$(sed -n 's/^ADMIN_EMAIL=//p' .env)" "$(sed -n 's/^ADMIN_PASSWORD=//p' .env)" |
     docker compose run --rm --no-deps -T --entrypoint sh api -c 'umask 077; test -s /data/users.toml || cat > /data/users.toml'
   docker compose restart api
   for attempt in $(seq 1 60); do

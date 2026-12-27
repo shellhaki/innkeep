@@ -47,7 +47,7 @@ const metadata = z.strictObject({
   legacy: z.boolean().default(false),
   rewrite_origin: z.boolean().default(false),
   access: z.enum(["public", "owner"]).default("public"),
-  admin: z.strictObject({ username: z.string().min(1), password: z.string() }).optional(),
+  admin: z.strictObject({ username: z.string().min(1), email: z.boolean().default(false), password: z.string() }).optional(),
 })
 // Allow only the Compose features used here. In particular no mounts outside the project.
 const compose = z.strictObject({
@@ -102,6 +102,7 @@ for (const name of readdirSync("templates").sort()) {
   if (m.setup === "machine") assert(local.probe)
   assert((m.access === "owner") === (m.setup === "private"))
   // An owner-only app has no probe, so nothing has proved its account rules. It is served through the relay.
+  assert.equal(!!m.admin?.email, raw.includes("${ADMIN_EMAIL:?}") || /\^ADMIN_EMAIL=/.test(local.initialize ?? ""))
   if (m.admin) assert((local.initialize || m.access === "owner") && m.secrets.includes(m.admin.password))
   assert(!services.relay && !raw.includes("configs:"))
   const relay = m.relay ?? (m.access === "owner" ? {} : null)
@@ -207,7 +208,7 @@ emit(
 )
 
 const agentMeta = z.strictObject({
-  title: z.string().min(1), maker: z.string().min(1), icon: z.string().min(1),
+  title: z.string().min(1), maker: z.string().min(1), icon: z.enum(["icon.svg", "icon.png"]),
   description: z.string().min(1), note: z.string().min(1), terms: z.url({ protocol: /^https$/ }),
   version: z.string().regex(/^\d+\.\d+\.\d+[\w./-]*$/),
   runtime: z.enum(["runsc", "runc"]), memory: positive.nullable(), minimum: positive, enabled: z.boolean(),
@@ -218,6 +219,11 @@ for (const kind of readdirSync("agents").sort()) {
   word.max(32).parse(kind)
   const read = (file: string) => readFileSync("agents/" + kind + "/" + file, "utf8")
   const meta = agentMeta.parse(JSON.parse(read("agent.json")))
+  const icon = readFileSync("agents/" + kind + "/" + meta.icon)
+  assert(icon.length > 0 && icon.length < 32768)
+  const asset = "agent-" + kind + meta.icon.slice(4)
+  if (process.argv.includes("--check")) assert(icon.equals(readFileSync("apps/web/public/" + asset)))
+  else writeFileSync("apps/web/public/" + asset, icon)
   const commands = z.strictObject({onboard: command, start: command, health: command, version: command,
     background: command.nullable()}).parse(JSON.parse(read("commands.json")))
   const dockerfile = read("Dockerfile")
@@ -235,7 +241,7 @@ for (const kind of readdirSync("agents").sort()) {
   })
   const project = z.strictObject({name:z.literal("innkeep"), services:z.strictObject({[kind]:service}),
     volumes:z.strictObject({agent_home:z.null(),workspace:z.null()})}).parse(Bun.YAML.parse(read("compose.yaml")))
-  agents[kind] = meta
+  agents[kind] = {...meta, icon: asset}
   builds[kind] = {commands,dockerfile,compose:project}
 }
 emit("packages/shared/agents.ts","export const agents = "+JSON.stringify(agents,null,2)+" as const\nexport type AgentKind = keyof typeof agents")

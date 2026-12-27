@@ -145,6 +145,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "akadmin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -379,6 +380,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "none, password only",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -405,6 +407,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -452,6 +455,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin@example.org",
+      "email": true,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -524,10 +528,11 @@ export const releases = {
     "access": "public",
     "admin": {
       "username": "admin@example.org",
+      "email": true,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "test -f confirmed && port=$(docker compose port relay 8080) &&\ncurl -fsS --max-time 8 \"http://127.0.0.1:${port##*:}/_api/instance\" | grep -q '\"sign_in\":\"password\"'",
-    "initialize": "if ! test -f confirmed; then\n  if test \"$(docker compose exec -T db psql -U envi -tAc \"select to_regclass('public.users') is not null\")\" != t; then\n    curl -fsSL --retry 3 --max-time 60 -o schema.sql https://raw.githubusercontent.com/envilabs/envisecrets/0d55abbf6ffd0d19544b962291d076a4eb8c5d81/migrations/schema.sql\n    echo \"6ffb3ecc257919efe8247f894063c097495d2a0529fc7d36073b3f6c699b255a  schema.sql\" | sha256sum -c - >/dev/null\n    docker compose exec -T db psql -q -1 -v ON_ERROR_STOP=1 -U envi < schema.sql >/dev/null\n    rm schema.sql\n  fi\n  sed -n 's/^ADMIN_PASSWORD=\\(.*\\)$/[[user]]\\nemail = \"admin@example.org\"\\nrole = \"admin\"\\npassword = \"\\1\"/p' .env |\n    docker compose run --rm --no-deps -T --entrypoint sh api -c 'umask 077; test -s /data/users.toml || cat > /data/users.toml'\n  docker compose restart api\n  for attempt in $(seq 1 60); do\n    if (\n      body=$(sed -n 's/^ADMIN_PASSWORD=\\(.*\\)$/{\"email\":\"admin@example.org\",\"password\":\"\\1\"}/p' .env) &&\n  test -n \"$body\" &&\n  port=$(docker compose port relay 8080) &&\n  printf %s \"$body\" | curl -fsS --max-time 8 -o /dev/null -H \"Content-Type: application/json\" --data-binary @- \"http://127.0.0.1:${port##*:}/_api/auth/password\"\n    ) >/dev/null 2>&1; then touch confirmed; break; fi\n    sleep 2\n  done\n  test -f confirmed\nfi",
+    "initialize": "if ! test -f confirmed; then\n  if test \"$(docker compose exec -T db psql -U envi -tAc \"select to_regclass('public.users') is not null\")\" != t; then\n    curl -fsSL --retry 3 --max-time 60 -o schema.sql https://raw.githubusercontent.com/envilabs/envisecrets/0d55abbf6ffd0d19544b962291d076a4eb8c5d81/migrations/schema.sql\n    echo \"6ffb3ecc257919efe8247f894063c097495d2a0529fc7d36073b3f6c699b255a  schema.sql\" | sha256sum -c - >/dev/null\n    docker compose exec -T db psql -q -1 -v ON_ERROR_STOP=1 -U envi < schema.sql >/dev/null\n    rm schema.sql\n  fi\n  printf '[[user]]\\nemail = \"%s\"\\nrole = \"admin\"\\npassword = \"%s\"\\n' \\\n    \"$(sed -n 's/^ADMIN_EMAIL=//p' .env)\" \"$(sed -n 's/^ADMIN_PASSWORD=//p' .env)\" |\n    docker compose run --rm --no-deps -T --entrypoint sh api -c 'umask 077; test -s /data/users.toml || cat > /data/users.toml'\n  docker compose restart api\n  for attempt in $(seq 1 60); do\n    if (\n      email=$(sed -n 's/^ADMIN_EMAIL=//p' .env) && password=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) &&\n  test -n \"$email\" && test -n \"$password\" &&\n  port=$(docker compose port relay 8080) &&\n  printf '{\"email\":\"%s\",\"password\":\"%s\"}' \"$email\" \"$password\" | curl -fsS --max-time 8 -o /dev/null -H \"Content-Type: application/json\" --data-binary @- \"http://127.0.0.1:${port##*:}/_api/auth/password\"\n    ) >/dev/null 2>&1; then touch confirmed; break; fi\n    sleep 2\n  done\n  test -f confirmed\nfi",
     "finalize": "",
     "path": "/_api/instance",
     "health": {
@@ -557,6 +562,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -677,6 +683,7 @@ export const releases = {
     "access": "public",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "test -f confirmed && (\n  port=$(docker compose port freshrss 80) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n  echo \"$password\" | docker compose exec -T freshrss php -r '\n  require \"cli/_cli.php\";\n  $config = FreshRSS_Context::systemConf();\n  $user = require \"data/users/admin/config.php\";\n  exit($config->default_user === \"admin\" && $config->auth_type === \"form\" && $user[\"enabled\"] && $config->limits[\"max_registrations\"] === 1 &&\n    password_verify(trim(fgets(STDIN)), $user[\"passwordHash\"]) ? 0 : 1);\n' \n) >/dev/null 2>&1",
@@ -768,6 +775,7 @@ export const releases = {
     "access": "public",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "test -f confirmed && (\n  port=$(docker compose port gotify 80) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n  echo \"user = admin:$password\" | curl -qfsS --max-time 4 -K - -d name=Innkeep \"$base/auth/local/login\" | grep -q '\"admin\":true' &&\n  test \"$(curl -qsS --max-time 4 -o /dev/null -w '%{http_code}' -u admin:admin -d name=Innkeep \"$base/auth/local/login\")\" = 401\n) >/dev/null 2>&1",
@@ -794,6 +802,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1004,6 +1013,7 @@ export const releases = {
     "access": "public",
     "admin": {
       "username": "owner",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "test -f confirmed && (\n  port=$(docker compose port jellyfin 8096) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n  curl -qfsS --max-time 4 \"$base/System/Info/Public\" | grep -q '\"StartupWizardCompleted\":true' &&\n  printf '{\"Username\":\"owner\",\"Pw\":\"%s\"}' \"$password\" |\n  curl -qfsS --max-time 5 -H 'Content-Type: application/json' -H 'Authorization: MediaBrowser Client=\"Setup\", Device=\"Server\", DeviceId=\"initial\", Version=\"1.0\"' --data-binary @- \"$base/Users/AuthenticateByName\" |\n  grep -q '\"IsAdministrator\":true' \n) >/dev/null 2>&1",
@@ -1098,6 +1108,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1125,6 +1136,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1203,6 +1215,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1254,6 +1267,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1281,6 +1295,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1310,6 +1325,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "access code",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1382,10 +1398,11 @@ export const releases = {
     "access": "public",
     "admin": {
       "username": "changeme@example.com",
+      "email": true,
       "password": "ADMIN_PASSWORD"
     },
-    "probe": "test -f confirmed && (\n  port=$(docker compose port mealie 9000) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n  echo \"$password\" | docker compose exec -T mealie python -c '\nimport sys, json, urllib.request as http, urllib.error, urllib.parse\nbase = \"http://127.0.0.1:9000/api/\"\ndef login(p):\n    body = urllib.parse.urlencode(dict(username=\"changeme@example.com\",password=p)).encode()\n    try:\n        return json.load(http.urlopen(base+\"auth/token\", body, timeout=4))[\"access_token\"]\n    except urllib.error.HTTPError as e:\n        if e.code != 401: raise\n        return None\np = sys.stdin.readline().strip()\nold = login(\"MyPassword\")\nif old and sys.argv[1] == \"initialize\":\n    req = http.Request(base+\"users/password\", method=\"PUT\", headers={\"Content-Type\":\"application/json\", \"Authorization\":\"Bearer \"+old}, data=json.dumps(dict(currentPassword=\"MyPassword\",newPassword=p)).encode())\n    http.urlopen(req, timeout=4).close()\n    if login(\"MyPassword\"): sys.exit(1)\nelif old: sys.exit(1)\ntoken = login(p)\nif not token: sys.exit(1)\nreq = http.Request(base+\"users/self\", headers={\"Authorization\":\"Bearer \"+token})\nif json.load(http.urlopen(req, timeout=4)).get(\"admin\") is not True: sys.exit(1)\n'  check\n) >/dev/null 2>&1",
-    "initialize": "if ! test -f confirmed; then\n  for attempt in $(seq 1 60); do\n    if (\n      port=$(docker compose port mealie 9000) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n      echo \"$password\" | docker compose exec -T mealie python -c '\nimport sys, json, urllib.request as http, urllib.error, urllib.parse\nbase = \"http://127.0.0.1:9000/api/\"\ndef login(p):\n    body = urllib.parse.urlencode(dict(username=\"changeme@example.com\",password=p)).encode()\n    try:\n        return json.load(http.urlopen(base+\"auth/token\", body, timeout=4))[\"access_token\"]\n    except urllib.error.HTTPError as e:\n        if e.code != 401: raise\n        return None\np = sys.stdin.readline().strip()\nold = login(\"MyPassword\")\nif old and sys.argv[1] == \"initialize\":\n    req = http.Request(base+\"users/password\", method=\"PUT\", headers={\"Content-Type\":\"application/json\", \"Authorization\":\"Bearer \"+old}, data=json.dumps(dict(currentPassword=\"MyPassword\",newPassword=p)).encode())\n    http.urlopen(req, timeout=4).close()\n    if login(\"MyPassword\"): sys.exit(1)\nelif old: sys.exit(1)\ntoken = login(p)\nif not token: sys.exit(1)\nreq = http.Request(base+\"users/self\", headers={\"Authorization\":\"Bearer \"+token})\nif json.load(http.urlopen(req, timeout=4)).get(\"admin\") is not True: sys.exit(1)\n'  initialize\n    ) >/dev/null 2>&1; then touch confirmed; break; fi\n    sleep 2\n  done\n  test -f confirmed\nfi",
+    "probe": "test -f confirmed && (\n  port=$(docker compose port mealie 9000) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n  echo \"$password\" | docker compose exec -T mealie python -c '\nimport os, sys, json, urllib.request as http, urllib.error, urllib.parse\nbase = \"http://127.0.0.1:9000/api/\"\nfirst = \"changeme@example.com\"\nowner = os.environ.get(\"INNKEEP_ADMIN_EMAIL\", first)\ndef login(user, p):\n    body = urllib.parse.urlencode(dict(username=user,password=p)).encode()\n    try:\n        return json.load(http.urlopen(base+\"auth/token\", body, timeout=4))[\"access_token\"]\n    except urllib.error.HTTPError as e:\n        if e.code != 401: raise\n        return None\np = sys.stdin.readline().strip()\nold = login(first, \"MyPassword\")\nif old and sys.argv[1] == \"initialize\":\n    req = http.Request(base+\"users/password\", method=\"PUT\", headers={\"Content-Type\":\"application/json\", \"Authorization\":\"Bearer \"+old}, data=json.dumps(dict(currentPassword=\"MyPassword\",newPassword=p)).encode())\n    http.urlopen(req, timeout=4).close()\n    if login(first, \"MyPassword\"): sys.exit(1)\nelif old: sys.exit(1)\ntoken = login(owner, p)\nif not token and sys.argv[1] == \"initialize\":\n    headers = {\"Content-Type\":\"application/json\", \"Authorization\":\"Bearer \"+login(first, p)}\n    user = json.load(http.urlopen(http.Request(base+\"users/self\", headers=headers), timeout=4))\n    user[\"email\"] = owner\n    http.urlopen(http.Request(base+\"users/\"+user[\"id\"], method=\"PUT\", headers=headers, data=json.dumps(user).encode()), timeout=4).close()\n    token = login(owner, p)\nif not token: sys.exit(1)\nreq = http.Request(base+\"users/self\", headers={\"Authorization\":\"Bearer \"+token})\nif json.load(http.urlopen(req, timeout=4)).get(\"admin\") is not True: sys.exit(1)\n'  check\n) >/dev/null 2>&1",
+    "initialize": "if ! test -f confirmed; then\n  for attempt in $(seq 1 60); do\n    if (\n      port=$(docker compose port mealie 9000) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n      echo \"$password\" | docker compose exec -T mealie python -c '\nimport os, sys, json, urllib.request as http, urllib.error, urllib.parse\nbase = \"http://127.0.0.1:9000/api/\"\nfirst = \"changeme@example.com\"\nowner = os.environ.get(\"INNKEEP_ADMIN_EMAIL\", first)\ndef login(user, p):\n    body = urllib.parse.urlencode(dict(username=user,password=p)).encode()\n    try:\n        return json.load(http.urlopen(base+\"auth/token\", body, timeout=4))[\"access_token\"]\n    except urllib.error.HTTPError as e:\n        if e.code != 401: raise\n        return None\np = sys.stdin.readline().strip()\nold = login(first, \"MyPassword\")\nif old and sys.argv[1] == \"initialize\":\n    req = http.Request(base+\"users/password\", method=\"PUT\", headers={\"Content-Type\":\"application/json\", \"Authorization\":\"Bearer \"+old}, data=json.dumps(dict(currentPassword=\"MyPassword\",newPassword=p)).encode())\n    http.urlopen(req, timeout=4).close()\n    if login(first, \"MyPassword\"): sys.exit(1)\nelif old: sys.exit(1)\ntoken = login(owner, p)\nif not token and sys.argv[1] == \"initialize\":\n    headers = {\"Content-Type\":\"application/json\", \"Authorization\":\"Bearer \"+login(first, p)}\n    user = json.load(http.urlopen(http.Request(base+\"users/self\", headers=headers), timeout=4))\n    user[\"email\"] = owner\n    http.urlopen(http.Request(base+\"users/\"+user[\"id\"], method=\"PUT\", headers=headers, data=json.dumps(user).encode()), timeout=4).close()\n    token = login(owner, p)\nif not token: sys.exit(1)\nreq = http.Request(base+\"users/self\", headers={\"Authorization\":\"Bearer \"+token})\nif json.load(http.urlopen(req, timeout=4)).get(\"admin\") is not True: sys.exit(1)\n'  initialize\n    ) >/dev/null 2>&1; then touch confirmed; break; fi\n    sleep 2\n  done\n  test -f confirmed\nfi",
     "finalize": "",
     "path": "/api/app/about",
     "health": {
@@ -1456,6 +1473,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1554,6 +1572,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1625,6 +1644,7 @@ export const releases = {
     "access": "public",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "test -f confirmed && (\n  port=$(docker compose port ntfy 80) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n  echo \"user = admin:$password\" | curl -qfsS --max-time 4 -K - \"$base/v1/account\" | grep -q '\"role\":\"admin\"' \n) >/dev/null 2>&1",
@@ -1651,10 +1671,11 @@ export const releases = {
     "access": "public",
     "admin": {
       "username": "admin@example.org",
+      "email": true,
       "password": "ADMIN_PASSWORD"
     },
-    "probe": "test -f confirmed && (\n  port=$(docker compose port openwebui 8080) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n  echo \"$password\" | docker compose exec -T openwebui python -c '\nimport json, sys, urllib.request as http\nbase = \"http://127.0.0.1:8080/api/\"\npayload = dict(email=\"admin@example.org\", password=sys.stdin.readline().strip())\nrequest = http.Request(base+\"v1/auths/signin\", data=json.dumps(payload).encode(), headers={\"Content-Type\":\"application/json\"})\nif json.load(http.urlopen(request, timeout=6)).get(\"role\") != \"admin\": sys.exit(1)\nconfig = json.load(http.urlopen(base+\"config\", timeout=4))\nif config[\"features\"][\"enable_signup\"] is not False or config.get(\"onboarding\"): sys.exit(1)\n' \n) >/dev/null 2>&1",
-    "initialize": "if ! test -f confirmed; then\n  for attempt in $(seq 1 60); do\n    if (\n      port=$(docker compose port openwebui 8080) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n      echo \"$password\" | docker compose exec -T openwebui python -c '\nimport json, sys, urllib.request as http\nbase = \"http://127.0.0.1:8080/api/\"\npayload = dict(email=\"admin@example.org\", password=sys.stdin.readline().strip())\nrequest = http.Request(base+\"v1/auths/signin\", data=json.dumps(payload).encode(), headers={\"Content-Type\":\"application/json\"})\nif json.load(http.urlopen(request, timeout=6)).get(\"role\") != \"admin\": sys.exit(1)\nconfig = json.load(http.urlopen(base+\"config\", timeout=4))\nif config[\"features\"][\"enable_signup\"] is not False or config.get(\"onboarding\"): sys.exit(1)\n' \n    ) >/dev/null 2>&1; then touch confirmed; break; fi\n    sleep 2\n  done\n  test -f confirmed\nfi",
+    "probe": "test -f confirmed && (\n  port=$(docker compose port openwebui 8080) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n  echo \"$password\" | docker compose exec -T openwebui python -c '\nimport json, os, sys, urllib.request as http\nbase = \"http://127.0.0.1:8080/api/\"\npayload = dict(email=os.environ[\"WEBUI_ADMIN_EMAIL\"], password=sys.stdin.readline().strip())\nrequest = http.Request(base+\"v1/auths/signin\", data=json.dumps(payload).encode(), headers={\"Content-Type\":\"application/json\"})\nif json.load(http.urlopen(request, timeout=6)).get(\"role\") != \"admin\": sys.exit(1)\nconfig = json.load(http.urlopen(base+\"config\", timeout=4))\nif config[\"features\"][\"enable_signup\"] is not False or config.get(\"onboarding\"): sys.exit(1)\n' \n) >/dev/null 2>&1",
+    "initialize": "if ! test -f confirmed; then\n  for attempt in $(seq 1 60); do\n    if (\n      port=$(docker compose port openwebui 8080) && port=${port##*:} &&\nbase=http://127.0.0.1:$port &&\npassword=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n \"$password\" &&\n      echo \"$password\" | docker compose exec -T openwebui python -c '\nimport json, os, sys, urllib.request as http\nbase = \"http://127.0.0.1:8080/api/\"\npayload = dict(email=os.environ[\"WEBUI_ADMIN_EMAIL\"], password=sys.stdin.readline().strip())\nrequest = http.Request(base+\"v1/auths/signin\", data=json.dumps(payload).encode(), headers={\"Content-Type\":\"application/json\"})\nif json.load(http.urlopen(request, timeout=6)).get(\"role\") != \"admin\": sys.exit(1)\nconfig = json.load(http.urlopen(base+\"config\", timeout=4))\nif config[\"features\"][\"enable_signup\"] is not False or config.get(\"onboarding\"): sys.exit(1)\n' \n    ) >/dev/null 2>&1; then touch confirmed; break; fi\n    sleep 2\n  done\n  test -f confirmed\nfi",
     "finalize": "",
     "path": "/health",
     "health": {
@@ -1678,6 +1699,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1706,6 +1728,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin@example.org",
+      "email": true,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1732,6 +1755,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1801,6 +1825,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1856,6 +1881,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin@example.org",
+      "email": true,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -1973,6 +1999,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -2002,6 +2029,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -2028,6 +2056,7 @@ export const releases = {
     "access": "owner",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "",
@@ -2192,6 +2221,7 @@ export const releases = {
     "access": "public",
     "admin": {
       "username": "admin",
+      "email": false,
       "password": "ADMIN_PASSWORD"
     },
     "probe": "test -f rotated && docker compose exec -T umami node --input-type=module -e '\nconst post = (path, body, token) => fetch(\"http://127.0.0.1:3000/api/\"+path, {\n  method:\"POST\", headers:{\"Content-Type\":\"application/json\",...(token?{Authorization:\"Bearer \"+token}:{})},\n  body:JSON.stringify(body),redirect:\"error\",signal:AbortSignal.timeout(4000)\n})\nconst login = password => post(\"auth/login\",{username:\"admin\",password})\nconst rejected = async r => r.status===401 && (await r.json()).error?.code===\"incorrect-username-password\"\n\nif (!await rejected(await login(\"umami\"))) process.exit(1)\n' >/dev/null 2>&1",

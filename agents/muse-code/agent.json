@@ -5,7 +5,7 @@
   "terms": "https://dev.meta.ai/legal/terms-of-service",
   "note": "Trust only projects you recognize, then sign in with Meta.",
   "version": "1.5.5-R11585.1",
-  "icon": "M",
+  "icon": "icon.svg",
   "memory": null,
   "minimum": 4096,
   "runtime": "runsc",

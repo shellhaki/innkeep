@@ -2,9 +2,9 @@ const local = `port=$(docker compose port openwebui 8080) && port=\${port##*:} &
 base=http://127.0.0.1:$port &&
 password=$(sed -n 's/^ADMIN_PASSWORD=//p' .env) && test -n "$password"`
 const verify = `echo "$password" | docker compose exec -T openwebui python -c '
-import json, sys, urllib.request as http
+import json, os, sys, urllib.request as http
 base = "http://127.0.0.1:8080/api/"
-payload = dict(email="admin@example.org", password=sys.stdin.readline().strip())
+payload = dict(email=os.environ["WEBUI_ADMIN_EMAIL"], password=sys.stdin.readline().strip())
 request = http.Request(base+"v1/auths/signin", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json"})
 if json.load(http.urlopen(request, timeout=6)).get("role") != "admin": sys.exit(1)
 config = json.load(http.urlopen(base+"config", timeout=4))

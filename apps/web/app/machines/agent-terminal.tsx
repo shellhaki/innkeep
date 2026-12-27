@@ -19,7 +19,6 @@ type Action = "start" | "shell" | "onboard"
 type Tab = { action: Action; session: number }
 
 const limit = 6
-const source = "/terminal.js"
 let bundle: Promise<OpenTerminal> | undefined
 function load() {
   return (bundle ??= (async () => {
@@ -27,7 +26,7 @@ function load() {
     link.rel = "stylesheet"
     link.href = "/terminal.css"
     document.head.append(link)
-    const module: { open: OpenTerminal } = await import(source)
+    const module: { open: OpenTerminal } = await import(/* turbopackIgnore: true */ new URL("/terminal.js", location.origin).href)
     return module.open
   })().catch((error) => {
     bundle = undefined
@@ -88,7 +87,9 @@ function Screen({ path, shown, name }: { path: string; shown: boolean; name: str
   const stopped = state === "unavailable" || state === "signed-out" || state === "failed"
   return (
     <div className="screen" hidden={!shown}>
-      <div ref={box} className="xterm-box" role="group" aria-label={name + " terminal"} />
+      <div className="xterm-box" role="group" aria-label={name + " terminal"}>
+        <div ref={box} />
+      </div>
       <div className="keybar" role="group" aria-label="Terminal keys">
         <button type="button" onClick={() => handle?.control()}>
           Ctrl
@@ -160,7 +161,7 @@ export function AgentTerminal({
     finished.current = configured
   }, [configured])
   return (
-    <section className="terminal" aria-label={title + " terminal"}>
+    <section className="agent-terminal" aria-label={title + " terminal"}>
       <header>
         {tabs.map((tab, i) => (
           <span key={tab.action + tab.session} data-current={i === shown || undefined}>

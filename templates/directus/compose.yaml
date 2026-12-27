@@ -7,7 +7,7 @@ services:
       - "8055:8055"
     environment:
       SECRET: "${APP_SECRET:?}"
-      ADMIN_EMAIL: "admin@example.org"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:?}"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
       DB_CLIENT: "sqlite3"
       DB_FILENAME: "/directus/database/data.db"

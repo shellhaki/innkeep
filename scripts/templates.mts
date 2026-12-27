@@ -75,6 +75,7 @@ async function test(kind: ServiceKind) {
   const initialOrigin = kind === "vaultwarden" ? "https://vault.test" : "http://localhost:" + app.port
   writeFileSync(cwd + "/origin", "ORIGIN=" + initialOrigin + "\n")
   writeFileSync(cwd + "/alias", alias)
+  if (app.admin?.email) writeFileSync(cwd + "/owner", "first.owner+test@example.org")
   const rotate = app.initialize
   const launch = up(kind).replaceAll("innkeep", network)
   try {
@@ -132,7 +133,7 @@ async function test(kind: ServiceKind) {
     const before = fingerprint()
     const secrets = readFileSync(file, "utf8")
       .split("\n")
-      .filter((s) => s && !/^(ORIGIN|HOST)=|^\w+_(32|B64)=/.test(s))
+      .filter((s) => s && !/^(ORIGIN|HOST|ADMIN_EMAIL)=|^\w+_(32|B64)=/.test(s))
     assert.equal(secrets.length, app.secrets.length)
     const logs = shell("docker compose logs --no-color")!
     for (const entry of secrets) {

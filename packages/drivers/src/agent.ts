@@ -62,7 +62,7 @@ export function agentDriver(apiKey:string, host:string, id:string, kind:AgentKin
   echo 'Preparing terminal and isolation' > progress
   sudo bash /etc/ik-agent/setup ${runtime}
   echo 'Building ${project}' >> progress
-  docker compose build
+  docker compose --progress plain build >> progress 2>&1
   echo 'Starting container' >> progress
   docker compose up -d --no-build --force-recreate
   touch done-${revision}
@@ -71,7 +71,7 @@ export function agentDriver(apiKey:string, host:string, id:string, kind:AgentKin
     },
     async logs(){
       if((await owned()).status!=="running") return {state:"asleep"}
-      return {state:"ready",text:await run(`cat ${dir}/progress 2>/dev/null || true`)}
+      return {state:"ready",text:await run(`tail -n 300 ${dir}/progress 2>/dev/null || true`)}
     },
     async health(revision?:string){
       await owned()

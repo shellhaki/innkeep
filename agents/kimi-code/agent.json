@@ -1,7 +1,7 @@
 {
   "title": "Kimi Code",
   "maker": "Moonshot AI",
-  "icon": "月",
+  "icon": "icon.svg",
   "description": "Build and fix projects with Kimi.",
   "note": "Type /login, then sign in with Kimi or paste an API key.",
   "terms": "https://github.com/MoonshotAI/kimi-code/blob/main/LICENSE",

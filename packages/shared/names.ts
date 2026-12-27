@@ -8,3 +8,6 @@ export function reserved(name: string) {
     )
   )
 }
+
+/** Addresses that need no escaping in a shell file, JSON or TOML. Others get the app's default account. */
+export const plainEmail = /^[a-z0-9][a-z0-9._+-]{0,63}@(?:[a-z0-9-]{1,63}\.){1,4}[a-z]{2,24}$/

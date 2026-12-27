@@ -73,3 +73,30 @@ it("sends the original service request through the binding, even on dashboard pa
   expect(await result.text()).toBe("service")
   expect(binding).toHaveBeenCalledWith(app, { redirect: "manual" })
 })
+
+it("forwards terminals only from the dashboard, with the cookie and nothing else", async () => {
+  const path = "/api/terminal/server/codex/shell/1"
+  const open = (origin: string, target = path) =>
+    gateway.fetch(
+      new Request("https://innkeep.tech" + target, {
+        headers: {
+          Origin: origin, Upgrade: "websocket", Cookie: "session", Authorization: "Bearer foreign",
+          "Sec-WebSocket-Protocol": "innkeep.v1, token",
+        },
+      }),
+      env,
+    )
+  forward.mockClear()
+  expect((await open("https://other.test")).status).toBe(403)
+  expect((await open("https://memos-abc234.innkeep.tech")).status).toBe(403)
+  expect((await open("https://innkeep.tech", "/api/terminal/server/codex/root/1")).status).toBe(404)
+  expect((await open("https://innkeep.tech", path + "/extra")).status).toBe(404)
+  expect(forward).not.toHaveBeenCalled()
+  await open("https://innkeep.tech")
+  const headers = new Headers(forward.mock.calls[0]![1].headers)
+  expect(headers.get("Cookie")).toBe("session")
+  expect(headers.get("Sec-WebSocket-Protocol")).toBe("innkeep.v1, token")
+  expect(headers.has("Authorization")).toBe(false)
+  expect((await request(path, "https://other.test")).status).toBe(403)
+  expect((await request(path)).status).toBe(204)
+})

@@ -3,7 +3,7 @@ export const agents = {
   "aider": {
     "title": "Aider",
     "maker": "Aider AI",
-    "icon": "ai",
+    "icon": "agent-aider.png",
     "description": "Pair program with any model, one commit at a time.",
     "note": "Paste an API key into .aider.conf.yml from the shell, then start Aider.",
     "terms": "https://github.com/Aider-AI/aider/blob/main/LICENSE.txt",
@@ -16,7 +16,7 @@ export const agents = {
   "claude-code": {
     "title": "Claude Code",
     "maker": "Anthropic",
-    "icon": "CC",
+    "icon": "agent-claude-code.svg",
     "description": "Work on projects with Claude.",
     "note": "Open the sign-in link and paste the code here.",
     "terms": "https://www.anthropic.com/legal/commercial-terms",
@@ -29,7 +29,7 @@ export const agents = {
   "cline": {
     "title": "Cline",
     "maker": "Cline Bot",
-    "icon": "C",
+    "icon": "agent-cline.svg",
     "description": "Plan and edit with an agent that asks first.",
     "note": "Sign in to Cline or ChatGPT, or paste an API key.",
     "terms": "https://github.com/cline/cline/blob/main/LICENSE",
@@ -42,7 +42,7 @@ export const agents = {
   "codex": {
     "title": "Codex",
     "maker": "OpenAI",
-    "icon": ">_",
+    "icon": "agent-codex.svg",
     "description": "Write code and run tests with Codex.",
     "note": "Enable device code sign-in in ChatGPT security settings. Codex runs with full access inside this container.",
     "terms": "https://openai.com/policies/terms-of-use/",
@@ -55,7 +55,7 @@ export const agents = {
   "crush": {
     "title": "Crush",
     "maker": "Charm",
-    "icon": "♥",
+    "icon": "agent-crush.png",
     "description": "A colourful coding agent for any model.",
     "note": "Pick a model, then paste its API key.",
     "terms": "https://github.com/charmbracelet/crush/blob/main/LICENSE.md",
@@ -68,7 +68,7 @@ export const agents = {
   "gemini-cli": {
     "title": "Gemini CLI",
     "maker": "Google",
-    "icon": "✦",
+    "icon": "agent-gemini-cli.svg",
     "description": "Explore and edit your workspace with Gemini.",
     "note": "Choose an account or use your own Gemini API key.",
     "terms": "https://geminicli.com/docs/resources/tos-privacy",
@@ -81,7 +81,7 @@ export const agents = {
   "github-copilot-cli": {
     "title": "GitHub Copilot CLI",
     "maker": "GitHub",
-    "icon": "GH",
+    "icon": "agent-github-copilot-cli.svg",
     "description": "Work on repositories with Copilot.",
     "note": "You need a Copilot plan. Open the link and enter the code shown here.",
     "terms": "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features",
@@ -94,7 +94,7 @@ export const agents = {
   "goose": {
     "title": "Goose",
     "maker": "Agentic AI Foundation",
-    "icon": "🪿",
+    "icon": "agent-goose.svg",
     "description": "Automate work with tools and any model.",
     "note": "Choose a provider and paste its API key.",
     "terms": "https://github.com/aaif-goose/goose/blob/main/LICENSE",
@@ -107,7 +107,7 @@ export const agents = {
   "hermes": {
     "title": "Hermes",
     "maker": "Nous Research",
-    "icon": "☤",
+    "icon": "agent-hermes.svg",
     "description": "Run an agent that remembers and learns skills.",
     "note": "Sign in to Nous Portal or paste a model key. Then connect your chat apps.",
     "terms": "https://github.com/NousResearch/hermes-agent/blob/main/LICENSE",
@@ -120,7 +120,7 @@ export const agents = {
   "kilo-code": {
     "title": "Kilo Code",
     "maker": "Kilo",
-    "icon": "K",
+    "icon": "agent-kilo-code.svg",
     "description": "Code with hundreds of models or your own keys.",
     "note": "Choose a provider and follow its sign-in steps.",
     "terms": "https://github.com/Kilo-Org/kilocode/blob/main/LICENSE",
@@ -133,7 +133,7 @@ export const agents = {
   "kimi-code": {
     "title": "Kimi Code",
     "maker": "Moonshot AI",
-    "icon": "月",
+    "icon": "agent-kimi-code.svg",
     "description": "Build and fix projects with Kimi.",
     "note": "Type /login, then sign in with Kimi or paste an API key.",
     "terms": "https://github.com/MoonshotAI/kimi-code/blob/main/LICENSE",
@@ -146,7 +146,7 @@ export const agents = {
   "muse-code": {
     "title": "Muse Code",
     "maker": "Meta",
-    "icon": "M",
+    "icon": "agent-muse-code.svg",
     "description": "Edit a project with Muse.",
     "note": "Trust only projects you recognize, then sign in with Meta.",
     "terms": "https://dev.meta.ai/legal/terms-of-service",
@@ -159,7 +159,7 @@ export const agents = {
   "openclaw": {
     "title": "OpenClaw",
     "maker": "OpenClaw",
-    "icon": "◎",
+    "icon": "agent-openclaw.svg",
     "description": "Run a personal assistant and connect chat channels.",
     "note": "Choose a local gateway. Skip daemon installation and use the terminal interface.",
     "terms": "https://github.com/openclaw/openclaw/blob/main/LICENSE",
@@ -172,7 +172,7 @@ export const agents = {
   "opencode": {
     "title": "OpenCode",
     "maker": "Anomaly",
-    "icon": "OC",
+    "icon": "agent-opencode.svg",
     "description": "Code with a model provider you choose.",
     "note": "Choose a provider and follow its sign-in steps.",
     "terms": "https://github.com/anomalyco/opencode/blob/dev/LICENSE",
@@ -185,7 +185,7 @@ export const agents = {
   "pi": {
     "title": "Pi",
     "maker": "Earendil",
-    "icon": "π",
+    "icon": "agent-pi.svg",
     "description": "Code with a small, extensible agent.",
     "note": "Type /login, pick a provider, then paste the final address back here.",
     "terms": "https://github.com/earendil-works/pi/blob/main/LICENSE",
@@ -198,7 +198,7 @@ export const agents = {
   "qwen-code": {
     "title": "Qwen Code",
     "maker": "Alibaba",
-    "icon": "Q",
+    "icon": "agent-qwen-code.svg",
     "description": "Explore and change code with Qwen.",
     "note": "Type /auth, then sign in with Qwen or paste an API key.",
     "terms": "https://github.com/QwenLM/qwen-code/blob/main/LICENSE",

@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { Icon } from "./icons"
 import { Panel, Row, Problem, Submit, useTask } from "./form"
 import { Dialog } from "./dialogs"
 import { live, type useRemote } from "./live"
@@ -47,6 +48,26 @@ export function OpenApp({ s, label = "Open app" }: { s: Service; label?: string 
       </Submit>
       <Problem>{task.error}</Problem>
     </form>
+  )
+}
+
+export function CopyIcon({ value, label }: { value: string; label: string }) {
+  const [state, set] = useState<"" | "Copied" | "Copying was blocked">("")
+  useEffect(() => {
+    if (!state) return
+    const timer = setTimeout(() => set(""), 1600)
+    return () => clearTimeout(timer)
+  }, [state])
+  return (
+    <button
+      type="button"
+      className="icon"
+      aria-label={state || label}
+      title={state || label}
+      onClick={() => void navigator.clipboard.writeText(value).then(() => set("Copied"), () => set("Copying was blocked"))}
+    >
+      <Icon name={state === "Copied" ? "check" : "copy"} size={17} />
+    </button>
   )
 }
 

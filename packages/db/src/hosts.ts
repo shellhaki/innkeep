@@ -17,6 +17,8 @@ export type App = {
   version: string
   changed: number
   free?: string
+  /** The email that signs in first, when it is not the app's default account. */
+  admin?: string
   published?: boolean
   domains?: {
     name: string

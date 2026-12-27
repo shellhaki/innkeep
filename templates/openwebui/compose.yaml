@@ -8,7 +8,7 @@ services:
     environment:
       WEBUI_AUTH: "true"
       ENABLE_SIGNUP: "false"
-      WEBUI_ADMIN_EMAIL: "admin@example.org"
+      WEBUI_ADMIN_EMAIL: "${ADMIN_EMAIL:?}"
       WEBUI_ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
       WEBUI_SECRET_KEY: "${WEBUI_SECRET_KEY:?}"
       OFFLINE_MODE: "true"

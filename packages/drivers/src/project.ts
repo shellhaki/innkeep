@@ -15,6 +15,7 @@ fi`
 }
 
 export function environmentScript(kind: ServiceKind, install = false) {
+  const { admin } = catalog[kind]
   return `umask 077
 ${install ? "" : "test -f .env"}
 cp origin .env.next
@@ -37,6 +38,8 @@ ${catalog[kind].derived
 echo "${key}=$value" >> .env.next`
   })
   .join("\n")}
+${admin?.email ? `value=$(cat owner 2>/dev/null || true)
+echo "ADMIN_EMAIL=\${value:-${admin.username}}" >> .env.next` : ""}
 chmod 600 .env.next
 mv .env.next .env
 ${install ? "touch initialized" : ""}`

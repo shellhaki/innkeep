@@ -1,7 +1,7 @@
 {
   "title": "Crush",
   "maker": "Charm",
-  "icon": "♥",
+  "icon": "icon.png",
   "description": "A colourful coding agent for any model.",
   "note": "Pick a model, then paste its API key.",
   "terms": "https://github.com/charmbracelet/crush/blob/main/LICENSE.md",

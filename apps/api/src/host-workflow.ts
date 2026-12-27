@@ -231,7 +231,16 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
     }
     await record(
       {
-        agent: "Agent "+job.op+" complete",
+        agent: {
+          install: "Agent installed",
+          update: "Agent updated",
+          start: "Agent started",
+          stop: "Agent stopped",
+          restart: "Agent restarted",
+          remove: "Agent removed",
+          finish: "Agent setup complete",
+          keys: "SSH keys updated",
+        }[job.op!],
         resize: "Machine resized",
         publish: "Setup complete",
         bind: "Domain added",

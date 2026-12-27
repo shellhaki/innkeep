@@ -1,7 +1,7 @@
 {
   "title": "Aider",
   "maker": "Aider AI",
-  "icon": "ai",
+  "icon": "icon.png",
   "description": "Pair program with any model, one commit at a time.",
   "note": "Paste an API key into .aider.conf.yml from the shell, then start Aider.",
   "terms": "https://github.com/Aider-AI/aider/blob/main/LICENSE.txt",

@@ -128,3 +128,14 @@ it("warns only above the install and live memory thresholds", () => {
   expect(memoryWarning(1, apps, 0, "n8n")).toBeUndefined()
   expect(memoryWarning(1, apps.map(s => ({ ...s, phase: "Stopped" })), undefined, "n8n")).toBeUndefined()
 })
+
+it("opens agents inside a machine and describes their jobs", () => {
+  const at = (path: string) => parseRoute("/machines/dev/agents" + path)
+  expect(at("")).toEqual({ page: "machine", machine: "dev", tab: "agents" })
+  expect(at("/new")).toMatchObject({ agent: "new" })
+  expect(at("/codex")).toMatchObject({ agent: "codex", view: "terminal" })
+  expect(at("/codex/connect")).toMatchObject({ view: "connect" })
+  for (const path of ["/unknown", "/codex/root", "/codex/connect/x", "/new/logs"]) expect(at(path)).toEqual({ page: "missing" })
+  const machine = { name: "dev", region: "Frankfurt", vcpu: 2, job: { action: "agent", agent: "codex" as const, op: "install" } }
+  expect(progress(machine, [], [])).toMatchObject({ title: "Installing Codex", current: 0, total: 3 })
+})

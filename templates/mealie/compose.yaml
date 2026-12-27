@@ -6,6 +6,7 @@ services:
     ports:
       - "9000:9000"
     environment:
+      INNKEEP_ADMIN_EMAIL: "${ADMIN_EMAIL:?}"
       ALLOW_SIGNUP: "false"
       BASE_URL: "${ORIGIN:?}"
     volumes:

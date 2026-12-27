@@ -1,6 +1,6 @@
 import {agentInput, reserveAgent} from "./agent-access"
 import "./terminal"
-import { reserved } from "../../../packages/shared/names"
+import { plainEmail, reserved } from "../../../packages/shared/names"
 import { projected } from "../../../packages/shared/memory"
 import { custom, primary } from "./domains"
 import { digest } from "./metrics"
@@ -120,7 +120,9 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
       }
       if (action === "remove" && input.confirm !== service) return false
       if (action === "rehearse") {
+        // The test copies the whole machine and a failed upgrade rolls it back. Agents would run twice, then lose work.
         if (
+          h.agents?.length ||
           !["Running", "Restored"].includes(current.phase) ||
           !catalog[current.kind].previousImage ||
           current.version !== catalog[current.kind].previous
@@ -152,11 +154,11 @@ export function privateName(s: App) {
 }
 
 function visible(s: App, machine: string) {
-  const { slot, url, domains, ...app } = s
+  const { slot, url, domains, admin, ...app } = s
   return {
     ...app,
     ...(reserved(s.name) ? { privateName: privateName(s) } : {}),
-    adminUsername: catalog[s.kind].admin?.username,
+    adminUsername: admin ?? catalog[s.kind].admin?.username,
     ownerOnly: catalog[s.kind].access === "owner",
     machine,
     domains: domains?.map(({ name, status }) => ({ name, status })),
@@ -284,6 +286,8 @@ browser.post("/workspace", async (c) => {
       if (!(input.action==="agent" ? await reserveAgent(h,input) : reserve(h, input))) return c.body(null, 409)
       if (h.job?.action === "resize" && h.job.vcpu! < h.vcpu && !(await fits(c.env, h, h.job.vcpu!)))
         return c.body(null, 422)
+      if (input.action === "install" && catalog[input.kind].admin?.email && plainEmail.test(c.get("email")))
+        h.services.find((s) => s.name === input.service)!.admin = c.get("email")
       // A failed trigger rolls back the entire statement, including the revision.
       for (let attempt = 0; h.revision !== input.revision; attempt++) {
         try {

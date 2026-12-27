@@ -6,7 +6,7 @@ services:
     ports:
       - "80:80"
     environment:
-      PGADMIN_DEFAULT_EMAIL: "admin@example.org"
+      PGADMIN_DEFAULT_EMAIL: "${ADMIN_EMAIL:?}"
       PGADMIN_DEFAULT_PASSWORD: "${ADMIN_PASSWORD:?}"
     volumes:
       - data:/var/lib/pgadmin

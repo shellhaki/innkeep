@@ -185,7 +185,7 @@ export function MachineSettings({
   ask: Actions["ask"]
 }) {
   const { job } = machine
-  const blocked = !!services.length || (!!job && !(job.failed && job.action === "create"))
+  const blocked = !!services.length || !!machine.agents?.length || (!!job && !(job.failed && job.action === "create"))
   return (
     <>
       <div className="heading">
@@ -215,8 +215,13 @@ export function MachineSettings({
           <Row
             label="Delete this machine"
             hint={
-              services.length
-                ? `Remove ${count(services.length, "service")} from ${machine.name} first.`
+              services.length || machine.agents?.length
+                ? `Remove ${[
+                    services.length ? count(services.length, "service") : "",
+                    machine.agents?.length ? count(machine.agents.length, "agent") : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" and ")} from ${machine.name} first.`
                 : "The machine and its disk are deleted permanently."
             }
           >

@@ -1,7 +1,7 @@
 {
   "title": "Hermes",
   "maker": "Nous Research",
-  "icon": "☤",
+  "icon": "icon.svg",
   "description": "Run an agent that remembers and learns skills.",
   "note": "Sign in to Nous Portal or paste a model key. Then connect your chat apps.",
   "terms": "https://github.com/NousResearch/hermes-agent/blob/main/LICENSE",

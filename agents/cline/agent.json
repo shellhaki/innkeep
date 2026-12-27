@@ -1,7 +1,7 @@
 {
   "title": "Cline",
   "maker": "Cline Bot",
-  "icon": "C",
+  "icon": "icon.svg",
   "description": "Plan and edit with an agent that asks first.",
   "note": "Sign in to Cline or ChatGPT, or paste an API key.",
   "terms": "https://github.com/cline/cline/blob/main/LICENSE",

@@ -12,5 +12,5 @@ setup: machine
 relay: { /_api: "api:8080" }
 secrets: [ENVI_ENCRYPTION_KEY, ENVI_SESSION_SECRET, DB_PASSWORD, ADMIN_PASSWORD]
 derived: [ENVI_ENCRYPTION_KEY_32]
-admin: { username: admin@example.org, password: ADMIN_PASSWORD }
+admin: { username: admin@example.org, email: true, password: ADMIN_PASSWORD }
 note: "For the Envi CLI, use this app's address followed by /_api."

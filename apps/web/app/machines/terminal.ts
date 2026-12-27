@@ -3,7 +3,6 @@ import { FitAddon } from "@xterm/addon-fit"
 import { SearchAddon } from "@xterm/addon-search"
 import { Unicode11Addon } from "@xterm/addon-unicode11"
 import { WebLinksAddon } from "@xterm/addon-web-links"
-import { WebglAddon } from "@xterm/addon-webgl"
 import { Terminal } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
 import type { OpenTerminal, TerminalState } from "./agent-terminal"
@@ -49,14 +48,6 @@ export const open: OpenTerminal = (box, path, report) => {
     }),
   )
   term.open(box)
-  try {
-    const gpu = new WebglAddon()
-    gpu.onContextLoss(() => gpu.dispose())
-    term.loadAddon(gpu)
-  } catch {
-    // The default renderer works everywhere.
-  }
-
   let socket: WebSocket | undefined
   let timer = 0
   let attempt = 0

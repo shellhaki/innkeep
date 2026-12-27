@@ -1,8 +1,9 @@
 import { expect, it, vi } from "vitest"
 import { connect } from "@innkeep/db"
-import { catalog, failures, serviceDriver, upgradeDriver } from "@innkeep/drivers"
+import { agentDriver, catalog, failures, serviceDriver, upgradeDriver } from "@innkeep/drivers"
 import { ManageHost } from "./host-workflow"
 import { Runner } from "./runner"
+import { reserveAgent } from "./agent-access"
 import { privateName, reserve, type Operation } from "./hosts"
 import { seal } from "./keys"
 import { NonRetryableError } from "cloudflare:workflows"
@@ -27,6 +28,7 @@ vi.mock("@innkeep/drivers", async (original) => ({
   ...(await original<typeof import("@innkeep/drivers")>()),
   serviceDriver: vi.fn(),
   upgradeDriver: vi.fn(),
+  agentDriver: vi.fn(),
 }))
 vi.mock("./templates", () => ({
   templates: { n8n: 'name: innkeep\nports: "5678:5678"', memos: "compose", umami: "project with db" },
@@ -192,6 +194,7 @@ it.skipIf(!url)(
         "n8n",
       )
       expect(await submit({ action: "delete", confirm: "dev" })).toBe(false)
+      expect(await submit({ action: "rehearse", service: "flow" })).toBe(false)
       expect(await submit({ action: "stop", service: "notes" })).toBe(true)
       expect((await read()).services.map((s) => s.phase)).toEqual(["Restored", "Stopped"])
       driver.resize.mockRejectedValueOnce(new Error("Resize quota"))
@@ -254,6 +257,7 @@ it.skipIf(!url)(
         "project with db",
         expect.stringMatching(/^umami-/),
         "analytics",
+        undefined,
       )
       expect(await submit({ action: "restart", service: "analytics" })).toBe(true)
       expect(driver.control).toHaveBeenLastCalledWith(remote, 1, "restart", "analytics")
@@ -261,6 +265,43 @@ it.skipIf(!url)(
       expect(await submit({ action: "resize", vcpu: 2 })).toBe(true)
       expect(driver.checkSlot).toHaveBeenCalledWith(remote, 1)
       expect(await submit({ action: "remove", service: "analytics", confirm: "analytics" })).toBe(true)
+      const agent = {
+        launch: vi.fn(),
+        health: vi.fn(),
+        control: vi.fn(),
+        keys: vi.fn(async (): Promise<object | undefined> => ({ dns: "dev.boxd.sh", port: 40000, fingerprint: "SHA256:x" })),
+      }
+      vi.mocked(agentDriver).mockReturnValue(agent as unknown as ReturnType<typeof agentDriver>)
+      const operate = async (op: string, extra = {}) => {
+        const h = await read()
+        const revision = h.revision
+        const input = { action: "agent", machine: h.name, revision, agent: "codex", op, ...extra }
+        if (!(await reserveAgent(h, input as Parameters<typeof reserveAgent>[1]))) return false
+        expect(await hosts.write(h, revision)).toBe(true)
+        await execute()
+        return true
+      }
+      agent.health.mockRejectedValueOnce(new Error("Not ready"))
+      expect(await operate("install")).toBe(true)
+      expect(await read()).toMatchObject({ job: null, agents: [{ kind: "codex", phase: "Running", configured: false }] })
+      expect(driver.policy).toHaveBeenLastCalledWith(remote, true)
+      expect(await operate("install")).toBe(false)
+      expect(await operate("finish")).toBe(true)
+      expect((await read()).agents![0]!.configured).toBe(true)
+      const add = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f"
+      expect(await operate("keys", { add })).toBe(true)
+      expect((await read()).access).toMatchObject({ keys: [{ line: add }], endpoint: { port: 40000 } })
+      agent.health.mockClear()
+      expect(await submit({ action: "resize", vcpu: 4 })).toBe(true)
+      expect(agent.health).toHaveBeenCalled()
+      expect(await operate("stop")).toBe(true)
+      expect(agent.control).toHaveBeenLastCalledWith("stop")
+      expect((await read()).agents![0]!.phase).toBe("Stopped")
+      expect(await submit({ action: "delete", confirm: "dev" })).toBe(false)
+      agent.keys.mockResolvedValue(undefined)
+      expect(await operate("remove", { confirm: "codex" })).toBe(true)
+      expect(agent.keys).toHaveBeenLastCalledWith({ keys: [] })
+      expect(await read()).toMatchObject({ agents: [], access: { keys: [] } })
       driver.gone.mockResolvedValue(true)
       driver.control.mockClear()
       expect(await submit({ action: "remove", service: "notes", confirm: "notes" })).toBe(true)

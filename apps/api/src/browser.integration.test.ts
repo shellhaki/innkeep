@@ -1,12 +1,13 @@
 import { expect, it, vi, afterEach } from "vitest"
 import { connect, type Host } from "@innkeep/db"
-import { boxdIdentity, failures, serviceDriver } from "@innkeep/drivers"
+import { agentDriver, boxdIdentity, failures, serviceDriver } from "@innkeep/drivers"
 import api from "./index"
 
 vi.mock("@innkeep/drivers", async (original) => ({
   ...(await original<typeof import("@innkeep/drivers")>()),
   boxdIdentity: vi.fn(),
   serviceDriver: vi.fn(),
+  agentDriver: vi.fn(),
 }))
 
 const url = process.env.INNKEEP_TEST_DATABASE_URL
@@ -24,12 +25,18 @@ const env = {
   HOSTS: { create, get: async () => ({ status }) },
   METRICS: { getByName: vi.fn(() => ({ fetch: async () => new Response(null, { status: 204 }) })) },
 }
-const request = (path: string, cookie = "", body?: object, method = body ? "POST" : "GET") =>
+const request = (
+  path: string,
+  cookie = "",
+  body?: object,
+  method = body ? "POST" : "GET",
+  extra: Record<string, string> = {},
+) =>
   api.request(
     "/browser/" + path,
     {
       method,
-      headers: { Origin: "https://innkeep.tech", Cookie: cookie, "Content-Type": "application/json", "X-Client-IP": crypto.randomUUID() },
+      headers: { Origin: "https://innkeep.tech", Cookie: cookie, "Content-Type": "application/json", "X-Client-IP": crypto.randomUUID(), ...extra },
       ...(body ? { body: JSON.stringify(body) } : {}),
     },
     env,
@@ -188,6 +195,75 @@ it.skipIf(!url)(
     logs.mockRejectedValueOnce(new Error("bxd_secret"))
     const broken = await request("logs/server/notes/runtime", owner)
     expect([broken.status, await broken.text()]).toEqual([502, ""])
+
+    // Agents: another user can neither change them, read their log nor open a terminal.
+    const step = async (body: object, cookie = owner) => {
+      const current = (await hosts.list())[0]!
+      const result = await request("workspace", cookie, {
+        action: "agent", machine: "server", revision: current.revision, agent: "codex", ...body,
+      })
+      const next = (await hosts.list())[0]!
+      return { status: result.status, host: next }
+    }
+    const settle = async (change: (h: Host) => void) => {
+      const h = (await hosts.list())[0]!
+      change(h)
+      h.job = null
+      await hosts.write(h, h.revision)
+      return h
+    }
+    expect((await step({ op: "install" }, other)).status).toBe(404)
+    expect((await step({ op: "install" }, "")).status).toBe(401)
+    expect((await step({ op: "install", agent: "claude-code" })).status).toBe(400)
+    expect((await step({ op: "install", agent: "codex; id" })).status).toBe(400)
+    expect((await step({ op: "start" })).status).toBe(409)
+    expect((await step({ op: "install" })).status).toBe(202)
+    expect((await step({ op: "install", agent: "pi" })).status).toBe(409)
+    await settle((h) => (h.agents![0]!.phase = "Running"))
+    const socket = vi.fn(async () => { throw new Error("bxd_secret") })
+    const agentLogs = vi.fn(async () => ({ state: "ready", text: "built" }))
+    vi.mocked(agentDriver).mockReturnValue({ socket, logs: agentLogs } as unknown as ReturnType<typeof agentDriver>)
+    const door = "terminal/server/codex/shell/1"
+    const ticket = "ab".repeat(32)
+    const buy = (cookie: string, path = door) => request(path, cookie, undefined, "POST", { "X-Innkeep-Ticket": ticket })
+    const enter = (cookie: string, path = door, token = ticket) =>
+      request(path, cookie, undefined, "GET", {
+        Upgrade: "websocket", "Sec-WebSocket-Protocol": "innkeep.v1, " + token,
+      })
+    expect((await buy("")).status).toBe(401)
+    expect((await buy(other)).status).toBe(404)
+    expect((await buy(owner, "terminal/server/pi/shell/1")).status).toBe(404)
+    expect((await buy(owner, "terminal/server/codex/root/1")).status).toBe(400)
+    expect((await buy(owner, "terminal/server/codex/shell/7")).status).toBe(400)
+    expect((await enter(owner)).status).toBe(401)
+    expect((await buy(owner)).status).toBe(204)
+    expect((await enter(other)).status).toBe(401)
+    expect((await enter(owner, "terminal/server/codex/shell/2")).status).toBe(401)
+    expect((await enter(owner, door, "cd".repeat(32))).status).toBe(401)
+    expect((await request(door, owner)).status).toBe(426)
+    expect(socket).not.toHaveBeenCalled()
+    const refused = await enter(owner)
+    expect([refused.status, await refused.text()]).toEqual([502, ""])
+    expect(socket).toHaveBeenCalledExactlyOnceWith("shell", 1)
+    expect((await enter(owner)).status).toBe(401)
+    expect((await request("agent-logs/server/codex", other)).status).toBe(404)
+    expect((await request("agent-logs/server/pi", owner)).status).toBe(404)
+    expect(agentLogs).not.toHaveBeenCalled()
+    expect(await (await request("agent-logs/server/codex", owner)).json()).toEqual({ state: "ready", text: "built" })
+    const line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f"
+    expect((await step({ op: "keys", add: line }, other)).status).toBe(404)
+    for (const bad of ["ssh-ed25519 AAAA", 'command="id" ' + line, line + "\nssh-rsa AAAA", "-----BEGIN KEY-----"])
+      expect((await step({ op: "keys", add: bad })).status).toBe(409)
+    const added = await step({ op: "keys", add: line + " me@laptop" })
+    expect(added.status).toBe(202)
+    expect(added.host.access!.keys).toEqual([{ line, fingerprint: expect.stringMatching(/^SHA256:/) }])
+    const listed = await (await request("workspace", owner)).text()
+    expect(listed).toContain(added.host.access!.keys[0]!.fingerprint)
+    expect(listed).not.toContain(line)
+    await settle(() => {})
+    expect((await step({ op: "remove", confirm: "pi" })).status).toBe(409)
+    expect((await step({ op: "remove", confirm: "codex" })).status).toBe(202)
+    Object.assign(ready, await settle((h) => { h.agents = []; h.access = { keys: [] } }))
     // Force the first candidate to collide with the existing service.
     const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
     const bytes = [...ready.services[0]!.free!.slice(6, 12)].map((c) => alphabet.indexOf(c))
@@ -201,10 +277,13 @@ it.skipIf(!url)(
     })
     try {
       const second = { ...install, revision: ready.revision, service: "notebook" }
-      expect((await request("workspace", owner, second)).status).toBe(202)
+      expect((await request("workspace", owner, { ...second, kind: "envi" })).status).toBe(202)
       expect(bytes).toHaveLength(0)
       const [firstApp, secondApp] = (await hosts.list())[0]!.services
       expect(firstApp!.free).toBe(ready.services[0]!.free)
+      const { email } = (await (await request("workspace", owner)).json()) as { email: string }
+      expect(secondApp!.admin).toBe(email)
+      expect(firstApp!.admin).toBeUndefined()
       expect(secondApp!.free).not.toBe(firstApp!.free)
     } finally {
       spy.mockRestore()

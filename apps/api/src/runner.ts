@@ -164,7 +164,7 @@ export class Runner extends DurableObject<Bindings> {
         if (remote) await metrics("reset", { method: "DELETE" })
       },
       launch: () =>
-        driver.install(machine(), service().slot, templates[service().kind], service().free, privateName(service())),
+        driver.install(machine(), service().slot, templates[service().kind], service().free, privateName(service()), service().admin),
       address: () => driver.address(machine(), service().slot, job.primary ?? service().free!),
       publish: () => driver.publish(machine(), service().slot),
       start: () => control("start"),

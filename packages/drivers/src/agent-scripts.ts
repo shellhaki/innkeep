@@ -22,8 +22,11 @@ ${Object.entries(builds).map(([name,{commands}])=>`  ${name})
     esac ;;`).join("\n")}
   *) exit 64 ;;
 esac
-exec docker exec -it -u 1000:1000 -w /workspace -e TERM=xterm-256color -e COLORTERM=truecolor "$container" \
-  tmux -u new-session -A -s "$2-$3" "$cmd; exec bash"
+exec docker exec -it -u 1000:1000 -w /workspace -e TERM=xterm-256color -e COLORTERM=truecolor "$container" \\
+  tmux -u start-server \\; set -g history-limit 20000 \\; set -g mouse on \\; set -g status off \\; \\
+  set -sg escape-time 10 \\; set -s set-clipboard on \\; set -s extended-keys on \\; set -g default-terminal tmux-256color \\; \\
+  set -ga terminal-features ",xterm-256color:RGB" \\; \\
+  new-session -A -s "$2-$3" "$cmd; exec bash"
 `
 
 export const sshConfig = `Port 2222

@@ -6,7 +6,7 @@ services:
     ports:
       - "8090:8090"
     environment:
-      PB_ADMIN_EMAIL: "admin@example.org"
+      PB_ADMIN_EMAIL: "${ADMIN_EMAIL:?}"
       PB_ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
     volumes:
       - data:/pb_data

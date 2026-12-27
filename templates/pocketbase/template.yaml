@@ -11,5 +11,5 @@ setup: private
 health_path: /
 health: { answers: true }
 secrets: [ADMIN_PASSWORD]
-admin: { username: "admin@example.org", password: ADMIN_PASSWORD }
+admin: { username: "admin@example.org", email: true, password: ADMIN_PASSWORD }
 note: "The dashboard is at /_/."

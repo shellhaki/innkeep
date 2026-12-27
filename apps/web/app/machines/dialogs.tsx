@@ -5,6 +5,7 @@ import { live } from "./live"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Problem, Submit, useTask, type Outcome } from "./form"
 import { Icon } from "./icons"
+import { Select } from "./select"
 import {
   catalog,
   kinds,
@@ -290,12 +291,19 @@ function Installer({
             value={query}
             onChange={(e) => search(e.target.value)}
           />
-          <select aria-label="Category" value={category} onChange={(e) => filter(e.target.value)}>
-            <option value="">All categories</option>
-            {[...new Set(kinds.map((k) => cards[k].category))].sort().map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
+          <Select
+            label="Category"
+            value={category}
+            change={filter}
+            options={[
+              { value: "", label: "All categories", hint: String(kinds.length) },
+              ...[...new Set(kinds.map((k) => cards[k].category))].sort().map((c) => ({
+                value: c,
+                label: c,
+                hint: String(kinds.filter((k) => cards[k].category === c).length),
+              })),
+            ]}
+          />
         </div>
         <fieldset className="catalog">
           <legend className="sr-only">Apps</legend>

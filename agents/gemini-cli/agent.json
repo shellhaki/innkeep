@@ -5,7 +5,7 @@
   "terms": "https://geminicli.com/docs/resources/tos-privacy",
   "note": "Choose an account or use your own Gemini API key.",
   "version": "0.74.1",
-  "icon": "✦",
+  "icon": "icon.svg",
   "memory": null,
   "minimum": 4096,
   "runtime": "runsc",

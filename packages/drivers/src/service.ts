@@ -1,6 +1,7 @@
 import { ensureNetwork, environmentScript, join, setupCommand, up } from "./project"
 import { slotInfo, scopedCompose } from "./slot"
 import { catalog, type ServiceKind } from "./catalog"
+import { plainEmail } from "../../shared/names"
 import { Boxd } from "@boxd-sh/sdk/web"
 
 const launch = `cd /home/boxd/innkeep && (
@@ -202,7 +203,7 @@ ${join(app)}`,
       )
         throw new Error("Address update failed")
     },
-    async install(id: string, slot: number, compose: string, host?: string, alias: string = app) {
+    async install(id: string, slot: number, compose: string, host?: string, alias: string = app, owner?: string) {
       const { dir, project, port } = slotInfo(slot)
       await owned(id)
       const all = await routes(id)
@@ -214,6 +215,7 @@ ${join(app)}`,
       await machines.files.upload(id, dir + "/compose.yaml", scopedCompose(app, slot, compose))
       await machines.files.upload(id, dir + "/origin", host ? environment(host) : "ORIGIN=" + origin + "\n")
       await machines.files.upload(id, dir + "/alias", alias)
+      if (owner && plainEmail.test(owner)) await machines.files.upload(id, dir + "/owner", owner)
       const command = `cd ${dir} && (
   flock -n 9 || exit 0
   rm -f result
