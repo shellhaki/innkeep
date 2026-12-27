@@ -1,11 +1,12 @@
 import { expect, it, vi, afterEach } from "vitest"
 import { connect, type Host } from "@innkeep/db"
-import { boxdIdentity, failures } from "@innkeep/drivers"
+import { boxdIdentity, failures, serviceDriver } from "@innkeep/drivers"
 import api from "./index"
 
 vi.mock("@innkeep/drivers", async (original) => ({
   ...(await original<typeof import("@innkeep/drivers")>()),
   boxdIdentity: vi.fn(),
+  serviceDriver: vi.fn(),
 }))
 
 const url = process.env.INNKEEP_TEST_DATABASE_URL
@@ -132,6 +133,19 @@ it.skipIf(!url)(
     ])
     expect(race.map((r) => r.status).sort()).toEqual([202, 409])
     expect((await hosts.list())[0]!.services).toHaveLength(1)
+    const logs = vi.fn(async () => ({ state: "ready", text: "hello" }))
+    vi.mocked(serviceDriver).mockReturnValue({ logs } as unknown as ReturnType<typeof serviceDriver>)
+    expect((await request("logs/server/notes")).status).toBe(401)
+    expect((await request("logs/server/notes", other)).status).toBe(404)
+    expect((await request("logs/server/other", owner)).status).toBe(404)
+    expect(logs).not.toHaveBeenCalled()
+    const shown = await request("logs/server/notes", owner)
+    expect(shown.headers.get("Cache-Control")).toContain("no-store")
+    expect(await shown.json()).toEqual({ state: "ready", text: "hello" })
+    expect(logs).toHaveBeenCalledWith(host.remote, 1)
+    logs.mockRejectedValueOnce(new Error("bxd_secret"))
+    const broken = await request("logs/server/notes", owner)
+    expect([broken.status, await broken.text()]).toEqual([502, ""])
     expect(JSON.stringify(await db.read(user))).not.toContain(link.apiKey)
     await db.close()
     expect((await request("logout", owner, {})).status).toBe(204)

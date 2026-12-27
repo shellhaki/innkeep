@@ -1,6 +1,7 @@
 import { live } from "./live"
 import { Icon } from "./icons"
 import { awake, busy, catalog, outdated, policy, type Kind, type Machine, type Service } from "./model"
+import { Logs } from "./logs"
 import { Panel, Row } from "./form"
 import { Charts, RowUsage } from "./metrics"
 
@@ -170,6 +171,7 @@ export function ServiceDetail({
       ) : (
         <Charts services={[s]} machine={machine} />
       )}
+      <Logs key={servicePath(s)} service={s} />
       <div className="panels">
         <Panel title="Version">
           <div className="body">

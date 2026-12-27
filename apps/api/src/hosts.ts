@@ -1,5 +1,5 @@
 import { openKey } from "./keys"
-import { catalog, failures, listMachines } from "@innkeep/drivers"
+import { catalog, failures, listMachines, serviceDriver } from "@innkeep/drivers"
 import { connect, type Host, type App } from "@innkeep/db"
 import { z } from "zod"
 import type { Bindings } from "./index"
@@ -163,6 +163,20 @@ browser.get("/inventory", async (c) => {
         .map((h) => [h.remote, machines.find((m) => m.id === h.remote)?.status ?? "missing"]),
     ),
   )
+})
+
+browser.get("/logs/:machine/:service", async (c) => {
+  const user = c.get("userId")
+  const db = await connect(c.env.DB.connectionString)
+  const { key, host } = await (async () => ({
+    key: await db.read(user),
+    host: (await db.hosts(user).list()).find((h) => h.name === c.req.param("machine")),
+  }))().finally(db.close)
+  const app = host?.services.find((s) => s.name === c.req.param("service"))
+  if (!key || !host?.remote || !app) return c.body(null, 404)
+  const driver = serviceDriver(await openKey(c.env.KEYRING, user, key), host.id, app.kind)
+  const logs = await driver.logs(host.remote, app.slot).catch(() => null)
+  return logs ? c.json(logs) : c.body(null, 502)
 })
 
 browser.post("/workspace", async (c) => {

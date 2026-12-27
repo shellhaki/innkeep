@@ -138,7 +138,7 @@ main > .notice:first-child { margin-bottom: 24px }
 
 /* Settings and details */
 .panels { display: grid; gap: 40px; max-width: 760px }
-:is(.charts,.button) + .panels { margin-top: 40px }
+.logs + .panels { margin-top: 40px }
 .panel > header { margin-bottom: 12px }
 .panel > header p { margin-top: 4px }
 .panel > :is(.row,.body) { background: var(--plate); padding: 16px 20px }
@@ -155,6 +155,29 @@ main > .notice:first-child { margin-bottom: 24px }
 .row .value .primary { color: #111 }
 .row .value .danger { color: var(--alarm) }
 .hazard > .row { box-shadow: inset 0 0 0 1px #ff9c9438 }
+
+/* Service logs */
+:is(.charts,.button) + .logs { margin-top: 40px }
+.logs header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px }
+.logs h2 { margin-right: auto }
+.logs input[type=search] { width: 220px; height: 40px; font-size: .875rem }
+.logs header button { min-height: 40px; padding-inline: 16px }
+.logs header .icon { width: 40px; padding: 0 }
+.logs [aria-pressed] i { width: 7px; height: 7px; border-radius: 2px; background: #59595c }
+.logs [aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--ember) }
+.logs [aria-pressed=true] i { background: #ffd2b0; box-shadow: 0 0 8px 1px var(--glow) }
+.logs .problem { max-width: none; margin-bottom: 12px }
+.lines { height: 360px; overflow: auto; overscroll-behavior: contain; padding: 12px 0; border-radius: 16px; background: #050505; box-shadow: inset 0 0 0 1px var(--line); font: .8125rem/1.6 var(--mono); letter-spacing: 0 }
+.lines > p { display: grid; place-items: center; height: 100%; margin: auto; padding: 24px; text-align: center; font-family: Geist, sans-serif }
+.lines li { display: grid; grid-template-columns: 8ch minmax(0,1fr); gap: 16px; padding: 1px 16px; border-left: 2px solid transparent }
+.lines li:hover { background: #ffffff0a }
+.lines time { color: #98979a }
+.lines li > span { white-space: pre-wrap; overflow-wrap: anywhere; grid-column: 2 }
+.lines [data-level=error] { border-color: var(--alarm); color: var(--alarm) }
+.lines [data-level=warn] { border-color: var(--ember); color: var(--ember) }
+.logs > small { display: block; margin-top: 8px }
+.unread { display: grid; gap: 14px; padding: 8px 16px }
+.unread i { height: 10px; border-radius: 5px; background: #ffffff14 }
 
 /* A job on this machine */
 .job { display: flex; align-items: center; justify-content: space-between; gap: 16px 32px; padding: 20px; margin-bottom: 24px; border-radius: 16px; background: radial-gradient(ellipse 40% 140% at 0 50%,#ff6d2326,transparent), var(--plate); box-shadow: inset 0 0 0 1px #ffab7633 }
@@ -400,6 +423,10 @@ dialog .key { min-height: 112px; cursor: pointer }
   .tools { grid-column: 3; grid-row: 1 / 3 }
   .who em { display: block; margin: 0 }
   .chassis { padding: 16px }
+  .logs header { flex-wrap: wrap }
+  .logs input[type=search] { order: 1; width: 100% }
+  .lines li { grid-template-columns: minmax(0,1fr); gap: 0 }
+  .lines li > span { grid-column: 1 }
   .job { flex-direction: column; align-items: stretch }
   .job > .steps { flex: none }
   .row:has(:is(button,.button)) { flex-direction: column; align-items: stretch }
@@ -415,7 +442,7 @@ dialog .key { min-height: 112px; cursor: pointer }
   .steps [data-state=active]::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg,transparent,#ffd2b0,transparent); animation: sweep 1.3s linear infinite }
   .steps i { transition: background-color .3s }
   .scan polyline { stroke-dasharray: 34 66; animation: trace 2s linear infinite }
-  .ghost { animation: breathe 1.4s ease-in-out infinite alternate }
+  .ghost, .unread i { animation: breathe 1.4s ease-in-out infinite alternate }
   .loading { animation: arrive .3s .15s var(--ease) backwards }
   .code i[data-current]:empty::after { animation: blink 1s steps(2,jump-none) infinite }
   .status:is([data-state="Starting"],[data-state="Applying"],[data-state="Rehearsing"],[data-state="Working"],[data-state="Checking"]) i { animation: blink 1s steps(2,jump-none) infinite }

@@ -201,6 +201,24 @@ it("creates a private named proxy before launching each project and deletes only
   expect(machines.delete).not.toHaveBeenCalled()
 })
 
+it("reads logs only from a running machine and never wakes a sleeping one", async () => {
+  const driver = serviceDriver("fake", service)
+  expect(await driver.logs(id, 2)).toEqual({ state: "missing" })
+  await driver.allocate()
+  const at = (status: string) =>
+    client.machines.list.mockResolvedValue(
+      Object.assign([{ ...machine, status }], { unavailable: [], elsewhere: [] }),
+    )
+  at("hibernated")
+  expect(await driver.logs(id, 2)).toEqual({ state: "asleep" })
+  expect(client.machines.exec).not.toHaveBeenCalled()
+  at("running")
+  expect(await driver.logs(id, 2)).toEqual({ state: "ready", text: result.stdout })
+  expect(client.machines.exec).toHaveBeenCalledExactlyOnceWith(id, {
+    command: expect.stringContaining("cd /home/boxd/innkeep/ikapp2 "),
+  })
+})
+
 it("refuses unprotected sibling routes before launching a service", async () => {
   const driver = serviceDriver("fake", service)
   await driver.allocate()
