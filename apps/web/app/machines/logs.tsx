@@ -127,7 +127,7 @@ export function Logs({ service: s }: { service: Service }) {
   return (
     <section className="logs">
       <header>
-        <h2>Logs</h2>
+        <h2 className="sr-only">Logs</h2>
         <fieldset className="sources">
           <legend className="sr-only">Log source</legend>
           {(["install", "runtime"] as const).map((name) => (

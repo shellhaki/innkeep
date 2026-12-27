@@ -29,7 +29,7 @@ it("rejects cross-origin writes and arbitrary paths and strips forged credential
 it("serves the live shell on nested paths and leaves the public export separate", async () => {
   const shell = '<div id="workspace"></div>'
   const assets = vi.fn(async () => new Response(shell))
-  const result = await gateway.fetch(new Request("https://innkeep.tech/machines/test/services"), {
+  const result = await gateway.fetch(new Request("https://innkeep.tech/machines/test/services/notes/domains"), {
     ...env,
     ASSETS: { fetch: assets } as unknown as Fetcher,
   })

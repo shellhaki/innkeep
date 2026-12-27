@@ -554,7 +554,7 @@ export default function Workspace() {
           </div>
         ) : machine && inside ? (
           service ? (
-            <ServiceDetail submit={remote.submit} service={service} machine={machine} {...actions} />
+            <ServiceDetail section={inside.section ?? "logs"} submit={remote.submit} service={service} machine={machine} {...actions} />
           ) : inside.tab === "services" ? (
             <MachineServices machine={machine} services={hosted} activity={work.activity} {...actions} />
           ) : inside.tab === "settings" ? (

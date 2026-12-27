@@ -106,3 +106,11 @@ describe("Machine jobs", () => {
     expect(hostState({ name: "web", region: "Frankfurt", vcpu: 1, status: "missing" }, [])).toBe("Deleted on Boxd")
   })
 })
+
+it("routes service tabs and rejects extra segments", () => {
+  const base = "/machines/dev/services/notes/"
+  for (const section of ["domains", "version", "settings"])
+    expect(parseRoute(base + section)).toMatchObject({ service: "notes", section })
+  for (const path of [base + "other", base + "version/a", "/machines/dev/services/new/settings"])
+    expect(parseRoute(path).page).toBe("missing")
+})

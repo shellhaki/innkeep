@@ -212,21 +212,28 @@ export function machineState(services: Service[]) {
   return services.some((s) => s.phase === "Sleeping") ? "Sleeping" : "Idle"
 }
 
+export const sections = ["logs", "domains", "version", "settings"] as const
+export type Section = (typeof sections)[number]
 export const tabs = ["services", "usage", "activity", "settings"] as const
 export type Tab = (typeof tabs)[number]
 export type Route =
   | { page: "machines" | "activity" | "settings" | "missing" }
-  | { page: "machine"; machine: string; tab: Tab; service?: string }
+  | { page: "machine"; machine: string; tab: Tab; service?: string; section?: Section }
 
 /** /machines, /machines/:machine/:tab and /machines/:machine/services/:service */
 export function parseRoute(path: string): Route {
-  const [root, machine, section = "services", service, extra] = path.split("/").filter(Boolean)
+  const [root, machine, section = "services", service, detail, extra] = path.split("/").filter(Boolean)
   if (!machine) {
     if (!root || root === "dashboard") return { page: "machines" }
     return { page: root === "machines" || root === "activity" || root === "settings" ? root : "missing" }
   }
   const tab = tabs.find((t) => t === section)
   if (root !== "machines" || !tab || extra || (service && tab !== "services")) return { page: "missing" }
+  if (detail) {
+    const section = sections.find((s) => s !== "logs" && s === detail)
+    if (!section || !service || service === "new") return { page: "missing" }
+    return { page: "machine", machine, tab, service, section }
+  }
   return service ? { page: "machine", machine, tab, service } : { page: "machine", machine, tab }
 }
 

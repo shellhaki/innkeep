@@ -1,7 +1,7 @@
 import { Address, OpenApp, type SubmitChange } from "./address"
 import { live } from "./live"
 import { Icon } from "./icons"
-import { awake, busy, catalog, outdated, policy, type Kind, type Machine, type Service } from "./model"
+import { sections, type Section, awake, busy, catalog, outdated, policy, type Kind, type Machine, type Service } from "./model"
 import { Logs } from "./logs"
 import { Panel, Row } from "./form"
 import { Charts, RowUsage } from "./metrics"
@@ -38,6 +38,10 @@ export function Status({ value }: { value: string }) {
 
 export const servicePath = (s: Service) => `/machines/${s.machine}/services/${s.name}`
 
+function needsSetup(s: Service) {
+  return live && s.free && !s.published && (s.phase === "Running" || s.phase === "Restored")
+}
+
 export function ServiceRow({ service: s, ask, start, stop }: { service: Service } & Actions) {
   const working = busy(s) || s.locked
   return (
@@ -47,6 +51,7 @@ export function ServiceRow({ service: s, ask, start, stop }: { service: Service 
         <a href={servicePath(s)}>{s.name}</a>
         <small>
           {catalog[s.kind].title} {s.version}
+          {needsSetup(s) && <em className="setup-marker">Admin setup needed</em>}
           {outdated(s) && <em>Update available</em>}
         </small>
       </div>
@@ -118,12 +123,13 @@ function Upgrade({ service: s, ask }: { service: Service; ask: Actions["ask"] })
 
 export function ServiceDetail({
   service: s,
+  section,
   machine,
   submit,
   ask,
   start,
   stop,
-}: { service: Service; machine: Machine; submit: SubmitChange } & Actions) {
+}: { service: Service; section: Section; machine: Machine; submit: SubmitChange } & Actions) {
   const working = busy(s) || s.locked
   return (
     <>
@@ -138,11 +144,12 @@ export function ServiceDetail({
                 {catalog[s.kind].title} {s.version}
               </span>
               <span>{policy(s.kind)}</span>
+              <a href={`/machines/${machine.name}/usage`}>Machine usage</a>
             </p>
           </div>
         </div>
         <div className="actions">
-          <OpenApp s={s} />
+          {!needsSetup(s) && <OpenApp s={s} />}
           {awake(s) || working ? (
             <>
               <button disabled={working} onClick={() => start(s)}>
@@ -162,22 +169,38 @@ export function ServiceDetail({
           )}
         </div>
       </div>
-      {live ? (
-        <a className="button" href={"/machines/" + machine.name + "/usage"}>
-          View machine usage
-        </a>
-      ) : (
-        <Charts services={[s]} machine={machine} />
+      {needsSetup(s) && (
+        <section className="setup" aria-labelledby="setup-title">
+          <div>
+            <h2 id="setup-title">Set up your admin account</h2>
+            <p>Nobody else can open this app until you create the admin account.</p>
+          </div>
+          <OpenApp s={s} label="Set up admin account" />
+        </section>
       )}
-      <Logs key={servicePath(s)} service={s} />
+      <nav className="service-tabs" aria-label="Service">
+        {sections.map((name) => (
+          <a key={name} aria-current={section === name ? "page" : undefined}
+            href={servicePath(s) + (name === "logs" ? "" : "/" + name)}>
+            {name[0]!.toUpperCase() + name.slice(1)}
+            {name === "version" && outdated(s) && <i aria-label="Update available" role="img" />}
+          </a>
+        ))}
+      </nav>
+      {section === "logs" ? (
+        <>
+          {!live && <Charts services={[s]} machine={machine} />}
+          <Logs key={servicePath(s)} service={s} />
+        </>
+      ) : (
       <div className="panels">
-        <Address key={servicePath(s)} s={s} machine={machine} submit={submit} />
-        <Panel title="Version">
+        {section === "domains" && <Address key={servicePath(s)} s={s} machine={machine} submit={submit} />}
+        {section === "version" && <Panel title="Version">
           <div className="body">
             <Upgrade service={s} ask={ask} />
           </div>
-        </Panel>
-        <Panel title="Danger zone" danger>
+        </Panel>}
+        {section === "settings" && <Panel title="Danger zone" danger>
           <Row
             label="Remove this service"
             hint={`Deletes ${s.name} and its data. ${machine.name} and its other services keep running.`}
@@ -186,8 +209,9 @@ export function ServiceDetail({
               Remove {s.name}
             </button>
           </Row>
-        </Panel>
+        </Panel>}
       </div>
+      )
     </>
   )
 }

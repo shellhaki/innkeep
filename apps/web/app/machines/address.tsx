@@ -6,13 +6,13 @@ import type { Machine, Service } from "./model"
 
 export type SubmitChange = ReturnType<typeof useRemote>["submit"]
 
-export function OpenApp({ s }: { s: Service }) {
+export function OpenApp({ s, label = "Open app" }: { s: Service; label?: string }) {
   const task = useTask()
   if (!s.url) return null
   if (!live || s.published)
     return (
       <a href={s.url} target="_blank" rel="noopener noreferrer" className="button">
-        Open app
+        {label}
       </a>
     )
   return (
@@ -43,7 +43,7 @@ export function OpenApp({ s }: { s: Service }) {
       }}
     >
       <Submit pending={task.pending} waiting="Opening…">
-        Open app
+        {label}
       </Submit>
       <Problem>{task.error}</Problem>
     </form>
@@ -84,7 +84,7 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
     )
   }
   return (
-    <Panel title="Address">
+    <Panel title="Domains">
       <div className="addresses">
         {s.free ? (
           <Row
