@@ -350,8 +350,8 @@ export default function Workspace() {
     )
 
   const current = inside && work.machines.find((m) => m.name === inside.machine)
-  // A refused size change leaves the machine available for other commands.
-  const machine = current?.job?.action === "resize" && current.job.failed && current.job.vcpu !== current.vcpu
+  // A failed size change leaves the machine available for other commands.
+  const machine = current?.job?.action === "resize" && current.job.failed
     ? { ...current, job: undefined }
     : current
   const hosted = machine

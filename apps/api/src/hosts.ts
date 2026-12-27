@@ -50,8 +50,8 @@ function freeAddress(kind: App["kind"]) {
 export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { action: "create" }>) {
   if (input.machine !== h.name || h.revision !== input.revision) return false
   const { action } = input
-  if (action !== "retry" && h.job?.failed && h.job.action === "resize" && h.job.vcpu !== h.vcpu)
-    h.job = null
+  // A failed resize never blocks the repair, such as restarting an app that did not recover.
+  if (action !== "retry" && h.job?.failed && h.job.action === "resize") h.job = null
   if (action === "retry") {
     if (!h.job || (h.job.action === "rehearse" && h.job.failed)) return false
     if (!h.job.failed) return true
