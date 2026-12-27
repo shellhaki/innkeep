@@ -23,6 +23,9 @@ Set the following variables in the ignored local file `apps/api/.dev.vars`.
 - SERVICE_SECRET is a random signing secret of at least 32 characters used for code verification and legacy internal requests.
 - RESEND_API_KEY and EMAIL_FROM enable email delivery. Use a verified sender address.
 - KEYRING is a JSON string with a positive integer `active` and a `keys` object mapping version numbers to standard base64-encoded 32-byte random keys. Only the API Worker receives it. Keep previous versions until all records have been re-encrypted.
+- QUANTUM_KEYRING has the same shape. Its 32-byte values are private keys for the post-quantum layer around each encrypted Boxd key. Losing either keyring makes saved Boxd keys unreadable.
+
+After adding a new active QUANTUM_KEYRING version and deploying the API, run `make reseal` to move every saved key to it. It is safe to repeat and never decrypts a Boxd key.
 
 ## Legacy signed requests
 

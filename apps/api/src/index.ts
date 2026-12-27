@@ -19,6 +19,7 @@ export type Bindings = {
   UPGRADE: Workflow<import("./upgrade").Upgrade>
   DB: { connectionString: string }
   KEYRING: string
+  QUANTUM_KEYRING: string
   SERVICE_SECRET: string
   EMAIL_FROM?: string
   CF_API_TOKEN?: string
@@ -52,7 +53,7 @@ app.put("/users/:id/boxd", bodyLimit({ maxSize: 1024, onError: c => c.body(null,
   const input = credentials.safeParse(await c.req.json().catch(() => null))
   if (!input.success) return c.json({ error: "invalid_input" }, 400)
   const userId = c.get("userId")
-  const key = await seal(c.env.KEYRING, userId, input.data.apiKey)
+  const key = await seal(c.env, userId, input.data.apiKey)
   try {
     await listMachines(input.data.apiKey)
   } catch {
@@ -72,7 +73,7 @@ app.get("/users/:id/machines", async c => {
   const db = await connect(c.env.DB.connectionString)
   const stored = await db.read(userId).finally(db.close)
   if (!stored) return c.json({ error: "not_connected" }, 404)
-  const apiKey = await openKey(c.env.KEYRING, userId, stored)
+  const apiKey = await openKey(c.env, userId, stored)
   try {
     return c.json({ machines: await listMachines(apiKey) })
   } catch {
@@ -140,7 +141,7 @@ app.delete("/users/:id/services/:serviceId", bodyLimit({ maxSize: 256, onError: 
     if (job.state === "deleted") return c.body(null, 204)
     const key = await db.read(userId)
     if (!key) return c.body(null, 409)
-    const apiKey = await openKey(c.env.KEYRING, userId, key)
+    const apiKey = await openKey(c.env, userId, key)
     const driver = serviceDriver(apiKey, id.data, serviceKind.parse(job.kind))
     await driver.destroy(job.machine_id)
     const result = await c.env.METRICS.getByName(job.machine_id).fetch("https://metrics/reset", { method: "DELETE" })

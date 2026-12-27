@@ -110,7 +110,7 @@ export async function serve(request: Request, env: Bindings) {
     if (!session || !(await db.addresses.valid(user, s.free, await digest(session)))) return pending()
     const encrypted = await db.read(user)
     if (!encrypted) return pending()
-    const key = await openKey(env.KEYRING, user, encrypted)
+    const key = await openKey(env, user, encrypted)
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return pending()
     return forward(request, origin, key, s.kind === "uptime-kuma")
   } finally {

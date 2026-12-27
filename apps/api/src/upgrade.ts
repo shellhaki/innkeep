@@ -24,7 +24,7 @@ export class UpgradeService extends WorkflowEntrypoint<Bindings, Upgrade> {
           const upgrade = await db.upgrades(userId, serviceId).get(upgradeId)
           const key = await db.read(userId)
           if (!upgrade || !key || upgrade.kind !== kind || upgrade.target_image !== catalog[kind].targetImage) throw new Error("Invalid upgrade")
-          const driver = upgradeDriver(await openKey(this.env.KEYRING, userId, key), {
+          const driver = upgradeDriver(await openKey(this.env, userId, key), {
             serviceId, upgradeId, machineId: upgrade.machine_id,
           }, kind)
           const services = db.services(userId)

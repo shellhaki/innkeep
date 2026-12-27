@@ -3,9 +3,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@innkeep/drivers": "workspace:*",
-    "zod": "4.6.7",
+    "@envilabs/crypto": "https://github.com/envilabs/crypto/releases/download/v0.1.0/envilabs-crypto-0.1.0.tgz",
     "@innkeep/db": "workspace:*",
-    "hono": "5.0.6"
+    "@innkeep/drivers": "workspace:*",
+    "hono": "5.0.6",
+    "zod": "4.6.7"
   }
 }

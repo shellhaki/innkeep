@@ -25,7 +25,7 @@ make check
 
 The checks run TypeScript and lint, apply migrations twice to a disposable local database, run Vitest, build the site and dry-run the Workers. They use simulated providers. The database is removed on exit.
 
-For deployment, authenticate Wrangler with one Cloudflare account managing the active innkeep.tech zone. Use the Envi CLI with access to the innkeep project. Run `make connect` once if this checkout has no Envi project link. Check the ignored `envi.toml` points to innkeep and default, and confirm that DATABASE_URL targets development. Fill EMAIL_FROM with a plain sender address on a [verified Resend domain](https://resend.com/docs/dashboard/domains/introduction) and RESEND_API_KEY with a sending key. Keep the existing KEYRING and SERVICE_SECRET.
+For deployment, authenticate Wrangler with one Cloudflare account managing the active innkeep.tech zone. Use the Envi CLI with access to the innkeep project. Run `make connect` once if this checkout has no Envi project link. Check the ignored `envi.toml` points to innkeep and default, and confirm that DATABASE_URL targets development. Fill EMAIL_FROM with a plain sender address on a [verified Resend domain](https://resend.com/docs/dashboard/domains/introduction) and RESEND_API_KEY with a sending key. Keep the existing KEYRING, QUANTUM_KEYRING and SERVICE_SECRET.
 
 ```sh
 make connect

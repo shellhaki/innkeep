@@ -118,7 +118,7 @@ browser.put("/boxd", async (c) => {
   const account = await boxdIdentity(input.data.apiKey).catch(() => null)
   if (!account) return c.body(null, 422)
   const user = c.get("userId")
-  const key = await seal(c.env.KEYRING, user, input.data.apiKey)
+  const key = await seal(c.env, user, input.data.apiKey)
   const db = await connect(c.env.DB.connectionString)
   const ok = await db.link(user, account, key).finally(db.close)
   return c.body(null, ok ? 204 : 409)

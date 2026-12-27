@@ -9,6 +9,8 @@ import { Client } from "pg"
 
 export type EncryptedKey = {
   version: number
+  /** Null until the post-quantum layer is added. */
+  outer: number | null
   iv: string
   ciphertext: string
 }
@@ -29,9 +31,9 @@ export async function connect(connectionString: string) {
         INSERT INTO boxd_identity(user_id,boxd_user_id) VALUES($1,$2)
         ON CONFLICT(user_id) DO UPDATE SET user_id=excluded.user_id
         WHERE boxd_identity.boxd_user_id=excluded.boxd_user_id RETURNING user_id
-      ) INSERT INTO boxd_connections(user_id,key_version,iv,ciphertext) SELECT user_id,$3,$4,$5 FROM linked
-      ON CONFLICT(user_id) DO UPDATE SET key_version=excluded.key_version,iv=excluded.iv,ciphertext=excluded.ciphertext,updated_at=now()`,
-          [user, boxd, key.version, key.iv, key.ciphertext],
+      ) INSERT INTO boxd_connections(user_id,key_version,iv,ciphertext,outer_version) SELECT user_id,$3,$4,$5,$6 FROM linked
+      ON CONFLICT(user_id) DO UPDATE SET key_version=excluded.key_version,iv=excluded.iv,ciphertext=excluded.ciphertext,outer_version=excluded.outer_version,updated_at=now()`,
+          [user, boxd, key.version, key.iv, key.ciphertext, key.outer],
         )
         .catch((error: unknown) => {
           if (error instanceof Error && "code" in error && error.code === "23505") return null
@@ -41,12 +43,13 @@ export async function connect(connectionString: string) {
     },
     async save(userId: string, key: EncryptedKey) {
       const result = await client.query(
-        `INSERT INTO boxd_connections (user_id, key_version, iv, ciphertext)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO boxd_connections (user_id, key_version, iv, ciphertext, outer_version)
+         VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (user_id) DO UPDATE SET
            key_version = excluded.key_version,
            iv = excluded.iv,
            ciphertext = excluded.ciphertext,
+           outer_version = excluded.outer_version,
            updated_at = now()
          WHERE boxd_connections.user_id = $1
            AND NOT EXISTS (SELECT 1 FROM boxd_identity WHERE user_id=$1)
@@ -57,16 +60,34 @@ export async function connect(connectionString: string) {
              SELECT 1 FROM upgrades WHERE user_id = $1
                AND state IN ('rehearsing', 'awaiting_confirmation', 'applying', 'recovery_required')
            )`,
-        [userId, key.version, key.iv, key.ciphertext],
+        [userId, key.version, key.iv, key.ciphertext, key.outer],
       )
       return result.rowCount === 1
     },
     async read(userId: string) {
       const result = await client.query<EncryptedKey>(
-        "SELECT key_version AS version, iv, ciphertext FROM boxd_connections WHERE user_id = $1",
+        "SELECT key_version AS version, outer_version AS outer, iv, ciphertext FROM boxd_connections WHERE user_id = $1",
         [userId],
       )
       return result.rows[0]
+    },
+    /** Maintenance only: every user's keys that aren't under this post-quantum key version. */
+    async stale(outer: number) {
+      const result = await client.query<{ user: string; key: EncryptedKey }>(
+        `SELECT user_id AS user, json_build_object('version', key_version, 'outer', outer_version,
+           'iv', iv, 'ciphertext', ciphertext) AS key
+         FROM boxd_connections WHERE outer_version IS DISTINCT FROM $1`,
+        [outer],
+      )
+      return result.rows
+    },
+    /** Swaps only the post-quantum layer, and only if the key wasn't replaced meanwhile. */
+    async rewrap(userId: string, from: EncryptedKey, to: EncryptedKey) {
+      const result = await client.query(
+        "UPDATE boxd_connections SET outer_version=$3, ciphertext=$4 WHERE user_id=$1 AND ciphertext=$2",
+        [userId, from.ciphertext, to.outer, to.ciphertext],
+      )
+      return result.rowCount === 1
     },
     close: () => client.end(),
   }

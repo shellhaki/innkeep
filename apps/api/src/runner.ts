@@ -57,7 +57,7 @@ export class Runner extends DurableObject<Bindings> {
         return "stop"
       if (host.job) return "wait"
       const key = await db.read(user)
-      if (key && (await configured(app, await openKey(this.env.KEYRING, user, key)))) return "ready"
+      if (key && (await configured(app, await openKey(this.env, user, key)))) return "ready"
     } catch {
       // Transient probe errors leave the gate closed.
     } finally {
@@ -85,7 +85,7 @@ export class Runner extends DurableObject<Bindings> {
     const { remote, job } = host
     const slot = task.startsWith("check slot ") ? Number(task.slice(11)) : undefined
     const app = host.services.find((s) => slot ? s.slot === slot : s.name === job.service)
-    const apiKey = await openKey(this.env.KEYRING, user, key)
+    const apiKey = await openKey(this.env, user, key)
     const driver = serviceDriver(
       apiKey,
       id,

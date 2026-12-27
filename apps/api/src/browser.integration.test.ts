@@ -16,6 +16,7 @@ const env = {
   DB: { connectionString: url! },
   SERVICE_SECRET: "s".repeat(32),
   KEYRING: JSON.stringify({ active: 1, keys: { 1: btoa("a".repeat(32)) } }),
+  QUANTUM_KEYRING: JSON.stringify({ active: 1, keys: { 1: btoa("q".repeat(32)) } }),
   CF_API_TOKEN: "test",
   CF_ZONE_ID: "test",
   RESEND_API_KEY: "mail-test",

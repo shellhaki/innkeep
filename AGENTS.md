@@ -132,7 +132,8 @@ Never touch the live version before the user confirms. A checkpoint restore disc
 We hold keys that can create and destroy other people's machines.
 
 - Encrypt Boxd keys and service secrets with AES-256-GCM through Web Crypto. Use a new random IV each time and store the key version.
-- The master key is a Worker secret in `apps/api`. Never put it in Neon, the repository or `apps/web`.
+- Wrap the encrypted Boxd key again with `seal` from `@envilabs/crypto` (X25519 with ML-KEM-768), under a separate key. The library is 0.1 and unaudited, so never remove the AES layer or change its pinned version without checking the format.
+- The master keys are Worker secrets in `apps/api`. Never put them in Neon, the repository or `apps/web`.
 - Never log or return a key, token or secret, including inside error messages.
 - Every query on user data filters by user id. Every new route needs a test proving another user is refused.
 - Validate all input with Zod.

@@ -10,7 +10,7 @@ it.skipIf(!url)(
     const user = crypto.randomUUID()
     const other = crypto.randomUUID()
     try {
-      await db.save(user, { version: 1, iv: "test", ciphertext: "test" })
+      await db.save(user, { version: 1, outer: null, iv: "test", ciphertext: "test" })
       const hosts = db.hosts(user)
       const machine = { name: "test", vcpu: 1, region: "Frankfurt" }
       const [a, b] = await Promise.all([hosts.create(machine), peer.hosts(user).create(machine)])
@@ -34,7 +34,7 @@ it.skipIf(!url)(
       expect(await hosts.write(host, old)).toBe(true)
       expect(await peer.hosts(user).write(host, old)).toBe(false)
       expect(await hosts.remove(host)).toBe(false)
-      expect(await db.save(user, { version: 1, iv: "changed", ciphertext: "changed" })).toBe(false)
+      expect(await db.save(user, { version: 1, outer: null, iv: "changed", ciphertext: "changed" })).toBe(false)
       expect((await hosts.list())[0]?.services).toEqual(host.services)
     } finally {
       await db.close()
@@ -75,7 +75,7 @@ it.skipIf(!url)(
   async () => {
     const db = await connect(url!)
     const peer = await connect(url!)
-    const key = { version: 1, iv: "test", ciphertext: "original" }
+    const key = { version: 1, outer: null, iv: "test", ciphertext: "original" }
     const id = crypto.randomUUID()
     async function login() {
       const email = crypto.randomUUID() + "@example.test"

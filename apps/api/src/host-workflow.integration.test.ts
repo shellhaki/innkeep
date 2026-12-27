@@ -40,6 +40,7 @@ it.skipIf(!url)(
     const user = crypto.randomUUID()
     const remote = crypto.randomUUID()
     const KEYRING = JSON.stringify({ active: 1, keys: { 1: btoa("a".repeat(32)) } })
+    const QUANTUM_KEYRING = JSON.stringify({ active: 1, keys: { 1: btoa("q".repeat(32)) } })
     const metrics = vi.fn(async () => new Response(null, { status: 204 }))
     let connections = 0
     const env = {
@@ -50,6 +51,7 @@ it.skipIf(!url)(
         },
       },
       KEYRING,
+      QUANTUM_KEYRING,
       METRICS_ORIGIN: "https://example.test",
       METRICS: { getByName: () => ({ fetch: metrics }) },
       RUNNER: {
@@ -117,7 +119,7 @@ it.skipIf(!url)(
       return true
     }
     try {
-      await db.save(user, await seal(KEYRING, user, "fake"))
+      await db.save(user, await seal({ KEYRING, QUANTUM_KEYRING }, user, "fake"))
       await hosts.create({ name: "dev", region: "Frankfurt", vcpu: 2 })
       driver.allocate.mockRejectedValueOnce(new Error("Machine limit reached"))
       await expect(execute()).rejects.toThrow()

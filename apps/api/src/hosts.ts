@@ -200,7 +200,7 @@ browser.get("/inventory", async (c) => {
     hosts: await db.hosts(user).list(),
   }))().finally(db.close)
   if (!key || !hosts.length) return c.json({})
-  const machines = await listMachines(await openKey(c.env.KEYRING, user, key)).catch(() => null)
+  const machines = await listMachines(await openKey(c.env, user, key)).catch(() => null)
   if (!machines) return c.body(null, 502)
   return c.json(
     Object.fromEntries(
@@ -222,7 +222,7 @@ browser.get("/logs/:machine/:service/:source", async (c) => {
   }))().finally(db.close)
   const app = host?.services.find((s) => s.name === c.req.param("service"))
   if (!key || !host?.remote || !app) return c.body(null, 404)
-  const driver = serviceDriver(await openKey(c.env.KEYRING, user, key), host.id, app.kind)
+  const driver = serviceDriver(await openKey(c.env, user, key), host.id, app.kind)
   const logs = await driver.logs(host.remote, app.slot, source.data).catch(() => null)
   return logs ? c.json(logs) : c.body(null, 502)
 })

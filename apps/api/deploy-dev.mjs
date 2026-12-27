@@ -6,7 +6,7 @@ process.chdir(fileURLToPath(new URL(".", import.meta.url)))
 const dry = process.argv[2] === "--dry-run"
 if (!dry && process.argv[2] !== "--deploy") throw new Error("Choose --dry-run or --deploy")
 
-const { DATABASE_URL, KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID, ...env } = process.env
+const { DATABASE_URL, KEYRING, QUANTUM_KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID, ...env } = process.env
 const name = "innkeep-api-dev"
 const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"))
 config.name = name
@@ -80,13 +80,16 @@ try {
       !EMAIL_FROM ||
       !/^[^@\s]+@[^@\s]+$/.test(EMAIL_FROM) ||
       !KEYRING ||
+      !QUANTUM_KEYRING ||
       !SERVICE_SECRET ||
       SERVICE_SECRET.length < 32 ||
       !DATABASE_URL
     )
       throw new Error()
-    const ring = JSON.parse(KEYRING)
-    if (Buffer.from(ring.keys[ring.active], "base64").length !== 32) throw new Error()
+    for (const value of [KEYRING, QUANTUM_KEYRING]) {
+      const ring = JSON.parse(value)
+      if (Buffer.from(ring.keys[ring.active], "base64").length !== 32) throw new Error()
+    }
     stage = 2
     config.hyperdrive[0].id = await hyperdrive()
   }
@@ -97,8 +100,8 @@ try {
     const args = ["deploy", "--config", path, "--secrets-file", "/dev/stdin"]
     if (dry) args.push("--dry-run")
     const secrets = dry
-      ? { KEYRING: "sample", SERVICE_SECRET: "sample" }
-      : { KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID }
+      ? { KEYRING: "sample", QUANTUM_KEYRING: "sample", SERVICE_SECRET: "sample" }
+      : { KEYRING, QUANTUM_KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID }
     wrangler(args, JSON.stringify(secrets))
   } finally {
     unlinkSync(path)
@@ -106,7 +109,7 @@ try {
   if (!dry) {
     stage = 4
     const bindings = JSON.parse(wrangler(["secret", "list", "--name", name, "--format", "json"]))
-    for (const key of ["KEYRING", "SERVICE_SECRET", "RESEND_API_KEY", "EMAIL_FROM"]) {
+    for (const key of ["KEYRING", "QUANTUM_KEYRING", "SERVICE_SECRET", "RESEND_API_KEY", "EMAIL_FROM"]) {
       if (!bindings.some((binding) => binding.name === key)) throw new Error()
     }
     console.log("Development dashboard origin", config.vars.METRICS_ORIGIN)

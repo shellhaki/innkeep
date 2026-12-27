@@ -29,7 +29,7 @@ export class ProvisionService extends WorkflowEntrypoint<Bindings, Provision> {
           await services.progress(serviceId, name, false)
           const key = await db.read(userId)
           if (!key) throw new Error("Disconnected")
-          const driver = serviceDriver(await openKey(this.env.KEYRING, userId, key), serviceId, kind)
+          const driver = serviceDriver(await openKey(this.env, userId, key), serviceId, kind)
           const result = await task(driver)
           if (name === "allocate") await services.update(serviceId, "pending", result)
           await services.progress(serviceId, name, true)

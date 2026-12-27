@@ -75,6 +75,7 @@ it.skipIf(!url)(
     const env = {
       DB: { connectionString: url },
       KEYRING: keyring,
+      QUANTUM_KEYRING: keyring,
       HOSTS: { create: vi.fn() },
     } as unknown as Bindings
     const upstream = vi.fn(async (_url: string, _init: RequestInit) => new Response("ok"))
@@ -88,7 +89,7 @@ it.skipIf(!url)(
       })
     try {
       expect((await visit()).status).toBe(404)
-      await db.save(user, await seal(keyring, user, "bxd_fake"))
+      await db.save(user, await seal(env, user, "bxd_fake"))
       const hosts = db.hosts(user)
       const h = (await hosts.create({ name: "server", vcpu: 1, region: "Frankfurt" }))!
       h.job = null
@@ -106,7 +107,7 @@ it.skipIf(!url)(
       ]
       await hosts.write(h, h.revision)
       const other = crypto.randomUUID()
-      await db.save(other, await seal(keyring, other, "bxd_other"))
+      await db.save(other, await seal(env, other, "bxd_other"))
       const peer = (await db.hosts(other).create({ name: "server", vcpu: 1, region: "Frankfurt" }))!
       peer.services = h.services
       await expect(db.hosts(other).write(peer, peer.revision)).rejects.toMatchObject({ code: "23505" })

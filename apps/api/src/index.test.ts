@@ -16,6 +16,7 @@ const other = crypto.randomUUID()
 const env = {
   DB: { connectionString: "unused" },
   KEYRING: JSON.stringify({ active: 1, keys: { 1: btoa("k".repeat(32)) } }),
+  QUANTUM_KEYRING: JSON.stringify({ active: 1, keys: { 1: btoa("q".repeat(32)) } }),
   SERVICE_SECRET: "s".repeat(32),
 }
 const rows = new Map<string, EncryptedKey>()
@@ -36,6 +37,8 @@ beforeEach(() => {
       return true
     },
     async read(id) { return rows.get(id) },
+    stale: vi.fn(),
+    rewrap: vi.fn(),
     close,
   })
   vi.mocked(listMachines).mockResolvedValue([])
