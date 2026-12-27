@@ -21,7 +21,7 @@ test:
 	trap 'dropdb -h localhost -p 5432 "$$db"' EXIT; \
 	export DATABASE_URL="postgresql://localhost:5432/$$db"; \
 	export INNKEEP_TEST_DATABASE_URL="$$DATABASE_URL"; \
-	bun run db:migrate; bun run db:migrate; bun run test
+	bun run db:migrate; bun run db:migrate; bun run test --maxWorkers=3
 
 build:
 	bun run build

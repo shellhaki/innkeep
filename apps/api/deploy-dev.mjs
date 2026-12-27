@@ -10,7 +10,6 @@ const { DATABASE_URL, KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, ...en
 const name = "innkeep-api-dev"
 const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"))
 config.name = name
-config.triggers = { crons: ["17 * * * *"] }
 for (const workflow of config.workflows) workflow.name += "-dev"
 
 function wrangler(args, input) {

@@ -18,7 +18,14 @@ export function auth(client: Client) {
  WHERE login_codes.sent_at <= now()-interval '1 minute'`,
         [email, proof],
       )
-      return issued.rowCount === 1
+      if (!issued.rowCount) return false
+      const cleanup = await client.query(
+        `INSERT INTO login_limits(bucket) VALUES ('cleanup')
+ ON CONFLICT(bucket) DO UPDATE SET expires=excluded.expires
+ WHERE login_limits.expires<=now()`,
+      )
+      if (cleanup.rowCount) await this.prune()
+      return true
     },
     async verify(email: string, proof: string, hash: string) {
       const result = await client.query(

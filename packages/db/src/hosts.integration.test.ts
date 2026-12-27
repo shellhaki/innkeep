@@ -118,7 +118,10 @@ it.skipIf(!url)("enforces a shared hourly send cap and expires codes and session
     expect(await db.auth.verify("1" + email, "test", id)).toBe(true)
     await raw.query("UPDATE sessions SET expires=now()-interval '1 second' WHERE token_hash=$1", [id])
     expect(await db.auth.session(id)).toBeUndefined()
-    await db.auth.prune()
+    await raw.query("UPDATE login_limits SET expires=now() WHERE bucket='cleanup'")
+    expect(await db.auth.issue(email, "test", crypto.randomUUID())).toBe(true)
+    expect((await raw.query("SELECT 1 FROM sessions WHERE token_hash=$1", [id])).rowCount).toBe(0)
+    expect((await raw.query("SELECT 1 FROM login_codes WHERE email=$1", ["0" + email])).rowCount).toBe(0)
   } finally {
     await db.close()
     await raw.end()

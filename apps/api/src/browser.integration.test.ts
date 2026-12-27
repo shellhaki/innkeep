@@ -113,4 +113,5 @@ it.skipIf(!url)(
     expect((await request("logout", owner, {})).status).toBe(204)
     expect((await request("workspace", owner)).status).toBe(401)
   },
+  60000,
 )

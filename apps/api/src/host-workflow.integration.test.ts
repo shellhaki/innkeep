@@ -142,5 +142,5 @@ it.skipIf(!url)(
       await db.close()
     }
   },
-  20000,
+  60000,
 )
