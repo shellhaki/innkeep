@@ -1,11 +1,12 @@
 # Catalog trials
 
-Memory is the combined container usage in MiB after restart on local Docker, or on a Boxd machine for Dokploy. It is an idle sample. Minimum is the selected machine tier in MiB. A dash means unverified or unmeasured. Versions for excluded apps identify the source release reviewed, where available. Links point to upstream source. Each included image is pinned in its Compose file. Untested apps have never been started on Innkeep. Their Compose files follow the maker's install guide, and they stay private to the owner until someone tests them.
+Memory is the combined container usage in MiB after restart on local Docker, or on a Boxd machine for Dokploy and Coolify. It is an idle sample. Minimum is the selected machine tier in MiB. A dash means unverified or unmeasured. Versions for excluded apps identify the source release reviewed, where available. Links point to upstream source. Each included image is pinned in its Compose file. Untested apps have never been started on Innkeep. Their Compose files follow the maker's install guide, and they stay private to the owner until someone tests them.
 
 | App | Status | Version | Licence | Measured | Minimum | Notes |
 | --- | --- | --- | --- | ---: | ---: | --- |
 | [Vaultwarden](https://github.com/dani-garcia/vaultwarden/tree/1.38.0) | Added | 1.38.0 | AGPL-3.0 | 43 | 4096 | The first account is the owner. The admin panel, invitations and email are disabled. |
 | [Envi](https://github.com/envilabs/envisecrets/tree/v1.20.0) | Added | 1.20.0 | MIT | 118 | 4096 | The machine creates the administrator before the page opens. The CLI uses the app address followed by /_api. |
+| [Coolify](https://github.com/coollabsio/coolify/tree/v4.7.13) | Added | 4.7.13 | Apache-2.0 | 827 | 4096 | Needs a machine of its own. See [Coolify](coolify.md). |
 | [Dokploy](https://github.com/Dokploy/dokploy/tree/v0.32.0) | Added | v0.32.0 | Apache-2.0 with proprietary parts | 266 | 4096 | Needs a machine of its own. See [Dokploy](dokploy.md). |
 | [PocketBase](https://github.com/pocketbase/pocketbase/tree/v0.40.6) | Untested | 0.43.3 | MIT | — | 4096 | The dashboard is at /_/. |
 | [Beszel](https://github.com/henrygd/beszel/tree/v0.21.2) | Added | 0.21.2 | MIT | 15 | 4096 | Add agents separately. Email alerts require SMTP. |

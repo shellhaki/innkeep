@@ -153,6 +153,15 @@ export const catalog = {
     "minimum": 4096,
     "keepAwake": true
   },
+  "coolify": {
+    "title": "Coolify",
+    "version": "4.7.13",
+    "previous": "",
+    "port": 8080,
+    "memory": 827,
+    "minimum": 4096,
+    "keepAwake": true
+  },
   "copyparty": {
     "title": "copyparty",
     "version": "1.20.29",
@@ -921,5 +930,5 @@ export const catalog = {
 }
 export const helpers = ["relay","db","redis","worker","traefik","api","immich-machine-learning","meilisearch","mongo","clickhouse"]
 /** Apps that control Docker and cannot share a machine. */
-export const wholeMachine: readonly string[] = ["dokploy"]
-export const pickerUrl = "/catalog-dbda90310d05e997.json"
+export const wholeMachine: readonly string[] = ["coolify","dokploy"]
+export const pickerUrl = "/catalog-9a699e08257fd2d4.json"

@@ -47,10 +47,32 @@ it("sends Dokploy's own address to its dashboard and every other address to Trae
   expect(compose).toContain('"10001:8080"')
 })
 
+it("sends Coolify's live updates and terminal to their own ports with the path kept", () => {
+  const compose = scopedCompose("coolify", 1, readFileSync("templates/coolify/compose.yaml", "utf8"))
+  const [sites, own] = compose.split("handle @site {")[1]!.split("route {")
+  expect(sites).toContain("reverse_proxy coolify-proxy:80")
+  expect(own).toMatch(/handle \/app\* \{\s+reverse_proxy coolify:6001/)
+  expect(own).toMatch(/handle \/terminal\/ws\* \{\s+reverse_proxy coolify:6002/)
+  expect(own).toMatch(/handle \{\s+reverse_proxy coolify:8080/)
+  expect(own).not.toContain("strip_prefix")
+  expect(compose.match(/^ {4}ports:/gm)).toHaveLength(1)
+})
+
+it("lets Coolify reach its machine with its own key and nothing else", () => {
+  const written = [...catalog.coolify.prepare.matchAll(/echo ([A-Za-z0-9+/=]{40,})/g)].map(([, text]) => Buffer.from(text!, "base64").toString())
+  const ssh = written.find(text => text.includes("ListenAddress"))!
+  expect(ssh).toContain("ListenAddress ADDRESS")
+  expect(ssh).toContain("PasswordAuthentication no")
+  expect(ssh).toContain("PermitRootLogin prohibit-password")
+  // Boxd starts Docker after multi-user.target, so that target cannot start a unit that waits for Docker.
+  expect(written.find(text => text.includes("[Install]"))).toContain("WantedBy=docker.service")
+  expect(readFileSync("templates/coolify/compose.yaml", "utf8")).toContain("file:///data/coolify/source/innkeep-upgrade.sh")
+})
+
 it("gives Docker access only to an app with a machine of its own", () => {
   for (const [kind, app] of Object.entries(catalog)) {
     const source = readFileSync("templates/" + kind + "/compose.yaml", "utf8")
-    expect(source.includes("docker.sock"), kind).toBe(app.wholeMachine)
+    if (/docker\.sock|\/data\/coolify/.test(source)) expect(app.wholeMachine, kind).toBe(true)
     expect(!!app.prepare && !!app.dispose, kind).toBe(app.wholeMachine)
   }
 })

@@ -42,6 +42,8 @@ const metadata = z.strictObject({
   derived: z.array(z.string().regex(/^[A-Z][A-Z_0-9]*_(32|B64)$/)).default([]),
   // Serve through the machine's relay. Extra paths go to another container, with the path removed.
   relay: z.record(z.string().regex(/^\/_[a-z]+$/), z.string().regex(/^[a-z][a-z0-9-]*:\d+$/)).optional(),
+  // Send these paths of the app's own address to another port, with the path kept.
+  paths: z.record(z.string().regex(/^(\/[a-z]+)+$/), z.string().regex(/^[a-z][a-z0-9-]*:\d+$/)).default({}),
   // Send every address except the app's own to this container, for apps that host other sites.
   sites: z.string().regex(/^[a-z][a-z0-9-]*:\d+$/).optional(),
   // The app controls Docker on its machine, so nothing else may share it.
@@ -57,7 +59,7 @@ const metadata = z.strictObject({
 const compose = z.strictObject({
   name: z.literal("innkeep"),
   volumes: z.record(word, z.null()).default({}),
-  networks: z.record(word, z.strictObject({ external: z.literal(true) })).optional(),
+  networks: z.record(word, z.strictObject({ external: z.literal(true), name: word.optional() })).optional(),
   services: z.record(
     word,
     z.strictObject({
@@ -69,9 +71,10 @@ const compose = z.strictObject({
       user: z.literal("0:0").optional(),
       init: z.boolean().optional(),
       environment: z.record(z.string(), z.string()).optional(),
-      volumes: z.array(z.string().regex(/^([a-z][a-z0-9-]*:\/[\w/.-]+|(\/var\/run\/docker\.sock|\/etc\/dokploy[\w/.-]*):\/[\w/.:-]+)$/)).default([]),
+      volumes: z.array(z.string().regex(/^([a-z][a-z0-9-]*:\/[\w/.-]+|(\/var\/run\/docker\.sock|\/etc\/dokploy[\w/.-]*|\/data\/coolify[\w/.-]*):\/[\w/.:-]+)$/)).default([]),
       container_name: word.optional(),
       networks: z.array(word).optional(),
+      extra_hosts: z.tuple([z.literal("host.docker.internal:host-gateway")]).optional(),
       depends_on: z.record(word, z.strictObject({ condition: z.enum(["service_healthy", "service_started"]) })).optional(),
       healthcheck: z
         .strictObject({
@@ -100,7 +103,7 @@ for (const name of readdirSync("templates").sort()) {
   const web = services[name]
   // Host access is only for an app that has the machine to itself.
   if (!m.whole_machine)
-    assert(!raw.includes("docker.sock") && !networks && !/^\s+(container_name|networks):|^\s+- "?\//m.test(raw))
+    assert(!raw.includes("docker.sock") && !networks && !/^\s+(container_name|networks|extra_hosts):|^\s+- "?\//m.test(raw))
   assert(web && raw.startsWith("name: innkeep\n"))
   const folder = "templates/" + name + "/"
   const icon = readFileSync(folder + m.icon)
@@ -117,7 +120,9 @@ for (const name of readdirSync("templates").sort()) {
   assert(!services.relay && !raw.includes("configs:"))
   const relay = m.relay ?? (m.access === "owner" ? {} : null)
   for (const to of Object.values(relay ?? {})) assert(services[to.split(":")[0]])
-  if (m.sites) assert(relay && services[m.sites.split(":")[0]!])
+  // Coolify starts its own proxy, so that name is not in the Compose file.
+  if (m.sites) assert(relay && (services[m.sites.split(":")[0]!] || m.whole_machine))
+  for (const to of Object.values(m.paths)) assert(relay && services[to.split(":")[0]!])
   if (relay) assert(raw.includes('\n    ports:\n      - "' + web.ports?.[0] + '"\n'))
   for (const key of m.derived) {
     assert(m.secrets.includes(key.replace(/_(32|B64)$/, "")) && raw.includes("${" + key + ":?}"))
@@ -175,6 +180,7 @@ for (const name of readdirSync("templates").sort()) {
     prepare: local.prepare ?? "",
     dispose: local.dispose ?? "",
     sites: m.sites ?? "",
+    paths: m.paths,
     wholeMachine: m.whole_machine,
     probe: local.probe ?? "",
     initialize: local.initialize ?? "",

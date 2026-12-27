@@ -116,7 +116,7 @@ sudo test -s /etc/ik-agent/host || sudo ssh-keygen -q -t ed25519 -N '' -f /etc/i
 sudo install -m644 keys /etc/ik-agent/next
 sudo mv /etc/ik-agent/next /etc/ik-agent/authorized_keys
 sudo systemctl daemon-reload
-sudo systemctl enable ik-sshd.service
+sudo systemctl reenable ik-sshd.service
 sudo systemctl restart ik-sshd.service
 sudo ssh-keygen -lf /etc/ik-agent/host.pub | awk '{print $2}'`)
       if(!/^SHA256:[\w+/]{43}$/.test(fingerprint)) throw new Error("Invalid host")

@@ -1,0 +1,19 @@
+title: Coolify
+label: coolify
+icon: coolify.svg
+category: Developer tools
+description: "Deploy apps, databases and ready-made services from Git or Docker."
+minimum_mb: 4096
+memory_mb: 827
+keep_awake: true
+health_path: /api/health
+health: { text: OK }
+setup: machine
+whole_machine: true
+relay: {}
+paths: { /app: "coolify:6001", /terminal/ws: "coolify:6002" }
+sites: "coolify-proxy:80"
+secrets: [DB_PASSWORD, REDIS_PASSWORD, APP_KEY, PUSHER_ID, PUSHER_KEY, PUSHER_SECRET, ADMIN_PASSWORD]
+derived: [APP_KEY_B64]
+admin: { username: admin@example.org, email: true, prefix: "Ik-", password: ADMIN_PASSWORD }
+note: "Coolify controls Docker, so it needs a machine of its own. Removing it deletes everything you deployed with it."

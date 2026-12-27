@@ -34,7 +34,7 @@ function siteRoute(to: string) {
 
 function relayed(kind: ServiceKind, inside: number, port: number, compose: string) {
   const ports = `    ports:\n      - "${inside}:${inside}"\n`
-  const { sites } = catalog[kind]
+  const { sites, paths } = catalog[kind]
   const owner = catalog[kind].access === "owner"
   if (!compose.includes(ports)) throw new Error("Unexpected service template")
   return (
@@ -66,6 +66,11 @@ ${sites ? siteRoute(sites) : ""}        route {
 ${owner ? ownHeader : ""}          request_header -X-Innkeep-Authorization
 ${Object.entries(catalog[kind].relay ?? {})
   .map(([path, to]) => `          handle_path ${path}/* {
+            ${forward(to)}
+          }
+`)
+  .join("")}${Object.entries(paths)
+  .map(([path, to]) => `          handle ${path}* {
             ${forward(to)}
           }
 `)

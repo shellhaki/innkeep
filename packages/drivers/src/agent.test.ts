@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, expect, it } from "vitest"
-import { firewall, launcher, sshConfig, ttyUnit } from "./agent-scripts"
+import { firewall, launcher, setup, sshConfig, sshUnit, ttyUnit } from "./agent-scripts"
 import { builds } from "./builds"
 
 const dir = mkdtempSync(join(tmpdir(), "ik-agent-"))
@@ -55,4 +55,11 @@ it("keeps the machine, passwords and forwarding out of reach", () => {
   expect(firewall).toContain('iifname "docker0" drop')
   for (const { compose } of Object.values(builds))
     expect(JSON.stringify(compose)).not.toMatch(/docker\.sock|privileged":true|"ports"/)
+})
+
+it("comes back after the machine restarts", () => {
+  // Boxd starts Docker after multi-user.target, so that target cannot start a unit that waits for Docker.
+  for (const unit of [sshUnit, ttyUnit]) expect(unit).toContain("WantedBy=docker.service")
+  // gVisor's default scratch file outlives a hard restart and then blocks the container.
+  expect(setup).toContain("runsc install -- --overlay2=root:dir=/var/lib/ik-gvisor")
 })

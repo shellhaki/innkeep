@@ -45,6 +45,8 @@ PermitTunnel no
 ForceCommand /usr/local/bin/ik-agent
 `
 
+// Boxd starts Docker after multi-user.target. A unit wanted by that target that also waits for Docker
+// is a loop, and systemd then skips it at boot. Docker starts these units instead.
 export const sshUnit = `[Unit]
 After=docker.service
 [Service]
@@ -53,7 +55,7 @@ ExecStart=/usr/sbin/sshd -D -f /etc/ik-agent/sshd_config
 KillMode=control-group
 Restart=on-failure
 [Install]
-WantedBy=multi-user.target
+WantedBy=docker.service
 `
 
 export const ttyUnit = `[Unit]
@@ -67,7 +69,7 @@ Restart=always
 StandardOutput=null
 StandardError=null
 [Install]
-WantedBy=multi-user.target
+WantedBy=docker.service
 `
 
 // Load before Docker restores containers. Drop bridged peer traffic as well as routed
@@ -119,10 +121,15 @@ if [ "$1" = runsc ] && ! test -e runsc-20261226.0; then
   curl -fsSL https://storage.googleapis.com/gvisor/releases/release/20261226.0/x86_64/gvisor.tar.zstd -o gvisor.tar.zstd
   echo 'e6dac9fa577727c787cdbc8bfa720e186acd1e2a3f5c7772bacff555d5b92c1ebda102de45f68f252341e80b04f6086ae5a8ec2a8d5da84763628f833738850c  gvisor.tar.zstd' | sha512sum -c -
   tar --zstd -xf gvisor.tar.zstd -C /usr/local/bin
-  /usr/local/bin/runsc install
-  systemctl reload docker
   rm gvisor.tar.zstd
   touch runsc-20261226.0
+fi
+# By default gVisor keeps its scratch file inside the container's own files. A machine that restarts
+# without a clean stop leaves it there, and the container then never starts again.
+if [ "$1" = runsc ] && ! grep -q overlay2 /etc/docker/daemon.json; then
+  install -d -m700 /var/lib/ik-gvisor
+  /usr/local/bin/runsc install -- --overlay2=root:dir=/var/lib/ik-gvisor
+  systemctl reload docker
 fi
 if ! echo '8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55  /usr/local/bin/ik-ttyd' | sha256sum -c -; then
   curl -fsSL https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64 -o ttyd
@@ -134,5 +141,6 @@ install -d -m755 /var/empty
 install -m755 launcher /usr/local/bin/ik-agent
 install -m644 ik-*.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now ik-isolation.service ik-ttyd.service
+systemctl reenable ik-isolation.service ik-ttyd.service
+systemctl start ik-isolation.service ik-ttyd.service
 `

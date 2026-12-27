@@ -19,11 +19,11 @@ An app may join the catalog before anyone has tested it. Use `access: owner`, `s
 
 To promote an app, add a probe or a setup rule, change `access` to public, and pass the full lifecycle test.
 
-`relay` can also be set on a tested app to send a path to a second container. Paths start with an underscore, such as `/_api: "api:8080"`.
+`relay` can also be set on a tested app to send a path to a second container. Paths start with an underscore, such as `/_api: "api:8080"`. That prefix is removed. `paths` does the same for paths the app itself uses, and keeps them whole.
 
 ## Add an app that controls Docker
 
-Set `whole_machine: true` and export `prepare` and `dispose` from `setup.ts`. `prepare` runs before every start and must be repeatable. `dispose` runs on removal and deletes everything the app created. Set `sites` to the container that serves the apps it hosts. See [Dokploy](dokploy.md).
+Set `whole_machine: true` and export `prepare` and `dispose` from `setup.ts`. `prepare` runs before every start and must be repeatable. `dispose` runs on removal and deletes everything the app created. Set `sites` to the container that serves the apps it hosts. See [Dokploy](dokploy.md) and [Coolify](coolify.md).
 
 ## Private addresses and setup
 

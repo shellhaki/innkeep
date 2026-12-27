@@ -95,3 +95,9 @@ This run excluded the optional collector and hosted Cloudflare deployment. Dashb
 ## Docker Swarm
 
 On 2026-12-28 a 2 vCPU machine ran Docker 29.1.3 on kernel 6.18.0-boxd6. A one-node Swarm that advertises 127.0.0.1 starts, creates overlay networks and survives a reboot. The kernel has no IPVS and no module for it, so a service's virtual address is unreachable. Services with `--endpoint-mode dnsrr` work. Boxd's proxy keeps an incoming X-Forwarded-Host header, adds one when it is missing, and replaces X-Forwarded-For. See [Dokploy](dokploy.md).
+
+## Reboots
+
+Checked on 2026-12-28. Boxd orders `docker.service` after `multi-user.target`. A unit with `After=docker.service` and `WantedBy=multi-user.target` is therefore part of a loop, and systemd skips it at boot without marking it failed. Use `WantedBy=docker.service`.
+
+`boxd machine reboot` does not stop containers cleanly. By default gVisor keeps its scratch file inside the container's own files. The file stays behind, and the container then fails to start with "already has a filestore file". Innkeep installs `runsc` with `--overlay2=root:dir=/var/lib/ik-gvisor`, which avoids this. An agent container came back with its files after two reboots.
