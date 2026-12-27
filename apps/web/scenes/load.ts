@@ -3,9 +3,9 @@ const device = navigator as Navigator & {
   connection?: { saveData?: boolean; effectiveType?: string }
 }
 const motion = matchMedia(
-  "(min-width: 1001px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
+  "(min-width: 1001px) and (min-height: 580px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
 )
-const canvases = document.querySelectorAll<HTMLCanvasElement>("canvas[data-scene]")
+const section = document.querySelector<HTMLElement>("#how")!
 const constrained =
   device.connection?.saveData ||
   ["slow-2g", "2g", "3g"].includes(device.connection?.effectiveType ?? "") ||
@@ -15,48 +15,31 @@ const constrained =
 if (constrained) document.documentElement.classList.add("low-power")
 
 function enableScenes() {
-  const active = new Set<HTMLCanvasElement>()
   const controller = new AbortController()
   const { signal } = controller
+  let render: (() => void) | undefined
+  let visible = false
   let frame = 0
-  let last = 0
-
-  function draw(time: number) {
-    frame = 0
-    if (document.hidden || !active.size) return
-    if (time - last < 33) return schedule()
-    last = time
-    for (const canvas of active) {
-      const { top, height } = canvas.getBoundingClientRect()
-      renderers.get(canvas)?.((innerHeight - top) / (innerHeight + height))
-    }
-  }
 
   function schedule() {
-    if (!frame && active.size && !document.hidden) frame = requestAnimationFrame(draw)
+    if (frame || !visible || document.hidden) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      if (visible && !document.hidden) render?.()
+    })
   }
 
-  const renderers = new Map<HTMLCanvasElement, (progress: number) => void>()
-  const observer = new IntersectionObserver(async (entries) => {
-    if (signal.aborted) return
-    for (const entry of entries) {
-      const canvas = entry.target as HTMLCanvasElement
-      if (entry.isIntersecting) active.add(canvas)
-      else active.delete(canvas)
-    }
-    if (!active.size) return
-    const scene = await import("./render").catch(() => {
-      observer.disconnect()
-      active.clear()
-    })
-    if (!scene) return
-    if (signal.aborted) return
-    for (const canvas of active) {
-      if (!renderers.has(canvas)) renderers.set(canvas, scene.createScene(canvas))
+  const observer = new IntersectionObserver(async ([entry]) => {
+    visible = !!entry?.isIntersecting
+    if (!visible || signal.aborted) return
+    if (!render) {
+      const scene = await import("./render").catch(() => observer.disconnect())
+      if (!scene || signal.aborted) return
+      render = scene.walkthrough(section)
     }
     schedule()
   })
-  canvases.forEach((canvas) => observer.observe(canvas))
+  observer.observe(section)
   window.addEventListener("scroll", schedule, { signal, passive: true })
   window.addEventListener("resize", schedule, { signal })
   document.addEventListener("visibilitychange", schedule, { signal })
@@ -64,7 +47,8 @@ function enableScenes() {
     controller.abort()
     observer.disconnect()
     cancelAnimationFrame(frame)
-    canvases.forEach((canvas) => canvas.removeAttribute("data-ready"))
+    delete section.dataset.step
+    section.querySelector(".console")?.removeAttribute("style")
   }
 }
 

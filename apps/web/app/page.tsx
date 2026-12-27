@@ -2,38 +2,23 @@ const templates = [
   [
     "n8n",
     "n8n.svg",
-    "flow",
+    "Workflows",
     "Connect your tools and run workflows on a schedule or from a webhook.",
     "Always awake",
   ],
   [
     "Uptime Kuma",
     "kuma.svg",
-    "signal",
+    "Monitoring",
     "Watch your sites and APIs around the clock and get alerts when they go down.",
     "Always awake",
   ],
   [
     "Memos",
     "memos.webp",
-    "pages",
+    "Private notes",
     "Capture notes and search your personal archive from any device.",
     "Sleeps when idle",
-  ],
-] as const
-
-const steps = [
-  [
-    "Connect your Boxd account",
-    "Boxd provides the composable machines. You keep ownership of the account and pay Boxd directly for usage.",
-  ],
-  [
-    "Choose an app template",
-    "Innkeep sets up the app on its own isolated machine. Sign in through Boxd to open its private URL.",
-  ],
-  [
-    "Try upgrades on a copy",
-    "Innkeep tests each upgrade on a temporary copy. You decide when to apply it. If the health check fails, Innkeep restores the previous checkpoint.",
   ],
 ] as const
 
@@ -41,9 +26,9 @@ const questions = [
   [
     "Is self-hosting free?",
     <>
-      New Boxd accounts get €5 in credits at signup and another €25 when you add a payment method. How
-      long they last depends on your usage. Once spent, standard{" "}
-      <a href="https://boxd.sh/pricing">Boxd rates</a> apply.
+      New Boxd accounts get €5 in credits at signup and another €25 when you add a payment method. How long
+      they last depends on your usage. Once spent, standard <a href="https://boxd.sh/pricing">Boxd rates</a>{" "}
+      apply.
     </>,
   ],
   [
@@ -86,13 +71,96 @@ function Brand() {
   )
 }
 
-function Scene({ name }: { name: string }) {
-  const width = name === "stack" || name === "orb" ? 720 : 400
+function Walkthrough() {
   return (
-    <div className="scene" aria-hidden="true">
-      <img src={`/${name}.webp`} width={width} height="400" alt="" loading="lazy" />
-      <canvas data-scene={name} width={width} height="400" />
-    </div>
+    <section id="how" className="walkthrough">
+      <div className="chapter connect">
+        <p className="label">01 / How it works</p>
+        <h2>Bring your Boxd account.</h2>
+        <p>
+          Connect Boxd to Innkeep. Each app gets its own private machine in your account, with a separate
+          URL and storage.
+        </p>
+        <a href="#templates">
+          Try a template <span aria-hidden="true">↓</span>
+        </a>
+      </div>
+      <div className="stage">
+        <div className="console">
+          {[8, 16, 24, 32, 40].map((depth) => (
+            <div className="shell" key={depth} style={{ transform: `translateZ(-${depth}px)` }} />
+          ))}
+          <div className="fork" aria-hidden="true">
+            <span>BOXD / 02</span>
+            <div>Test copy</div>
+          </div>
+          <div className="panel">
+            <div className="engraving">
+              <img src="/innkeep.svg" alt="Innkeep" width="96" height="24" />
+              <span>BOXD / 01</span>
+            </div>
+            <div className="display" aria-hidden="true">
+              <div className="account">
+                <img src="/boxd.svg" alt="" />
+                Boxd connected
+              </div>
+              {templates.map(([name, icon]) => (
+                <div className="installed" key={name}>
+                  <img src={`/${icon}`} alt="" />
+                  <span>
+                    {name}
+                    <small>Private machine</small>
+                  </span>
+                </div>
+              ))}
+            </div>
+            <fieldset>
+              <legend className="sr-only">Preview an app template</legend>
+              {templates.map(([name, icon], i) => (
+                <label key={name}>
+                  <input
+                    type="radio"
+                    name="app"
+                    defaultChecked={i === 0}
+                    value={name}
+                    aria-describedby={`info-${i}`}
+                  />
+                  <span>
+                    <img src={`/${icon}`} alt="" />
+                    {name}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="grille" />
+          </div>
+        </div>
+      </div>
+      <div className="chapter select">
+        <p className="label">02 / Templates</p>
+        <h2 id="templates">Pick an app.</h2>
+        <p>Press a key on the machine to preview a template.</p>
+        <div className="selection" aria-live="polite">
+          {templates.map(([name, , use, description, mode], i) => (
+            <div key={name} id={`info-${i}`}>
+              <h3>
+                {name} <span>/ {use}</span>
+              </h3>
+              <p>{description}</p>
+              <small>{mode}</small>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="chapter upgrade">
+        <p className="label">03 / Upgrades</p>
+        <h2>Test on a copy.</h2>
+        <p>
+          Innkeep tries the new version on a temporary copy while your app keeps running. You approve the
+          upgrade. If the health check fails, Innkeep restores the last checkpoint.
+        </p>
+      </div>
+    </section>
   )
 }
 
@@ -158,45 +226,11 @@ export default function Landing() {
           </figure>
         </section>
         <div className="wrap">
-          <section id="how" className="split">
-            <div>
-              <p className="label">How it works</p>
-              <h2>
-                One app.
-                <br />
-                One private machine.
-              </h2>
-              <Scene name="stack" />
-            </div>
-            <ol>
-              {steps.map(([title, text]) => (
-                <li key={title}>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <section id="templates">
-            <p className="label">Templates</p>
-            <h2>What will you host?</h2>
-            <div className="cards">
-              {templates.map(([name, icon, scene, description, mode]) => (
-                <article key={name}>
-                  <img src={`/${icon}`} alt="" width="44" height="44" loading="lazy" />
-                  <Scene name={scene} />
-                  <h3>{name}</h3>
-                  <p>{description}</p>
-                  <small>{mode}</small>
-                </article>
-              ))}
-            </div>
-          </section>
+          <Walkthrough />
           <section id="faq" className="split">
             <div>
               <p className="label">FAQ</p>
               <h2>Common questions</h2>
-              <Scene name="orb" />
             </div>
             <div>
               {questions.map(([question, answer]) => (

@@ -16,7 +16,7 @@ Use the alignment principles of [Ant Design](https://ant.design/docs/spec/layout
 | 761–1000px | 8 | 32px | 16px | 64px |
 | Above 1000px | 12 | 48px | 24px | 96px |
 
-Center content up to 1160px. Steps and FAQ split evenly until compact. Each template spans four columns, with the last filling the remaining row on medium screens. On compact screens move navigation to its own row, stack content and drop visual leaders while retaining machine details in the image description. On short desktops reduce hero spacing so the device stays visible.
+Center content up to 1160px. The walkthrough pairs three chapters with one sticky machine. Each physical key selects an app with a native radio input. Keep the machine between the template prompt and the selected description on compact screens. FAQ uses equal columns until compact. On compact screens move navigation to its own row, stack content and drop visual leaders while retaining machine details in the image description. On short desktops reduce hero spacing so the device stays visible.
 
 ## Type and contrast
 
@@ -36,6 +36,8 @@ Anchor links use native smooth scrolling. Leave touch, wheel and keyboard input 
 
 ## Device budgets
 
-Use Three.js to project wireframes from How it works through FAQ. Draw the projected lines on Canvas 2D. Avoid WebGL contexts, device-pixel-ratio scaling and idle render loops. Load the renderer only when artwork enters the viewport. Limit drawing to 30 frames per second during scrolling and resizing, and stop in background tabs. The compressed module budget is 100 KB including deferred code.
+Use Three.js to rotate and position the interactive console itself as the reader moves through the three steps. CSS projects the machine into the page and preserves the real controls. The second chassis shows how upgrades use a temporary copy. This is a preview with no provisioning side effects.
 
-Use a single compact hero and static scene images at widths up to 1000px, without a fine hovering pointer, with reduced motion, with data saver or slower networks, or on devices reporting at most four logical cores or 4 GB of memory. Recheck with the browser network panel after each graphics change. A capability check cannot measure device temperature.
+Load Three.js only when the walkthrough enters view. Update its transform on scroll and resize. Stop when the section leaves view or the document is hidden. Skip canvas, WebGL and idle render loops. The compressed module budget is 100 KB including deferred code.
+
+Use a single compact hero and a stationary console at widths up to 1000px, without a fine hovering pointer, with reduced motion, with data saver or slower networks, or on devices reporting at most four logical cores or 4 GB of memory. Keep the keys working without scripts. Recheck with the browser network panel after each graphics change. A capability check cannot measure device temperature.
