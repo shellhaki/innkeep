@@ -38,10 +38,7 @@ async function hyperdrive() {
   const account = "https://api.cloudflare.com/client/v4/accounts/" + accounts[0].id
   const url = account + "/hyperdrive/configs"
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" }
-  const zone = await fetch(account + "/workers/subdomain", { headers }).then((r) => r.json())
-  if (!zone.success || !/^[a-z0-9-]+$/.test(zone.result.subdomain))
-    throw new Error("No workers.dev subdomain")
-  config.vars = { METRICS_ORIGIN: "https://innkeep-dashboard-dev." + zone.result.subdomain + ".workers.dev" }
+  config.vars = { METRICS_ORIGIN: "https://innkeep.tech" }
   const origin = {
     scheme: "postgresql",
     host: db.hostname,

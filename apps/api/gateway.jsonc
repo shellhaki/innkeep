@@ -2,7 +2,8 @@
  "name":"innkeep-dashboard-dev",
  "main":"src/gateway.ts",
  "compatibility_date":"2026-12-01",
- "workers_dev":true,
+ "workers_dev":false,
+ "routes":[{"pattern":"innkeep.tech","custom_domain":true}],
  "preview_urls":false,
  "services":[{"binding":"API","service":"innkeep-api-dev"}],
  "assets":{"directory":"../web/out","binding":"ASSETS","run_worker_first":true}

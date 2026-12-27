@@ -42,7 +42,7 @@ export default {
     }
     if (!pathname.startsWith("/api/")) {
       if (method !== "GET") return deny(405)
-      const target = /^\/(machines(\/.*)?|settings|activity|dashboard)?$/.test(pathname)
+      const target = /^\/(machines(\/.*)?|settings|activity|dashboard)$/.test(pathname)
         ? "/machines"
         : pathname
       const asset = await env.ASSETS.fetch(origin + target)

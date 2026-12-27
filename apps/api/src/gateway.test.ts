@@ -52,3 +52,13 @@ it("limits unauthenticated forwarding to collector posts and origin-checked sock
   })
   expect((await gateway.fetch(ws, env)).status).toBe(403)
 })
+
+it("keeps the apex on the public landing page", async () => {
+  const assets = vi.fn(async () => new Response("Landing page"))
+  const result = await gateway.fetch(new Request("https://innkeep.tech/"), {
+    ...env,
+    ASSETS: { fetch: assets } as unknown as Fetcher,
+  })
+  expect(assets).toHaveBeenCalledWith("https://innkeep.tech/")
+  expect(await result.text()).toBe("Landing page")
+})

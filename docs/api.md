@@ -79,6 +79,6 @@ A failed rehearsal leaves the source version in place. A rolled_back result mean
 
 ## Development deployment
 
-Follow the [release instructions](../README.md#development-release). The API deploy script creates or validates the innkeep-api-dev Hyperdrive configuration using DATABASE_URL. It derives METRICS_ORIGIN from the account subdomain and checks all four Worker secrets. The innkeep-dashboard-dev gateway uses a service binding to the API. The API has no public Worker URL.
+Follow the [release instructions](../README.md#development-release). The API deploy script creates or validates the innkeep-api-dev Hyperdrive configuration using DATABASE_URL. It sets METRICS_ORIGIN to https://innkeep.tech and checks all four Worker secrets. The innkeep-dashboard-dev gateway uses a service binding to the API. The API has no public Worker URL.
 
 API deployment exit codes 1 through 4 indicate secret validation, Hyperdrive setup, deployment and binding verification failures respectively. Check existing resources before retrying. A failed deployment does not reverse database migrations.

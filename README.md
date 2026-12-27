@@ -25,16 +25,16 @@ make check
 
 The checks run TypeScript and lint, apply migrations twice to a disposable local database, run Vitest, build the site and dry-run the Workers. They use simulated providers. The database is removed on exit.
 
-For deployment, authenticate Wrangler with one Cloudflare account with workers.dev enabled. Use the Envi CLI with access to the innkeep project. Run `make connect` once if this checkout has no Envi project link. Check the ignored `envi.toml` points to innkeep and default, and confirm that DATABASE_URL targets development. Fill EMAIL_FROM with a plain sender address on a [verified Resend domain](https://resend.com/docs/dashboard/domains/introduction) and RESEND_API_KEY with a sending key. Keep the existing KEYRING and SERVICE_SECRET.
+For deployment, authenticate Wrangler with one Cloudflare account managing the active innkeep.tech zone. Use the Envi CLI with access to the innkeep project. Run `make connect` once if this checkout has no Envi project link. Check the ignored `envi.toml` points to innkeep and default, and confirm that DATABASE_URL targets development. Fill EMAIL_FROM with a plain sender address on a [verified Resend domain](https://resend.com/docs/dashboard/domains/introduction) and RESEND_API_KEY with a sending key. Keep the existing KEYRING and SERVICE_SECRET.
 
 ```sh
 make connect
 make deploy
 ```
 
-`make deploy` reruns checks, applies forward-only migrations to the development database, deploys the private API, publishes the dashboard gateway and verifies that anonymous workspace access returns 401. The gateway is publicly reachable. Anyone who can receive a sign-in code can register and link their own Boxd account. The existing Pages sandbox is separate.
+`make deploy` reruns checks, applies forward-only migrations to the development database, deploys the private API, publishes the dashboard gateway at https://innkeep.tech and verifies that anonymous workspace access returns 401. The gateway is publicly reachable. Anyone who can receive a sign-in code can register and link their own Boxd account. The existing Pages sandbox is separate.
 
-Use `make help` for individual stages. Run `make verify` again after workers.dev propagation if necessary. Verify email delivery, sign out and back in to check the permanent link, then test two services on one disposable machine. Confirm that removing one leaves the other reachable and that metrics reconnect after a reload. Creating machines and rehearsing upgrades can spend Boxd credit.
+Use `make help` for individual stages. Run `make verify` again after custom domain propagation if necessary. Verify email delivery, sign out and back in to check the permanent link, then test two services on one disposable machine. Confirm that removing one leaves the other reachable and that metrics reconnect after a reload. Creating machines and rehearsing upgrades can spend Boxd credit.
 
 ## Live verification
 
