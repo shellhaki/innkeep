@@ -2,4 +2,4 @@ name: n8n
 version: "2.50.20"
 keep_awake: true
 health_path: /healthz/readiness
-memory_mb: null
+memory_mb: 798

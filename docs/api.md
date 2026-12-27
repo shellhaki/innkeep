@@ -13,7 +13,7 @@ Set two independent secrets in the ignored local file `apps/api/.dev.vars`.
 
 ## Requests
 
-Both endpoints require an HS256 bearer JWT signed with SERVICE_SECRET. Set issuer to `innkeep-web`, audience to `innkeep-api`, subject to the authenticated user's UUID and expiration to at most 60 seconds from issue. Use lowercase UUIDs in paths.
+All /users routes require an HS256 bearer JWT signed with SERVICE_SECRET. Set issuer to `innkeep-web`, audience to `innkeep-api`, subject to the authenticated user's UUID and expiration to at most 60 seconds from issue. Use lowercase UUIDs in paths.
 
 | Method | Path | Result |
 | --- | --- | --- |
@@ -22,15 +22,23 @@ Both endpoints require an HS256 bearer JWT signed with SERVICE_SECRET. Set issue
 
 A mismatched subject returns 403. A Boxd failure returns 502. Neither endpoint returns upstream errors, keys or ciphertext. Listing uses inventory only and never executes commands on a machine.
 
-## Provisioning n8n
+## Catalog and service lifecycle
 
-POST `/users/:id/services/n8n` with a fresh UUID in the Idempotency-Key header. Reuse it when retrying the same request. A 202 response identifies the service. A 503 during dispatch means retry with the same key. Replacing the Boxd connection is blocked while setup or cleanup is active.
+GET `/users/:id/catalog` returns the available templates, pinned versions and keepAwake settings. GET `/users/:id/services` lists the caller's services. Both reads avoid executing commands on machines.
 
-GET `/users/:id/services/:serviceId` returns the state and completed steps. Only a ready service includes a URL. Provisioning requires an isolated, unshared machine with Boxd sign-in explicitly enabled on its only HTTPS route. The owner signs into Boxd to complete n8n setup. Anonymous webhook delivery is unavailable on this private route.
+| Template | Previous image version | Provisioned version | Idle policy |
+| --- | --- | --- | --- |
+| n8n | 2.50.19 | 2.50.20 | Keep awake |
+| uptime-kuma | 2.5.12 | 2.5.13 | Keep awake |
+| memos | 26.11.2 | 26.11.3 | Hibernate after 15 minutes, ignore outbound traffic |
 
-The machine starts with a one-hour deletion timer. The workflow clears it after successful readiness checks. On failure it records cleanup_required, locates the machine by its unique service label and generated name, and checks deletion before marking the service failed. Check Boxd and the job record if cleanup_required persists.
+POST `/users/:id/services/:kind` with a fresh UUID in the Idempotency-Key header. Use the template name as kind. A 202 response includes the service ID and generated name. Reuse the same key for retries, including after a 503. Reusing a key across templates returns 409.
 
-Local verification used Wrangler Workflows, temporary Postgres and both fake and real Boxd machines. See the [live test results](boxd-notes.md).
+GET `/users/:id/services/:serviceId` returns the state and completed steps. Only a ready service includes a URL. The machine is isolated and unshared. Its sole HTTPS proxy requires Boxd sign-in before the application starts. This keeps initial setup private and also restricts public webhook and status page access.
+
+The machine starts with a one-hour deletion timer. The workflow clears it after successful readiness checks. A failed setup enters cleanup_required until the labeled machine has been removed. Check the job and Boxd inventory if this persists.
+
+DELETE `/users/:id/services/:serviceId` permanently removes the machine and its data. Require the owner to type the exact generated service name. Send a JSON object with only the name field. An active upgrade or a mismatched name returns 409. The service enters deleting before the driver checks the recorded machine identity and label. Deletion clears metrics, revokes credentials and closes connected sockets. A 204 response is safe to replay. After a 503 retry with the same service ID and name. A repeated failure needs an ownership and inventory check. Key replacement is blocked while provisioning, cleanup, deletion or an upgrade is active.
 
 ## Machine metrics
 
@@ -42,9 +50,9 @@ For each connection, generate a fresh 32-byte random ticket encoded as lowercase
 
 Local Wrangler verification used a fake Boxd account, a simulated collector, temporary Postgres and two WebSocket clients. Both clients received identical data. Reused tickets and writes to a different machine were refused. A third connection recovered the latest sample. A separate [live Memos test](boxd-notes.md) confirmed delivery and sleep. Hosted Durable Object hibernation remains unverified.
 
-## n8n upgrades
+## Service upgrades
 
-The release pair is pinned to n8n 2.50.19 → 2.50.20 by image digest. A service already running the current provisioning template has no newer candidate configured. The worker checks the source image before pausing containers. Clients cannot supply image references or commands.
+Each release pair in the catalog is pinned by image digest. A service already running the current provisioning template has no newer candidate configured. The worker checks the source image before pausing containers. Clients cannot supply image references or commands.
 
 Use the same authenticated user identity as provisioning. All paths below are relative to `/users/:id/services/:service/upgrades`.
 

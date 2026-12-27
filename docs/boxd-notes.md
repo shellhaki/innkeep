@@ -75,3 +75,19 @@ Boxd permits host-bound secret destinations in addition to its allowlist. The dr
 The live driver test used a harness to confirm only the disposable fixture. After a ready checkpoint, the test changed a marker in the n8n volume and stopped the candidate to force the health check to fail. Recovery restored the previous image digest, readiness and the saved marker. Both temporary machines were removed. The final all-region inventory matched the original single machine ID.
 
 Separately, local Wrangler Workflows and disposable Postgres with a fake machine driver exercised dispatch, confirmation, repeated requests, cross-user refusal and completion. The live driver and API checks were separate. Hosted deployment, a full 24-hour wait and an upgrade with an active collector were not exercised.
+
+## Phase 5 catalog verification
+
+On 2026-12-27 local Wrangler Workflows and disposable Postgres drove the internal API against real Boxd machines. The test checkout provisioned the previous pinned versions and kept automatic expiry enabled on the temporary machines. The API created each private service, rehearsed the target on a restricted fork, confirmed the test job, applied it after checkpointing and removed the fork. Each resulting container matched the expected digest. Anonymous HTTPS requests redirected to Boxd sign-in.
+
+| Service | Upgrade | Observed container memory |
+| --- | --- | --- |
+| n8n | 2.50.19 → 2.50.20 | 760.7 MiB |
+| Uptime Kuma | 2.5.12 → 2.5.13 | 144.3 MiB |
+| Memos | 26.11.2 → 26.11.3 | 16.16 MiB |
+
+Each memory value is one Docker stats sample after the upgrade on an otherwise idle service. The template memory_mb field records this observation rounded to decimal MB. These readings are not minimum RAM requirements or peak usage estimates.
+
+The API refused deletion with incorrect names, other user identities and active upgrades. Correct owner confirmations removed all three temporary services. Repeated deletion returned 204. An independent all-region list matched the original single machine ID. A separate Postgres test raced upgrade reservation against deletion for each template and verified that only one could proceed.
+
+This run excluded the optional collector and hosted Cloudflare deployment. Dashboard JavaScript has no measurable page bundle until the UI exists.

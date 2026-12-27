@@ -1,6 +1,6 @@
 # Innkeep
 
-Innkeep is a control plane for services on isolated Boxd machines. The [machine lifecycle proof](docs/boxd-notes.md) passed. The [internal API](docs/api.md) can save a Boxd key and list machines. Private n8n provisioning passed its live test. [Live metrics](docs/api.md#machine-metrics) passed a real Memos hibernation test. The [n8n upgrade rehearsal](docs/boxd-notes.md#safe-upgrade-verification) passed its rollback test. Dashboard work is on hold.
+Innkeep manages isolated Boxd machines for n8n, Uptime Kuma and Memos. The [internal API](docs/api.md) provisions private services, streams machine metrics, rehearses upgrades on forks and requires owner confirmation for destructive operations. See the [verification notes](docs/boxd-notes.md) for live test results. Dashboard work is on hold.
 
 ## Local checks
 
@@ -15,6 +15,8 @@ bun run build
 ```
 
 The tests use a fake Boxd account. TypeScript checks unused code and control flow in the lint step. The build bundles the Worker with Wrangler in dry-run mode. None of these commands needs credentials or provisions infrastructure.
+
+To include the database concurrency test, point DATABASE_URL and INNKEEP_TEST_DATABASE_URL at the same disposable local Postgres database. Run `bun run db:migrate`, then `bun run test`. The integration test uses randomly generated user IDs and removes its own rows.
 
 ## Live verification
 

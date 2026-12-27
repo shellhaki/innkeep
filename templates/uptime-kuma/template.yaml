@@ -2,4 +2,4 @@ name: uptime-kuma
 version: "2.5.13"
 keep_awake: true
 health_path: /api/entry-page
-memory_mb: null
+memory_mb: 151
