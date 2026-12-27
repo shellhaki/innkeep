@@ -159,7 +159,12 @@ main > .notice:first-child { margin-bottom: 24px }
 /* Service logs */
 :is(.charts,.button) + .logs { margin-top: 40px }
 .logs header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px }
-.logs h2 { margin-right: auto }
+.sources { display: flex; gap: 2px; margin: 0 auto 0 8px; padding: 3px; border-radius: 100px; background: #050505; box-shadow: inset 0 0 0 1px var(--line) }
+.sources label { position: relative; padding: 6px 14px; border-radius: 100px; color: var(--muted); font-size: .8125rem; font-weight: 500 }
+.sources label:hover { color: white }
+.sources label:has(:checked) { background: #ffffff1a; color: white }
+.sources label:has(:focus-visible) { outline: 2px solid var(--ember); outline-offset: 2px }
+.sources input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
 .logs input[type=search] { width: 220px; height: 40px; font-size: .875rem }
 .logs header button { min-height: 40px; padding-inline: 16px }
 .logs header .icon { width: 40px; padding: 0 }
@@ -170,6 +175,7 @@ main > .notice:first-child { margin-bottom: 24px }
 .lines { height: 360px; overflow: auto; overscroll-behavior: contain; padding: 12px 0; border-radius: 16px; background: #050505; box-shadow: inset 0 0 0 1px var(--line); font: .8125rem/1.6 var(--mono); letter-spacing: 0 }
 .lines > p { display: grid; place-items: center; height: 100%; margin: auto; padding: 24px; text-align: center; font-family: Geist, sans-serif }
 .lines li { display: grid; grid-template-columns: 8ch minmax(0,1fr); gap: 16px; padding: 1px 16px; border-left: 2px solid transparent }
+.lines li:not(:has(time)) > span { grid-column: 1 / -1 }
 .lines li:hover { background: #ffffff0a }
 .lines time { color: #98979a }
 .lines li > span { white-space: pre-wrap; overflow-wrap: anywhere; grid-column: 2 }
@@ -424,7 +430,8 @@ dialog .key { min-height: 112px; cursor: pointer }
   .who em { display: block; margin: 0 }
   .chassis { padding: 16px }
   .logs header { flex-wrap: wrap }
-  .logs input[type=search] { order: 1; width: 100% }
+  .logs [aria-pressed] { order: 1 }
+  .logs input[type=search] { order: 1; width: auto; flex: 1 }
   .lines li { grid-template-columns: minmax(0,1fr); gap: 0 }
   .lines li > span { grid-column: 1 }
   .job { flex-direction: column; align-items: stretch }

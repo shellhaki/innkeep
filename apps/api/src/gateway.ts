@@ -61,7 +61,7 @@ export default {
     }
     const path = pathname.slice(4)
     const ticket = method === "POST" && /^\/metrics\/[a-zA-Z0-9_-]{1,128}\/ticket$/.test(path)
-    const logs = method === "GET" && /^\/logs\/[a-z0-9-]{2,32}\/[a-z0-9-]{2,32}$/.test(path)
+    const logs = method === "GET" && /^\/logs\/[a-z0-9-]{2,32}\/[a-z0-9-]{2,32}\/(install|runtime)$/.test(path)
     if (!routes.has(method + " " + path) && !ticket && !logs) return deny(404)
     if (method !== "GET" && !ticket && request.headers.get("Content-Type") !== "application/json")
       return deny(415)

@@ -28,8 +28,12 @@ export function parseLogs(text: string): Line[] {
     })
 }
 
-function sample(s: Service) {
+type Source = "install" | "runtime"
+
+function sample(s: Service, source: Source) {
   const line = (n: number, text: string) => new Date(s.changed + n * 1000).toISOString() + " " + text
+  if (source === "install")
+    return ["Network created", "Volume created", "Image pulled", "Container created", "Container started"].join("\n")
   return [
     line(0, `Starting ${s.name}`),
     line(1, "Loaded settings from the data volume"),
@@ -39,9 +43,9 @@ function sample(s: Service) {
   ].join("\n")
 }
 
-async function read(s: Service): Promise<View> {
-  if (!live) return { state: "ready", lines: parseLogs(sample(s)) }
-  const response = await fetch(`/api/logs/${s.machine}/${s.name}`, { cache: "no-store", redirect: "error" })
+async function read(s: Service, source: Source): Promise<View> {
+  if (!live) return { state: "ready", lines: parseLogs(sample(s, source)) }
+  const response = await fetch(`/api/logs/${s.machine}/${s.name}/${source}`, { cache: "no-store", redirect: "error" })
   if (!response.ok) throw new Error()
   const { state, text } = await response.json()
   return { state, lines: parseLogs(text ?? "") }
@@ -53,6 +57,10 @@ const absent = {
 }
 
 export function Logs({ service: s }: { service: Service }) {
+  const installing = s.phase === "Starting" || s.phase === "Failed"
+  const [chosen, setSource] = useState<Source>()
+  // Until the person picks one, show the log that matters now.
+  const source = chosen ?? (installing ? "install" : "runtime")
   const [view, setView] = useState<View>({ state: "loading", lines: [] })
   const [error, setError] = useState("")
   const [follow, setFollow] = useState(s.phase === "Starting")
@@ -64,6 +72,12 @@ export function Logs({ service: s }: { service: Service }) {
   const pinned = useRef(true)
 
   useEffect(() => {
+    setView({ state: "loading", lines: [] })
+    pinned.current = true
+    return () => setError("")
+  }, [s.machine, s.name, source])
+
+  useEffect(() => {
     let disposed = false
     let timer = 0
     const end = Date.now() + limit
@@ -71,7 +85,7 @@ export function Logs({ service: s }: { service: Service }) {
       if (!document.hidden) {
         setReading(true)
         try {
-          const next = await read(s)
+          const next = await read(s, source)
           if (disposed) return
           setView(next)
           setError("")
@@ -91,7 +105,7 @@ export function Logs({ service: s }: { service: Service }) {
       disposed = true
       clearTimeout(timer)
     }
-  }, [s.machine, s.name, s.phase, follow, round])
+  }, [s.machine, s.name, s.phase, source, follow, round])
 
   useLayoutEffect(() => {
     if (box.current && pinned.current) box.current.scrollTop = box.current.scrollHeight
@@ -105,13 +119,24 @@ export function Logs({ service: s }: { service: Service }) {
       : view.state === "ready" && !lines.length && !error
         ? view.lines.length
           ? `No lines contain “${query}”.`
-          : "This service hasn’t written any logs yet."
+          : source === "install"
+            ? "No install output yet."
+            : "This app hasn’t written any logs yet."
         : ""
 
   return (
     <section className="logs">
       <header>
         <h2>Logs</h2>
+        <fieldset className="sources">
+          <legend className="sr-only">Log source</legend>
+          {(["install", "runtime"] as const).map((name) => (
+            <label key={name}>
+              <input type="radio" name="source" checked={source === name} onChange={() => setSource(name)} />
+              {name === "install" ? "Install" : "Runtime"}
+            </label>
+          ))}
+        </fieldset>
         <input
           type="search"
           aria-label="Filter logs"
@@ -162,7 +187,7 @@ export function Logs({ service: s }: { service: Service }) {
         ref={box}
         className="lines"
         role="region"
-        aria-label={`${s.name} logs`}
+        aria-label={`${s.name} ${source} log`}
         tabIndex={0}
         onScroll={(e) => {
           const { scrollHeight, scrollTop, clientHeight } = e.currentTarget

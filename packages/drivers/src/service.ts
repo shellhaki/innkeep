@@ -79,18 +79,22 @@ export function serviceDriver(apiKey: string, serviceId: string, app: ServiceKin
   return {
     gone,
     /** Never wakes a machine: a command would, so only a running one is asked. */
-    async logs(id: string, slot: number): Promise<{ state: "ready" | "asleep" | "missing"; text?: string }> {
+    async logs(
+      id: string,
+      slot: number,
+      source: "install" | "runtime",
+    ): Promise<{ state: "ready" | "asleep" | "missing"; text?: string }> {
       const machine = await find()
       if (!machine || machine.id !== id) return { state: "missing" }
       if (machine.status !== "running") return { state: "asleep" }
       const { dir } = slotInfo(slot)
       const { success, stdout } = await machines.exec(id, {
         command: `cd ${dir} 2>/dev/null || exit 0
-if [ -n "$(docker compose ps -aq 2>/dev/null)" ]; then
-  timeout 10 docker compose logs --no-color --no-log-prefix --timestamps --tail 300 2>&1 | tail -c 131072
-else
-  tail -n 300 launch.log 2>/dev/null | tail -c 131072
-fi
+${
+  source === "install"
+    ? "tail -n 300 launch.log 2>/dev/null"
+    : "timeout 10 docker compose logs --no-color --no-log-prefix --timestamps --tail 300 2>&1"
+} | tail -c 131072
 exit 0`,
       })
       if (!success) throw new Error("Logs unavailable")

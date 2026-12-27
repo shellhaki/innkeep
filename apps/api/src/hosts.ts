@@ -165,7 +165,9 @@ browser.get("/inventory", async (c) => {
   )
 })
 
-browser.get("/logs/:machine/:service", async (c) => {
+browser.get("/logs/:machine/:service/:source", async (c) => {
+  const source = z.enum(["install", "runtime"]).safeParse(c.req.param("source"))
+  if (!source.success) return c.body(null, 404)
   const user = c.get("userId")
   const db = await connect(c.env.DB.connectionString)
   const { key, host } = await (async () => ({
@@ -175,7 +177,7 @@ browser.get("/logs/:machine/:service", async (c) => {
   const app = host?.services.find((s) => s.name === c.req.param("service"))
   if (!key || !host?.remote || !app) return c.body(null, 404)
   const driver = serviceDriver(await openKey(c.env.KEYRING, user, key), host.id, app.kind)
-  const logs = await driver.logs(host.remote, app.slot).catch(() => null)
+  const logs = await driver.logs(host.remote, app.slot, source.data).catch(() => null)
   return logs ? c.json(logs) : c.body(null, 502)
 })
 
