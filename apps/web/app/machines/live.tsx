@@ -1,4 +1,4 @@
-import { Check, Copy, Eye, EyeOff, KeyRound, Terminal } from "lucide-react"
+import { ArrowUpRight, Check, Copy, Eye, EyeOff, KeyRound, Terminal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Workspace } from "./model"
 
@@ -245,6 +245,12 @@ function KeyHelp() {
           {status === "Copied" ? <Check size={16} /> : <Copy size={16} />}
         </button>
       </div>
+      <div className="key-alternative">or</div>
+      <a href="https://app.boxd.sh/keys" target="_blank" rel="noopener noreferrer">
+        Create a key on Boxd
+        <ArrowUpRight size={16} aria-hidden="true" />
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
       <small role="status">{status || "Boxd shows the key only once. Paste it above."}</small>
     </div>
   )

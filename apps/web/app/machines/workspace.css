@@ -396,3 +396,9 @@ dialog:has(.boxd-link) { background: radial-gradient(ellipse 65% 160px at 12% 0,
   .key-command > svg { display: none }
   .boxd-link .actions { flex-direction: column-reverse }
 }
+
+.key-alternative { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .8125rem }
+.key-alternative::before, .key-alternative::after { content: ""; flex: 1; height: 1px; background: var(--line) }
+.key-help a { display: inline-flex; justify-self: center; align-items: center; gap: 4px; min-height: 44px; color: var(--ember); font-weight: 540 }
+.key-help a:hover { text-decoration: underline; text-underline-offset: 4px }
+.key-help small { text-align: center }
