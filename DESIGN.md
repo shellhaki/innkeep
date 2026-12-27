@@ -44,15 +44,8 @@ Use a single compact hero and a stationary console at widths up to 1000px, witho
 
 ## Dashboard
 
-Use a graphite workspace with Geist labels and monospace metrics, versions and timestamps. Copper connects the rack lighting, active navigation and upgrade affordance to the physical machine on the landing page. Distinguish active and sleeping machines by text, indicator and chassis lighting. Keep sample data labeled. Use the same 4px spacing unit throughout.
+Open Machines first. Keep the machine list beside the selected machine’s usage and services. New machine belongs to the workspace. New service belongs to the selected machine. Show its name through template selection, confirmation and service details. Allow deletion only on empty machines.
 
-Use a compact horizontal header and a dismissible menu at 900px and below. Show services and activity side by side above 1050px. At 700px and below, keep name, status and detail access visible and move plots and versions to detail pages. Preserve both map and list views when filtering. In the map, show up to three machines at once and page through the rest.
+Use graphite surfaces, Geist labels, Lucide icons and a 4px spacing unit. Mint identifies the primary workspace action and CPU trace. Use a cool violet for memory. Pair indicators with text. Keep the sandbox label visible on every page.
 
-The machine illustration uses one local WebP shared across every instance. A separate SVG circuit links the machines. Limit the signal animation to one pass on fine-pointer devices with motion enabled. Keep the map usable by keyboard. Charts accept arrow keys to inspect samples. Preserve the existing sandbox safeguards, including exact-name deletion and a separate checkpoint warning before approval.
-
-### References
-
-- [Scrolltide](https://www.scrolltide.co/) informed the depth and scroll treatment. The [shader gallery](https://www.scrolltide.co/shaders) suggested layered lighting, implemented with a static background and a short SVG signal to avoid continuous GPU work.
-- [Scrolltide UI](https://www.scrolltide.co/ui) inspired the map and list switch. [Components](https://www.scrolltide.co/components) informed one-shot feedback and preview transitions.
-- [Navbar Gallery](https://www.navbar.gallery/) informed the collapsible top navigation. [Footer Design](https://www.footer.design/) informed the small utility footer.
-- [Refero Styles](https://styles.refero.design/) informed role-based typography and the shared dashboard palette. [Lucide](https://lucide.dev/) provides the interface icons.
+At 900px and below use a dismissible menu. At 760px and below turn the machine list into a horizontally scrolling selector. Keep charts keyboard accessible, pause updates in hidden tabs and respect reduced motion.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { advance, busy, catalog, example, record, type Phase } from "./model"
+import { changeMachine, advance, busy, catalog, example, record, type Phase } from "./model"
 
 function atPhase(phase: Phase) {
   const work = example(0)
@@ -39,4 +39,18 @@ describe("Dashboard sandbox", () => {
     expect(cleared.activity).toHaveLength(6)
     expect(work.services).toHaveLength(3)
   })
+})
+
+it("keeps machines independent of service creation and deletion", () => {
+  const work = example(0)
+  const machine = { name: "dev", region: "Amsterdam" }
+  expect(record(work, { ...work.services[0]!, machine: "missing" }, "Created", 1)).toBe(work)
+  const created = changeMachine(work, machine, 1)
+  expect(created.machines[0]).toEqual(machine)
+  expect(changeMachine(created, machine, 2)).toBe(created)
+  expect(changeMachine(created, work.machines[0]!, 2, true)).toBe(created)
+  const remaining = record(created, work.services[0]!, "Deleted", 3, true)
+  expect(remaining.machines).toEqual(created.machines)
+  expect(remaining.services[0]?.machine).toBe("production")
+  expect(changeMachine(remaining, machine, 4, true).machines).toEqual(work.machines)
 })

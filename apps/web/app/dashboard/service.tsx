@@ -22,13 +22,21 @@ export function Status({ value }: { value: string }) {
 export type Action =
   "delete" | "rehearse" | "apply" | "restore" | "reset" | "connect" | "new" | "replace" | "empty" | "search"
 
-export function ServiceDetail({ service: s, open }: { service: Service; open: (action: Action) => void }) {
+export function ServiceDetail({
+  service: s,
+  region,
+  open,
+}: {
+  service: Service
+  region: string
+  open: (action: Action) => void
+}) {
   const app = catalog[s.kind]
   const upgrade = s.version !== app.version
   return (
     <>
-      <a className="return" href="#Services">
-        <Icon name="back" size={16} /> Services
+      <a className="return" href={"#Machines/" + s.machine}>
+        <Icon name="back" size={16} /> {s.machine}
       </a>
       <div className="heading">
         <div className="identity">
@@ -44,21 +52,21 @@ export function ServiceDetail({ service: s, open }: { service: Service; open: (a
       </div>
       {s.phase === "Starting" && (
         <div className="notice" role="status">
-          Preparing an isolated machine and checking app health…
+          Starting the service and checking app health…
         </div>
       )}
       <dl className="specs">
         <div>
           <dt>Machine</dt>
           <dd>
-            <a href={"#Machines/" + s.name}>
-              {s.name} <Icon name="right" size={14} />
+            <a href={"#Machines/" + s.machine}>
+              {s.machine} <Icon name="right" size={14} />
             </a>
           </dd>
         </div>
         <div>
           <dt>Region</dt>
-          <dd>{app.region}</dd>
+          <dd>{region}</dd>
         </div>
         <div>
           <dt>Access</dt>
@@ -75,7 +83,7 @@ export function ServiceDetail({ service: s, open }: { service: Service; open: (a
       <section>
         <h2>Resource usage</h2>
         <p>Simulated samples · 5-second intervals</p>
-        <Metrics service={s} />
+        <Metrics services={[s]} />
       </section>
       <section id="upgrade">
         <h2>
@@ -121,7 +129,7 @@ export function ServiceDetail({ service: s, open }: { service: Service; open: (a
           <p>
             {busy(s)
               ? "Finish the current operation before deleting."
-              : "Removes this machine and its data from the sandbox."}
+              : "Removes only this service and its data. The machine and other services stay intact."}
           </p>
         </div>
         <button disabled={busy(s)} className="danger" onClick={() => open("delete")}>

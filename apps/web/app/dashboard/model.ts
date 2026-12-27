@@ -5,7 +5,6 @@ export const catalog = {
     version: "2.50.20",
     memory: 798,
     use: "Automate workflows across your tools.",
-    region: "Amsterdam",
   },
   "uptime-kuma": {
     title: "Uptime Kuma",
@@ -13,7 +12,6 @@ export const catalog = {
     version: "2.5.13",
     memory: 151,
     use: "Check websites and alert on downtime.",
-    region: "Frankfurt",
   },
   memos: {
     title: "Memos",
@@ -21,7 +19,6 @@ export const catalog = {
     version: "26.11.3",
     memory: 17,
     use: "Keep a private, searchable notebook.",
-    region: "Amsterdam",
   },
 }
 
@@ -36,8 +33,17 @@ export type Phase =
   | "Applying"
   | "Restored"
   | "Failed"
-export type Service = { kind: Kind; name: string; phase: Phase; version: string; changed: number }
+export type Machine = { name: string; region: string }
+export type Service = {
+  machine: string
+  kind: Kind
+  name: string
+  phase: Phase
+  version: string
+  changed: number
+}
 export type Workspace = {
+  machines: Machine[]
   connected: boolean
   services: Service[]
   activity: { name: string; text: string; at: number }[]
@@ -45,21 +51,41 @@ export type Workspace = {
 
 export function example(now: number): Workspace {
   const services: Service[] = [
-    { kind: "n8n", name: "automation", phase: "Running", version: "2.50.19", changed: now - 7200000 },
     {
+      machine: "production",
+      kind: "n8n",
+      name: "automation",
+      phase: "Running",
+      version: "2.50.19",
+      changed: now - 7200000,
+    },
+    {
+      machine: "production",
       kind: "uptime-kuma",
       name: "uptime-monitor",
       phase: "Running",
       version: "2.5.13",
       changed: now - 86400000,
     },
-    { kind: "memos", name: "notebook", phase: "Sleeping", version: "26.11.3", changed: now - 840000 },
+    {
+      machine: "personal",
+      kind: "memos",
+      name: "notebook",
+      phase: "Sleeping",
+      version: "26.11.3",
+      changed: now - 840000,
+    },
   ]
   return {
     connected: true,
+    machines: [
+      { name: "production", region: "Amsterdam" },
+      { name: "personal", region: "Frankfurt" },
+      { name: "staging", region: "Amsterdam" },
+    ],
     services,
     activity: [
-      { name: "notebook", text: "Machine went to sleep", at: now - 840000 },
+      { name: "notebook", text: "Service went to sleep", at: now - 840000 },
       { name: "automation", text: "Service started", at: now - 7200000 },
       { name: "uptime-monitor", text: "Upgrade completed", at: now - 86400000 },
     ],
@@ -73,6 +99,7 @@ export function record(
   at: number,
   remove = false,
 ): Workspace {
+  if (!work.machines.some((m) => m.name === service.machine)) return work
   const rest = work.services.filter((s) => s.name !== service.name)
   const services = remove
     ? rest
@@ -103,7 +130,7 @@ export function advance(work: Workspace, now: number) {
       text = "Upgrade completed"
     } else if (s.kind === "memos" && s.phase === "Running" && elapsed >= 900000) {
       phase = "Sleeping"
-      text = "Machine went to sleep"
+      text = "Service went to sleep"
     } else continue
     next = record(
       next,
@@ -121,4 +148,23 @@ export function busy(s: Service) {
 
 export function policy(kind: Kind) {
   return kind === "memos" ? "Sleeps after 15 minutes idle" : "Always awake"
+}
+
+export function changeMachine(work: Workspace, machine: Machine, at: number, remove = false): Workspace {
+  const exists = work.machines.some((m) => m.name === machine.name)
+  if (
+    !work.connected ||
+    exists !== remove ||
+    !/^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$/.test(machine.name) ||
+    work.services.some((s) => s.machine === machine.name)
+  )
+    return work
+  return {
+    ...work,
+    machines: remove ? work.machines.filter((m) => m.name !== machine.name) : [machine, ...work.machines],
+    activity: [
+      { name: machine.name, text: remove ? "Machine deleted" : "Machine created", at },
+      ...work.activity,
+    ].slice(0, 60),
+  }
 }

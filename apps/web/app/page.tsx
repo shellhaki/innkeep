@@ -80,8 +80,7 @@ function Walkthrough() {
         <p className="label">01 / How it works</p>
         <h2>Bring your Boxd account.</h2>
         <p>
-          Connect Boxd to Innkeep. Each app gets its own private machine in your account, with a separate
-          URL and storage.
+          Explore the dashboard with a sample Boxd account. Create a machine, then add services from templates.
         </p>
         <a href="#templates">
           Try a template <span aria-hidden="true">↓</span>
@@ -196,7 +195,7 @@ export default function Landing() {
             </h1>
             <p>
               Innkeep sets up, monitors, and upgrades your apps.
-              <br className="desktop" /> Each runs on its own private Boxd machine.
+              <br className="desktop" /> Run them on private machines in your Boxd account.
             </p>
             <a className="button" href="#start">
               Self-host for free <Arrow />

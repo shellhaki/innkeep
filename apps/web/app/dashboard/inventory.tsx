@@ -6,12 +6,10 @@ import { Metrics } from "./metrics"
 
 export function Inventory({
   matches,
-  machines,
   filtered,
   clear,
 }: {
   matches: Service[]
-  machines: boolean
   filtered: boolean
   clear: () => void
 }) {
@@ -36,10 +34,10 @@ export function Inventory({
         <table>
           <thead>
             <tr>
-              {column("name", machines ? "Machine" : "Service")}
+              {column("name", "Service")}
               {column("phase", "Status")}
-              <th scope="col">{machines ? "Region" : "Version"}</th>
-              <th scope="col">{machines ? "Access" : "CPU · 5 min"}</th>
+              <th scope="col">{"Version"}</th>
+              <th scope="col">{"CPU · 5 min"}</th>
               <th aria-label="View" scope="col" />
             </tr>
           </thead>
@@ -47,19 +45,23 @@ export function Inventory({
             {rows.map((s) => (
               <tr key={s.name}>
                 <td>
-                  <a className="rowlink" href={"#" + (machines ? "Machines" : "Services") + "/" + s.name}>
+                  <a className="rowlink" href={"#Services/" + s.name}>
                     <AppIcon kind={s.kind} />
                     <span>
                       {s.name}
-                      <small>{catalog[s.kind].title}</small>
+                      <small>
+                        {catalog[s.kind].title} · {s.machine}
+                      </small>
                     </span>
                   </a>
                 </td>
                 <td>
                   <Status value={s.phase} />
                 </td>
-                <td className="mono">{machines ? catalog[s.kind].region : s.version}</td>
-                <td>{machines ? "Isolated" : <Metrics service={s} compact />}</td>
+                <td className="mono">{s.version}</td>
+                <td>
+                  <Metrics services={[s]} compact />
+                </td>
                 <td>
                   <Icon name="right" size={16} />
                 </td>
@@ -69,11 +71,11 @@ export function Inventory({
         </table>
       ) : (
         <div className="blank">
-          <h3>{filtered ? "No matches" : machines ? "No machines yet" : "No services yet"}</h3>
+          <h3>{filtered ? "No matches" : "No services yet"}</h3>
           {filtered ? (
             <button onClick={clear}>Clear filter</button>
           ) : (
-            <p>Choose a template to provision your first private machine.</p>
+            <a href="#Machines">Open a machine to add services →</a>
           )}
         </div>
       )}

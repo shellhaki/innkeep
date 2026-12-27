@@ -1,4 +1,4 @@
-import { useEffect, useState, useId } from "react"
+import { useEffect, useState } from "react"
 import { Icon } from "./icons"
 import { catalog, type Service } from "./model"
 
@@ -15,11 +15,11 @@ function values(s: Service, memory: boolean, tick: number) {
   })
 }
 
-export function Metrics({ service: s, compact = false }: { service: Service; compact?: boolean }) {
-  const id = useId()
+export function Metrics({ services, compact = false }: { services: Service[]; compact?: boolean }) {
   const [cursor, setCursor] = useState<number>()
   const [tick, setTick] = useState(() => Math.floor(Date.now() / 5000))
-  const idle = s.phase === "Sleeping" || s.phase === "Starting" || s.phase === "Failed"
+  const active = services.filter((s) => !["Sleeping", "Starting", "Failed"].includes(s.phase))
+  const idle = !active.length
   useEffect(() => {
     if (idle) return
     const small = matchMedia("(max-width: 700px)")
@@ -32,23 +32,31 @@ export function Metrics({ service: s, compact = false }: { service: Service; com
       window.clearInterval(timer)
       document.removeEventListener("visibilitychange", update)
     }
-  }, [idle])
+  }, [idle, compact])
   if (idle)
     return (
       <span className="quiet">
         {compact
           ? "—"
-          : s.phase === "Sleeping"
-            ? "Sampling paused while asleep. Viewing this page leaves the machine asleep."
-            : "Waiting for a healthy machine."}
+          : services.every((s) => s.phase === "Sleeping")
+            ? "Sampling paused while asleep. Viewing this page leaves the service asleep."
+            : "Waiting for a healthy service."}
       </span>
     )
   return (
     <div className={compact ? "spark" : "charts"}>
       {(compact ? [false] : [false, true]).map((memory) => {
-        const data = values(s, memory, tick)
+        const samples = active.map((s) => values(s, memory, tick))
+        const data = samples[0]!.map((_, i) => {
+          const total = samples.reduce((sum, row) => sum + row[i]!, 0)
+          return memory ? total : Math.min(100, total)
+        })
         const unit = memory ? " MB" : "%"
-        const max = compact ? Math.max(...data) * 1.16 : memory ? 1024 : 100
+        const max = compact
+          ? Math.max(...data) * 1.16
+          : memory
+            ? Math.ceil(Math.max(...data) / 1024) * 1024
+            : 100
         const points = data.map((v, i) => [i * 5, 98 - (v / max) * 94].join(",")).join(" ")
         return (
           <div className="plot" key={String(memory)}>
@@ -77,12 +85,7 @@ export function Metrics({ service: s, compact = false }: { service: Service; com
                 )}
                 {!compact && (
                   <>
-                    <defs>
-                      <pattern id={id + String(memory)} width="4" height="4" patternUnits="userSpaceOnUse">
-                        <path d="M1 0v4" stroke="currentColor" strokeOpacity=".2" />
-                      </pattern>
-                    </defs>
-                    <polygon points={`0,98 ${points} 295,98`} fill={`url(#${id + String(memory)})`} />
+                    <polygon points={`0,98 ${points} 295,98`} fill="currentColor" fillOpacity=".12" />
                   </>
                 )}
                 <polyline
