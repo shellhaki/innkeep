@@ -194,7 +194,11 @@ it.skipIf(!url)(
         "n8n",
       )
       expect(await submit({ action: "delete", confirm: "dev" })).toBe(false)
-      expect(await submit({ action: "rehearse", service: "flow" })).toBe(false)
+      const upgrade = { action: "rehearse", service: "flow", machine: "dev" } as const
+      const plain = await read()
+      const occupied = { ...plain, agents: [{}] } as unknown as typeof plain
+      expect(reserve(occupied, { ...upgrade, revision: plain.revision })).toBe(false)
+      expect(reserve(plain, { ...upgrade, revision: plain.revision })).toBe(true)
       expect(await submit({ action: "stop", service: "notes" })).toBe(true)
       expect((await read()).services.map((s) => s.phase)).toEqual(["Restored", "Stopped"])
       driver.resize.mockRejectedValueOnce(new Error("Resize quota"))
