@@ -82,7 +82,11 @@ async function test(kind: ServiceKind) {
     shell(launch.replace(rotate, ""))
     let origin = "http://" + shell("docker compose port " + web)
     const health = async () => {
-      const r = await fetch(origin + app.path, { signal: AbortSignal.timeout(3000) }).catch(() => null)
+      const r = await fetch(origin + app.path, {
+        signal: AbortSignal.timeout(3000),
+        // The first redirect points at the public address, which does not exist here.
+        redirect: untested(kind) ? "manual" : "follow",
+      }).catch(() => null)
       return !!r && ("answers" in app.health ? app.ready(String(r.status)) : r.ok && app.ready(await r.text()))
     }
     // Envi has no tables or users file yet, so its API answers only after the rotation step.
@@ -92,7 +96,7 @@ async function test(kind: ServiceKind) {
       assert(await health(), "Stopped answering")
       const ids = shell("docker compose ps -q --status running")!.split("\n")
       assert.equal(ids.length, Object.keys(Bun.YAML.parse(compose).services).length, "A container stopped")
-      const page = await fetch(origin + app.path)
+      const page = await fetch(origin + app.path, { redirect: "manual" })
       console.log(page.status, docker("stats", "--no-stream", "--format", "{{.MemUsage}}", ...ids).replaceAll("\n", ", "))
       return
     }
