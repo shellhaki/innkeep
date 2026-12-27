@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest"
 import { connect } from "@innkeep/db"
-import { failures, serviceDriver, upgradeDriver } from "@innkeep/drivers"
+import { catalog, failures, serviceDriver, upgradeDriver } from "@innkeep/drivers"
 import { ManageHost } from "./host-workflow"
 import { Runner } from "./runner"
 import { privateName, reserve, type Operation } from "./hosts"
@@ -295,6 +295,10 @@ it("checks private names, minimum size and upgrade eligibility before reserving 
     expect(reserve(host, { ...target, action: "install", kind: "memos", service })).toBe(false)
   }
   const install = { ...target, action: "install", kind: "umami", service: "analytics" } as const
+  // No current app needs more than the smallest machine, so raise one for this check.
+  const release = catalog.umami as { minimum: number }
+  const { minimum } = release
+  release.minimum = 8192
   expect(reserve(host, install)).toBe(false)
   expect(host.services).toHaveLength(0)
   host.vcpu = 2
@@ -306,4 +310,5 @@ it("checks private names, minimum size and upgrade eligibility before reserving 
   target.revision = host.revision
   expect(reserve(host, { ...target, action: "resize", vcpu: 1 })).toBe(false)
   expect(reserve(host, { ...target, action: "rehearse", service: "analytics" })).toBe(false)
+  release.minimum = minimum
 })

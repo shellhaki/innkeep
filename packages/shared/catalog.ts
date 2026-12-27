@@ -49,7 +49,7 @@ export const catalog = {
     "previous": "",
     "port": 3000,
     "memory": 213,
-    "minimum": 8192,
+    "minimum": 4096,
     "keepAwake": true
   },
   "uptime-kuma": {

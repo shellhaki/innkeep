@@ -3,7 +3,7 @@ label: umami
 icon: umami.png
 category: Monitoring and analytics
 description: Track visits to your websites.
-minimum_mb: 8192
+minimum_mb: 4096
 setup: machine
 health: { ok: true }
 keep_awake: true
