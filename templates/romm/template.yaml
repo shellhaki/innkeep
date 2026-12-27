@@ -1,0 +1,13 @@
+title: RomM
+label: romm
+icon: romm.svg
+category: Media
+description: "Manage and play your game collection."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [DB_PASSWORD, APP_SECRET]

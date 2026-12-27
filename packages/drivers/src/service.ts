@@ -147,7 +147,7 @@ ${
   source === "install"
     ? "tail -n 300 launch.log 2>/dev/null"
     : "timeout 10 docker compose logs --no-color --timestamps --tail 300 2>&1"
-} | awk 'BEGIN {while ((getline line < ".env") > 0) {split(line, a, "="); if (length(a[2]) == 64) keys[a[2]]=1}} {for (k in keys) gsub(k, "[redacted]"); print}' | tail -c 131072
+} | awk 'BEGIN {while ((getline line < ".env") > 0) {split(line, a, "="); if (a[1] != "ORIGIN" && a[1] != "HOST" && length(a[2]) >= 32) keys[a[2]]=1}} {for (k in keys) gsub(k, "[redacted]"); print}' | tail -c 131072
 exit 0`,
       })
       if (!success) throw new Error("Logs unavailable")
@@ -264,7 +264,7 @@ ${join(app)}`
       const result = await machines.exec(id, {
         command: `cd ${dir} || exit 1
 if test -f initialized; then test "$(cat result)" = 0 || exit 1; fi
-curl -fsS --max-time 3 ${url}`,
+${"answers" in catalog[app].health ? `curl -sS -o /dev/null -w "%{http_code}" --max-time 5 ${url}` : `curl -fsS --max-time 3 ${url}`}`,
       })
       if (!result.success || !ready(result.stdout)) throw new Error("Not ready")
       return origin

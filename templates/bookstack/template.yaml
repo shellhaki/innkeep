@@ -1,0 +1,15 @@
+title: BookStack
+label: bookstack
+icon: bookstack.svg
+category: Productivity and docs
+description: "Organise guides into books and chapters."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET, DB_PASSWORD]
+derived: [APP_SECRET_B64]
+note: "First sign-in: admin@admin.com with password password. Change it straight away."

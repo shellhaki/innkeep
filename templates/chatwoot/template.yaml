@@ -1,0 +1,14 @@
+title: Chatwoot
+label: chatwoot
+icon: chatwoot.svg
+category: Communication and publishing
+description: "Answer customers from one inbox."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET, DB_PASSWORD]
+note: "The website chat widget cannot reach it while it is private."

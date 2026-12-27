@@ -1,0 +1,13 @@
+title: NocoDB
+label: nocodb
+icon: nocodb.svg
+category: Developer tools
+description: "Use a database like a spreadsheet."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [JWT_SECRET]

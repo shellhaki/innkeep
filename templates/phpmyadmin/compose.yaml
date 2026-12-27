@@ -1,0 +1,10 @@
+name: innkeep
+services:
+  phpmyadmin:
+    image: phpmyadmin:5.2.3@sha256:f56eda31dc741a8e2e785ca74afc825e368f1f6dc4ee2f85e70e69c47de5f0c1
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      PMA_ARBITRARY: "1"
+      PMA_ABSOLUTE_URI: "${ORIGIN:?}/"

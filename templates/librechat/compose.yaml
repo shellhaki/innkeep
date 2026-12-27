@@ -1,0 +1,56 @@
+name: innkeep
+services:
+  librechat:
+    image: ghcr.io/danny-avila/librechat:v0.8.7@sha256:c5db3331b845e1f289f8d04c0c77936c4bbe372f76730a804abc1c37e44d23a9
+    restart: unless-stopped
+    ports:
+      - "3080:3080"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3080"
+      MONGO_URI: "mongodb://mongo:27017/LibreChat"
+      MEILI_HOST: "http://meilisearch:7700"
+      MEILI_MASTER_KEY: "${MEILI_MASTER_KEY:?}"
+      DOMAIN_CLIENT: "${ORIGIN:?}"
+      DOMAIN_SERVER: "${ORIGIN:?}"
+      CREDS_KEY: "${APP_SECRET:?}"
+      CREDS_IV: "${SIG_SALT_32:?}"
+      JWT_SECRET: "${JWT_SECRET:?}"
+      JWT_REFRESH_SECRET: "${SESSION_SECRET:?}"
+      ALLOW_REGISTRATION: "true"
+      OPENAI_API_KEY: "user_provided"
+      ANTHROPIC_API_KEY: "user_provided"
+      GOOGLE_KEY: "user_provided"
+    volumes:
+      - images:/app/client/public/images
+      - uploads:/app/uploads
+      - logs:/app/logs
+    depends_on:
+      mongo:
+        condition: service_healthy
+      meilisearch:
+        condition: service_started
+  mongo:
+    image: mongo:8.0.40@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
+    restart: unless-stopped
+    volumes:
+      - db:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  meilisearch:
+    image: getmeili/meilisearch:v1.60.2@sha256:b157ba34b1b66bd0a9bfe88a67b50bcd75048a33eea23d5b3a421b42de9fcc64
+    restart: unless-stopped
+    environment:
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MASTER_KEY: "${MEILI_MASTER_KEY:?}"
+    volumes:
+      - search:/meili_data
+volumes:
+  images:
+  uploads:
+  logs:
+  db:
+  search:

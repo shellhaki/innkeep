@@ -1,0 +1,14 @@
+name: innkeep
+services:
+  heimdall:
+    image: linuxserver/heimdall:2.8.9@sha256:0f00529a3cc34bcf5f05b0f2d6908e91af61d05239e49b9825c9bb74ae78c032
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+    volumes:
+      - data:/config
+volumes:
+  data:

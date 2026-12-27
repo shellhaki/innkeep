@@ -1,0 +1,13 @@
+title: Docmost
+label: docmost
+icon: docmost.png
+category: Productivity and docs
+description: "A shared wiki and documents."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET, DB_PASSWORD]

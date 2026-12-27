@@ -8,6 +8,19 @@
 
 Only set `previous` for a tested upgrade from one pinned image with a single `data` volume. Multi-container upgrades are unavailable. Leave `legacy` off for new workspace services.
 
+## Add an untested app
+
+An app may join the catalog before anyone has tested it. Use `access: owner`, `setup: private` and `health: { answers: true }`, and leave `memory_mb` as null. The picker marks it Untested and only the owner can open it, so a first visitor can never claim its admin account.
+
+- The driver puts a relay container in front of the app. It restores the public host and the app's own Authorization header, and removes the user's Boxd key before the request reaches the app.
+- Use `${HOST:?}` where an app wants its address without https. List `NAME_32` or `NAME_B64` under `derived` when an app needs exactly 32 characters, or 32 bytes in base64, made from the secret `NAME`.
+- Put a default sign-in, or a limit people must know about, in `note`.
+- Run `make templates APP=kind` to start one app and check that it answers. `make templates APP=untested` does this for all of them and lists the ones that fail.
+
+To promote an app, add a probe or a setup rule, change `access` to public, and pass the full lifecycle test.
+
+`relay` can also be set on a tested app to send a path to a second container. Paths start with an underscore, such as `/_api: "api:8080"`.
+
 ## Private addresses and setup
 
 Services on one machine share a trust boundary. The driver connects just the web container to `innkeep` by service name. Existing services join on Start or Restart. Older names that are now reserved, such as db, use their unique slot name privately. Copy the private URL from Domains, for example `http://notes:5230`. Helpers stay on the project network. The collector measures the entire machine.
@@ -19,7 +32,7 @@ Services on one machine share a trust boundary. The driver connects just the web
 
 For a generated login, declare `admin: { username: admin, password: ADMIN_PASSWORD }` and include the key in `secrets`. The initializer must prove the password works. The authenticated dashboard reads only this key on demand, and hides it after a minute. Until publication, a waiting page keeps the proxy's Authorization header out of the app's login flow.
 
-For an owner-only app, use `access: owner` and `setup: private`. Confirm that the app works without sending its own Authorization header. A one-use ticket starts a 30-minute session. Open the app from Innkeep again to renew it. Only apps with a separate, verified account setup may be published or use custom domains.
+For an owner-only app, use `access: owner` and `setup: private`. A one-use ticket starts a 30-minute session. Open the app from Innkeep again to renew it. Only apps with a separate, verified account setup may be published or use custom domains.
 
 A machine probe may export a fixed `finalize` script to close registration. It runs only after the initial account check and must be idempotent. The driver reconnects the web service and repeats the account check before allowing publication.
 

@@ -1,0 +1,15 @@
+title: authentik
+label: authentik
+icon: authentik.svg
+category: Security and networking
+description: "Single sign-on for your apps."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [DB_PASSWORD, APP_SECRET, ADMIN_PASSWORD]
+admin: { username: "akadmin", password: ADMIN_PASSWORD }
+note: "Other apps cannot use it for sign-in while it is private."

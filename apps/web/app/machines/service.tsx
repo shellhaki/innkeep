@@ -170,6 +170,11 @@ function Credentials({ s }: { s: Service }) {
   </>
 }
 
+function Private({ kind }: { kind: Service["kind"] }) {
+  const note = useCards().data?.[kind].note
+  return <p className="hint">Private. Only you can open this app.{note && " " + note}</p>
+}
+
 export function ServiceDetail({
   service: s,
   section,
@@ -239,7 +244,7 @@ export function ServiceDetail({
           <OpenApp s={s} label={s.adminUsername ? "Open app" : vault ? "Create account" : "Set up admin account"} />
         </section>
       )}
-      {s.ownerOnly && <p className="hint">Private. Only you can open this app.</p>}
+      {s.ownerOnly && <Private kind={s.kind} />}
       <nav ref={bar} className="service-tabs" aria-label="Service">
         {sections.map((name) => (
           <a key={name} aria-current={section === name ? "page" : undefined}

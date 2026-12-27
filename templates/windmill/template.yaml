@@ -1,0 +1,14 @@
+title: Windmill
+label: windmill
+icon: windmill.png
+category: Automation and AI
+description: "Turn scripts into workflows, jobs and small apps."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [DB_PASSWORD]
+note: "First sign-in: admin@windmill.dev with password changeme. Change it straight away."

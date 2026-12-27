@@ -1,0 +1,14 @@
+title: Flowise
+label: flowise
+icon: flowise.svg
+category: Automation and AI
+description: "Build AI agents and chatbots by connecting blocks."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET, JWT_SECRET, SESSION_SECRET]
+note: "Add a model provider key inside the app."

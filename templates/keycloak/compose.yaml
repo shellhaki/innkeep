@@ -1,0 +1,37 @@
+name: innkeep
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    command: ["start"]
+    environment:
+      KC_DB: "postgres"
+      KC_DB_URL: "jdbc:postgresql://db:5432/app"
+      KC_DB_USERNAME: "app"
+      KC_DB_PASSWORD: "${DB_PASSWORD:?}"
+      KC_HOSTNAME: "${ORIGIN:?}"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: "xforwarded"
+      KC_BOOTSTRAP_ADMIN_USERNAME: "admin"
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  db:

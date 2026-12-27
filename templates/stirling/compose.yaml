@@ -1,0 +1,14 @@
+name: innkeep
+services:
+  stirling:
+    image: stirlingtools/stirling-pdf:3.6.3@sha256:140fb187a1a4d6b3fc2d10713c24c52eced6f0898743ce277a77d14ca57d8667
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      SECURITY_ENABLELOGIN: "false"
+      SYSTEM_ENABLEANALYTICS: "false"
+    volumes:
+      - config:/configs
+volumes:
+  config:

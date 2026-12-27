@@ -18,6 +18,7 @@ export function environmentScript(kind: ServiceKind, install = false) {
   return `umask 077
 ${install ? "" : "test -f .env"}
 cp origin .env.next
+sed -n -e 's#^ORIGIN=https://#HOST=#p' -e 's#^ORIGIN=http://#HOST=#p' origin >> .env.next
 ${catalog[kind].secrets
   .map(
     (key) => `if test -f .env; then
@@ -28,6 +29,13 @@ else
   echo "${key}=$value" >> .env.next
 fi`,
   )
+  .join("\n")}
+${catalog[kind].derived
+  .map((key) => {
+    const short = `sed -n 's/^${key.replace(/_(32|B64)$/, "")}=//p' .env.next | cut -c1-32 | tr -d '\\n'`
+    return `value=$(${short}${key.endsWith("_B64") ? " | base64" : ""}) && test -n "$value"
+echo "${key}=$value" >> .env.next`
+  })
   .join("\n")}
 chmod 600 .env.next
 mv .env.next .env

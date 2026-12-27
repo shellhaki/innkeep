@@ -1,0 +1,38 @@
+name: innkeep
+services:
+  kimai:
+    image: kimai/kimai2:2.78.0@sha256:c4d8358f14a17d3388bbbcc6e5e19ab3a884076557dce1004eae04b48473cc81
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      DATABASE_URL: "mysql://app:${DB_PASSWORD:?}@db:3306/app?charset=utf8mb4&serverVersion=11.8.10-MariaDB"
+      APP_SECRET: "${APP_SECRET:?}"
+      ADMINMAIL: "admin@example.org"
+      ADMINPASS: "${ADMIN_PASSWORD:?}"
+      TRUSTED_PROXIES: "REMOTE_ADDR"
+    volumes:
+      - data:/opt/kimai/var/data
+      - plugins:/opt/kimai/var/plugins
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "app"
+      MARIADB_USER: "app"
+      MARIADB_PASSWORD: "${DB_PASSWORD:?}"
+      MARIADB_ROOT_PASSWORD: "${DB_PASSWORD:?}"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  data:
+  plugins:
+  db:

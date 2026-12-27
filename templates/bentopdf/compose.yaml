@@ -1,0 +1,7 @@
+name: innkeep
+services:
+  bentopdf:
+    image: bentopdfteam/bentopdf:2.8.12@sha256:beec9d0e0ccb96e59dbff6d26bd7c954c89c880a8c0be5c85004ecc707736516
+    restart: unless-stopped
+    ports:
+      - "8080:8080"

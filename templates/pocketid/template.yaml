@@ -1,0 +1,14 @@
+title: Pocket ID
+label: pocketid
+icon: pocketid.svg
+category: Security and networking
+description: "Sign in to your apps with passkeys."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET]
+note: "Open /setup first to create the administrator. Other apps cannot use it for sign-in while it is private."

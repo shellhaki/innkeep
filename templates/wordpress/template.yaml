@@ -1,0 +1,14 @@
+title: WordPress
+label: wordpress
+icon: wordpress.svg
+category: Communication and publishing
+description: "Build a website or blog."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [DB_PASSWORD]
+note: "Visitors cannot see the site while it is private."

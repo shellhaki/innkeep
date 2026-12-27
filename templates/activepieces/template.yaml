@@ -1,0 +1,15 @@
+title: Activepieces
+label: activepieces
+icon: activepieces.svg
+category: Automation and AI
+description: "Automate work between apps with visual flows."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET, JWT_SECRET, DB_PASSWORD]
+derived: [APP_SECRET_32]
+note: "Webhooks from other services cannot reach it while it is private."

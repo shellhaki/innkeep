@@ -1,0 +1,38 @@
+name: innkeep
+services:
+  ghost:
+    image: ghost:6.85.1@sha256:ed828750b117c82aa6d35fcb65e8581df2ac68a1820bc4cd10a0d81df1449295
+    restart: unless-stopped
+    ports:
+      - "2368:2368"
+    environment:
+      url: "${ORIGIN:?}"
+      database__client: "mysql"
+      database__connection__host: "db"
+      database__connection__user: "app"
+      database__connection__password: "${DB_PASSWORD:?}"
+      database__connection__database: "app"
+      security__staffDeviceVerification: "false"
+    volumes:
+      - content:/var/lib/ghost/content
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: "app"
+      MYSQL_USER: "app"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?}"
+      MYSQL_ROOT_PASSWORD: "${DB_PASSWORD:?}"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uapp -p$$MYSQL_PASSWORD --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  content:
+  db:

@@ -1,0 +1,52 @@
+name: innkeep
+services:
+  affine:
+    image: ghcr.io/toeverything/affine:0.27.5@sha256:972600b96043648d6ddc5587298d18ad020507c969c779475877157567d0c687
+    restart: unless-stopped
+    ports:
+      - "3010:3010"
+    command: ["sh", "-c", "node ./scripts/self-host-predeploy.js && node ./scripts/upgrade-config.js && exec node ./dist/main.js"]
+    environment:
+      REDIS_SERVER_HOST: "redis"
+      DATABASE_URL: "postgresql://app:${DB_PASSWORD:?}@db:5432/app"
+      DEPLOYMENT_TYPE: "selfhosted"
+      AFFINE_SERVER_EXTERNAL_URL: "${ORIGIN:?}"
+      AFFINE_INDEXER_ENABLED: "false"
+    volumes:
+      - data:/root/.affine/storage
+      - config:/root/.affine/config
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  db:
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "60", "1", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  data:
+  config:
+  db:
+  redis:

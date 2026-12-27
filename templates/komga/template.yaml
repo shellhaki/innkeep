@@ -1,0 +1,13 @@
+title: Komga
+label: komga
+icon: komga.svg
+category: Media
+description: "A server for comics and digital books."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+note: "It reads files from /data. Innkeep cannot upload files there yet."

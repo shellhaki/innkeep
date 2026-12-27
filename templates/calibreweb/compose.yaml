@@ -1,0 +1,16 @@
+name: innkeep
+services:
+  calibreweb:
+    image: linuxserver/calibre-web:0.6.28@sha256:116efb31d67d1b46481fd3e4365ef7ae65fea8c84bdc155022b49a167cd4a4ad
+    restart: unless-stopped
+    ports:
+      - "8083:8083"
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+    volumes:
+      - data:/config
+      - books:/books
+volumes:
+  data:
+  books:

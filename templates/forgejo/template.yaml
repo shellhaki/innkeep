@@ -1,0 +1,13 @@
+title: Forgejo
+label: forgejo
+icon: forgejo.svg
+category: Developer tools
+description: "Host Git repositories with issues and reviews."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+note: "Create the administrator in the setup page before you install. Git over SSH is off."

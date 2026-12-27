@@ -15,7 +15,8 @@ const categories = [
   "Personal utilities",
 ]
 const word = z.string().regex(/^[a-z][a-z0-9-]*$/)
-const image = z.string().regex(/^[a-z0-9./_-]+:v?\d+\.\d+(\.\d+)?(?:-slim|-alpine)?@sha256:[a-f0-9]{64}$/)
+// Any release tag with a number in it, so never latest or stable, and always the exact digest.
+const image = z.string().regex(/^[a-z0-9./_-]+:(?=[^@]*\d)[\w.-]+@sha256:[a-f0-9]{64}$/)
 const positive = z.number().int().positive()
 const metadata = z.strictObject({
   title: z.string().min(1),
@@ -36,7 +37,13 @@ const metadata = z.strictObject({
     }),
   ]),
   previous: image.optional(),
-  secrets: z.array(z.string().regex(/^[A-Z_0-9]+$/)).default([]),
+  secrets: z.array(z.string().regex(/^[A-Z][A-Z_0-9]*$/)).default([]),
+  // Shorter forms of a secret for apps that need exactly 32 characters (_32) or 32 bytes in base64 (_B64).
+  derived: z.array(z.string().regex(/^[A-Z][A-Z_0-9]*_(32|B64)$/)).default([]),
+  // Serve through the machine's relay. Extra paths go to another container, with the path removed.
+  relay: z.record(z.string().regex(/^\/_[a-z]+$/), z.string().regex(/^[a-z][a-z0-9-]*:\d+$/)).optional(),
+  // Shown when picking the app and on its page, such as a default sign-in to change.
+  note: z.string().min(1).max(240).optional(),
   legacy: z.boolean().default(false),
   rewrite_origin: z.boolean().default(false),
   access: z.enum(["public", "owner"]).default("public"),
@@ -53,10 +60,12 @@ const compose = z.strictObject({
       restart: z.literal("unless-stopped"),
       ports: z.array(z.string()).optional(),
       command: z.array(z.string()).optional(),
+      entrypoint: z.array(z.string()).optional(),
+      user: z.literal("0:0").optional(),
       init: z.boolean().optional(),
       environment: z.record(z.string(), z.string()).optional(),
       volumes: z.array(z.string().regex(/^[a-z][a-z0-9-]*:\/[\w/.-]+$/)).default([]),
-      depends_on: z.record(word, z.strictObject({ condition: z.literal("service_healthy") })).optional(),
+      depends_on: z.record(word, z.strictObject({ condition: z.enum(["service_healthy", "service_started"]) })).optional(),
       healthcheck: z
         .strictObject({
           test: z.array(z.string()),
@@ -71,7 +80,7 @@ const compose = z.strictObject({
 const picker: Record<string, unknown> = {}
 const client: Record<string, unknown> = {},
   server: Record<string, unknown> = {},
-  helpers = new Set<string>()
+  helpers = new Set<string>(["relay"])
 const imports = [],
   entries = []
 for (const name of readdirSync("templates").sort()) {
@@ -92,7 +101,15 @@ for (const name of readdirSync("templates").sort()) {
   const local = m.setup === "machine" ? await import("../../" + folder + "setup.ts") : {}
   if (m.setup === "machine") assert(local.probe)
   assert((m.access === "owner") === (m.setup === "private"))
-  if (m.admin) assert(local.initialize && m.secrets.includes(m.admin.password))
+  // An owner-only app has no probe, so nothing has proved its account rules. It is served through the relay.
+  if (m.admin) assert((local.initialize || m.access === "owner") && m.secrets.includes(m.admin.password))
+  assert(!services.relay && !raw.includes("configs:"))
+  const relay = m.relay ?? (m.access === "owner" ? {} : null)
+  for (const to of Object.values(relay ?? {})) assert(services[to.split(":")[0]])
+  if (relay) assert(raw.includes('\n    ports:\n      - "' + web.ports?.[0] + '"\n'))
+  for (const key of m.derived) {
+    assert(m.secrets.includes(key.replace(/_(32|B64)$/, "")) && raw.includes("${" + key + ":?}"))
+  }
   assert(m.access === "owner" || existsSync(folder + "admin.mts") || local.initialize)
   assert(Object.keys(m.health).length === 1)
   assert(Object.values(services).flatMap((s) => s.ports ?? []).length === 1)
@@ -109,7 +126,7 @@ for (const name of readdirSync("templates").sort()) {
     if (key !== name) helpers.add(key)
     for (const mount of s.volumes) assert(Object.hasOwn(volumes, mount.split(":")[0]))
   }
-  assert(m.secrets.every((key) => raw.includes("${" + key + ":?}") || local.initialize?.includes(key)))
+  assert(m.secrets.every((key) => raw.includes("${" + key + ":?}") || m.derived.some((d) => d.startsWith(key + "_")) || local.initialize?.includes(key)))
   if (m.legacy) assert(!m.secrets.length && Object.keys(services).length === 1)
   if (m.previous)
     assert(
@@ -118,12 +135,14 @@ for (const name of readdirSync("templates").sort()) {
         web.volumes.length === 1 &&
         m.previous !== web.image,
     )
-  const version = (image: string) => image.split("@")[0].split(":")[1]
+  const version = (image: string) => image.split("@")[0].split(":")[1].replace(/^version-/, "")
   picker[name] = {
     category: m.category,
     use: m.description,
     icon: m.icon,
     beta: !["n8n", "memos", "uptime-kuma"].includes(name),
+    ...(m.access === "owner" ? { untested: true } : {}),
+    ...(m.note ? { note: m.note } : {}),
   }
   client[name] = {
     title: m.title,
@@ -147,6 +166,8 @@ for (const name of readdirSync("templates").sort()) {
     health: m.health,
     setup: m.setup,
     secrets: m.secrets,
+    derived: m.derived,
+    relay,
     rewriteOrigin: m.rewrite_origin,
     previousImage: m.previous ?? "",
     targetImage: web.image,

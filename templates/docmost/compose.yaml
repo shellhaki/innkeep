@@ -1,0 +1,48 @@
+name: innkeep
+services:
+  docmost:
+    image: docmost/docmost:0.98.2@sha256:a1cb9a3350daeed0929217df75801962f60ad6552f471f03184eb1e5e5a438e5
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      APP_URL: "${ORIGIN:?}"
+      APP_SECRET: "${APP_SECRET:?}"
+      DATABASE_URL: "postgresql://app:${DB_PASSWORD:?}@db:5432/app"
+      REDIS_URL: "redis://redis:6379"
+    volumes:
+      - data:/app/data/storage
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "60", "1", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  data:
+  db:
+  redis:

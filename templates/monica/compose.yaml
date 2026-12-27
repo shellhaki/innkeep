@@ -1,0 +1,40 @@
+name: innkeep
+services:
+  monica:
+    image: monica:4.1.2@sha256:65095821c17843a0af17ddc9d6594084b15d824ca5bc1409037c9ccccb8e8318
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      APP_ENV: "production"
+      APP_KEY: "base64:${APP_SECRET_B64:?}"
+      APP_URL: "${ORIGIN:?}"
+      APP_TRUSTED_PROXIES: "*"
+      DB_CONNECTION: "mysql"
+      DB_HOST: "db"
+      DB_DATABASE: "app"
+      DB_USERNAME: "app"
+      DB_PASSWORD: "${DB_PASSWORD:?}"
+    volumes:
+      - data:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "app"
+      MARIADB_USER: "app"
+      MARIADB_PASSWORD: "${DB_PASSWORD:?}"
+      MARIADB_ROOT_PASSWORD: "${DB_PASSWORD:?}"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  data:
+  db:

@@ -1,0 +1,14 @@
+title: Immich
+label: immich
+icon: immich.svg
+category: Media
+description: "Back up and browse your photos and videos."
+minimum_mb: 8192
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [DB_PASSWORD]
+note: "The phone app cannot connect while it is private."

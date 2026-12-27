@@ -8,8 +8,12 @@ function release(kind: ServiceKind) {
   return {
     ...cards[kind],
     ...r,
+    relay: r.relay as Record<string, string> | null,
+    derived: r.derived as readonly string[],
     access: r.access as "owner" | "public",
     ready(body: string) {
+      // An app nobody has tested yet only has to answer. The relay returns 502 while it is down.
+      if (key === "answers") return /^[234]\d\d$/.test(body.trim())
       if (key === "text") return body.trim() === value
       if (key === "contains") return typeof value === "string" && body.includes(value)
       try {

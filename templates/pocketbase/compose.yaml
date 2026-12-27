@@ -1,0 +1,14 @@
+name: innkeep
+services:
+  pocketbase:
+    image: ghcr.io/muchobien/pocketbase:0.43.3@sha256:d40091ad05225033f8004ae578298675c10ef657391617df5d2b1f96d84589dc
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    environment:
+      PB_ADMIN_EMAIL: "admin@example.org"
+      PB_ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
+    volumes:
+      - data:/pb_data
+volumes:
+  data:

@@ -1,0 +1,12 @@
+title: Stirling PDF
+label: stirling
+icon: stirling.svg
+category: Files and documents
+description: "Edit, merge, convert and sign PDFs."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }

@@ -1,0 +1,13 @@
+title: Grocy
+label: grocy
+icon: grocy.svg
+category: Business and finance
+description: "Track groceries, stock and chores at home."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+note: "First sign-in: admin with password admin. Change it straight away."

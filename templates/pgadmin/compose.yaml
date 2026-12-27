@@ -1,0 +1,14 @@
+name: innkeep
+services:
+  pgadmin:
+    image: dpage/pgadmin4:9.20.0@sha256:be5b963a2c81bef2aef121e88d0258842b9594f096d83eb95ab6b11f071e1077
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: "admin@example.org"
+      PGADMIN_DEFAULT_PASSWORD: "${ADMIN_PASSWORD:?}"
+    volumes:
+      - data:/var/lib/pgadmin
+volumes:
+  data:
