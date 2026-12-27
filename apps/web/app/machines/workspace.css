@@ -571,3 +571,4 @@ dialog .installer { grid-template-columns: minmax(0,1fr); gap: 16px }
   .addresses .row .value { max-width: 100% }
 }
 .catalog .app-icon { width: 26px; height: 26px; background: none }
+.catalog .beta { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 4px }

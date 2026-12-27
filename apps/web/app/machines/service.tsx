@@ -1,5 +1,6 @@
 import { useEffect, useState, useLayoutEffect, useRef } from "react"
 import { Address, Copy, OpenApp, type SubmitChange } from "./address"
+import { useCards } from "./dialogs"
 import { live } from "./live"
 import { Icon } from "./icons"
 import { sections, type Section, awake, busy, catalog, outdated, policy, type Kind, type Machine, type Service } from "./model"
@@ -21,12 +22,18 @@ export type Actions = {
   stop: (service: Service) => void
 }
 
-export function AppIcon({ kind, size = 24 }: { kind: Kind; size?: number }) {
+export function AppIcon({ kind, size = 24, icon }: { kind: Kind; size?: number; icon?: string }) {
+  if (!icon) return <InstalledIcon kind={kind} size={size} />
   return (
     <span className="app-icon">
-      <img width={size} height={size} alt="" src={"/" + catalog[kind].icon} />
+      <img loading="lazy" width={size} height={size} alt="" src={"/" + icon} />
     </span>
   )
+}
+
+function InstalledIcon({ kind, size }: { kind: Kind; size: number }) {
+  const { data } = useCards()
+  return data ? <AppIcon kind={kind} size={size} icon={data[kind].icon} /> : <span className="app-icon">{catalog[kind].title[0]}</span>
 }
 
 export function Status({ value }: { value: string }) {

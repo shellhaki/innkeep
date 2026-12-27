@@ -1,3 +1,4 @@
+import { pickerUrl } from "../../../../packages/shared/catalog"
 import { reserved } from "../../../../packages/shared/names"
 import { MemoryNotice } from "./metrics"
 import { live } from "./live"
@@ -201,33 +202,65 @@ export function NewMachine({
   )
 }
 
-export function AddService({
-  machine,
-  services,
-  names,
-  close,
-  save,
-}: {
+type InstallerProps = {
   machine: Machine
   services: Service[]
   names: string[]
   close: () => void
   save: (kind: Kind, name: string) => Promise<Outcome> | Outcome
-}) {
+}
+type Picker = Record<Kind, { category: string; use: string; icon: string; beta: boolean }>
+let cards: Picker | undefined
+let loading: Promise<Picker> | undefined
+async function loadCards(): Promise<Picker> {
+  const response = await fetch(pickerUrl)
+  if (!response.ok) throw Error()
+  const json = await response.json()
+  if (!kinds.every(k => typeof json[k]?.category === "string" && typeof json[k]?.icon === "string")) throw Error()
+  return cards = json
+}
+export function useCards() {
+  const [data, set] = useState(cards)
+  const [error, failed] = useState(false)
+  useEffect(() => {
+    if (cards) return set(cards)
+    loading ??= loadCards().finally(() => { loading = undefined })
+    loading.then(set, () => failed(true))
+  }, [])
+  return { data, error }
+}
+
+export function AddService(props: InstallerProps) {
+  const { data, error } = useCards()
+  if (!data) return <Dialog title="Add a service" close={props.close}>
+    <p role="status">{error ? "Couldn’t load apps. Close and try again." : "Loading apps…"}</p>
+  </Dialog>
+  return <Installer {...props} cards={data} />
+}
+
+function Installer({
+  cards,
+  machine,
+  services,
+  names,
+  close,
+  save,
+}: InstallerProps & { cards: Picker }) {
+  const ordered = [...kinds].sort((a,b) => cards[a].category.localeCompare(cards[b].category))
   function suggest(kind: Kind) {
     let name: string = kind
     for (let i = 2; names.includes(name); i++) name = `${kind}-${i}`
     return name
   }
-  const [kind, setKind] = useState<Kind>(kinds[0]!)
+  const [kind, setKind] = useState<Kind>(ordered[0]!)
   const [name, setName] = useState(() => suggest(kind))
   const [query, search] = useState("")
   const [category, filter] = useState("")
-  const results = kinds.filter((k) => {
-    const c = catalog[k]
+  const results = ordered.filter((k) => {
+    const c = cards[k]
     return (
       (!category || c.category === category) &&
-      (c.title + " " + c.use).toLowerCase().includes(query.trim().toLowerCase())
+      (catalog[k].title + " " + c.use).toLowerCase().includes(query.trim().toLowerCase())
     )
   })
   const selected = results.includes(kind)
@@ -259,7 +292,7 @@ export function AddService({
           />
           <select aria-label="Category" value={category} onChange={(e) => filter(e.target.value)}>
             <option value="">All categories</option>
-            {[...new Set(kinds.map((k) => catalog[k].category))].sort().map((c) => (
+            {[...new Set(kinds.map((k) => cards[k].category))].sort().map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
@@ -270,10 +303,11 @@ export function AddService({
           {results.map((k) => (
             <label key={k}>
               <input type="radio" name="app" checked={kind === k} onChange={() => choose(k)} />
-              <AppIcon kind={k} size={26} />
+              <AppIcon kind={k} size={26} icon={cards[k].icon} />
               <span>
                 {catalog[k].title}
-                <small>{catalog[k].use}</small>
+                {cards[k].beta && <span className="beta"> Beta</span>}
+                <small>{cards[k].use}</small>
               </span>
               <small>{catalog[k].memory ? catalog[k].memory + " MiB" : "Unmeasured"}</small>
             </label>
@@ -350,7 +384,7 @@ export function Search({ work, close }: { work: Workspace; close: () => void }) 
           {services.map((s) => (
             <li key={servicePath(s)}>
               <a href={servicePath(s)} onClick={close}>
-                <img src={"/" + catalog[s.kind].icon} alt="" width="18" height="18" />
+                <AppIcon kind={s.kind} size={18} />
                 {s.name}
                 <small>on {s.machine}</small>
               </a>

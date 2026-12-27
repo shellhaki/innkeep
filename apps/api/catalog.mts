@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, existsSync, writeFileSync } from "node:fs"
+import { unlinkSync, readdirSync, readFileSync, existsSync, writeFileSync } from "node:fs"
 import assert from "node:assert/strict"
 import { z } from "zod"
 
@@ -68,6 +68,7 @@ const compose = z.strictObject({
     }),
   ),
 })
+const picker: Record<string, unknown> = {}
 const client: Record<string, unknown> = {},
   server: Record<string, unknown> = {},
   helpers = new Set<string>()
@@ -118,12 +119,14 @@ for (const name of readdirSync("templates").sort()) {
         m.previous !== web.image,
     )
   const version = (image: string) => image.split("@")[0].split(":")[1]
-  client[name] = {
-    title: m.title,
-    label: m.label,
+  picker[name] = {
     category: m.category,
     use: m.description,
     icon: m.icon,
+    beta: !["n8n", "memos", "uptime-kuma"].includes(name),
+  }
+  client[name] = {
+    title: m.title,
     version: version(web.image),
     previous: m.previous ? version(m.previous) : "",
     port,
@@ -133,6 +136,7 @@ for (const name of readdirSync("templates").sort()) {
   }
   server[name] = {
     name,
+    label: m.label,
     legacy: m.legacy,
     access: m.access,
     admin: m.admin ?? null,
@@ -155,12 +159,21 @@ function emit(file: string, body: string) {
   if (process.argv.includes("--check")) assert(readFileSync(file, "utf8") === result, "Regenerate " + file)
   else writeFileSync(file, result)
 }
+const json = JSON.stringify(picker)
+const filename = "catalog-" + new Bun.CryptoHasher("sha256").update(json).digest("hex").slice(0, 16) + ".json"
+const path = "apps/web/public/" + filename
+if (process.argv.includes("--check")) assert(readFileSync(path, "utf8") === json)
+else {
+  for (const file of readdirSync("apps/web/public"))
+    if (/^catalog-[a-f0-9]{16}\.json$/.test(file) && file !== filename) unlinkSync("apps/web/public/" + file)
+  writeFileSync(path, json)
+}
 emit(
   "packages/shared/catalog.ts",
   "export const catalog = " +
     JSON.stringify(client, null, 2) +
     "\nexport const helpers = " +
-    JSON.stringify([...helpers]),
+    JSON.stringify([...helpers]) + "\nexport const pickerUrl = " + JSON.stringify("/" + filename),
 )
 emit(
   "packages/drivers/src/releases.ts",

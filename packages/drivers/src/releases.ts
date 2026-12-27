@@ -2,6 +2,7 @@
 export const releases = {
   "gitea": {
     "name": "gitea",
+    "label": "gitea",
     "legacy": false,
     "access": "public",
     "admin": null,
@@ -19,6 +20,7 @@ export const releases = {
   },
   "memos": {
     "name": "memos",
+    "label": "memos",
     "legacy": true,
     "access": "public",
     "admin": null,
@@ -39,6 +41,7 @@ export const releases = {
   },
   "n8n": {
     "name": "n8n",
+    "label": "n8n",
     "legacy": true,
     "access": "public",
     "admin": null,
@@ -59,6 +62,7 @@ export const releases = {
   },
   "umami": {
     "name": "umami",
+    "label": "umami",
     "legacy": false,
     "access": "public",
     "admin": {
@@ -84,6 +88,7 @@ export const releases = {
   },
   "uptime-kuma": {
     "name": "uptime-kuma",
+    "label": "kuma",
     "legacy": true,
     "access": "public",
     "admin": null,

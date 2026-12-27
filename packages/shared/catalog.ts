@@ -2,10 +2,6 @@
 export const catalog = {
   "gitea": {
     "title": "Gitea",
-    "label": "gitea",
-    "category": "Developer tools",
-    "use": "Host Git repositories and review code.",
-    "icon": "gitea.svg",
     "version": "28.5.0",
     "previous": "",
     "port": 3000,
@@ -15,10 +11,6 @@ export const catalog = {
   },
   "memos": {
     "title": "Memos",
-    "label": "memos",
-    "category": "Productivity and docs",
-    "use": "Keep a private, searchable notebook.",
-    "icon": "memos.webp",
     "version": "26.11.3",
     "previous": "26.11.2",
     "port": 5230,
@@ -28,10 +20,6 @@ export const catalog = {
   },
   "n8n": {
     "title": "n8n",
-    "label": "n8n",
-    "category": "Automation and AI",
-    "use": "Automate workflows across your tools.",
-    "icon": "n8n.svg",
     "version": "2.50.20",
     "previous": "2.50.19",
     "port": 5678,
@@ -41,10 +29,6 @@ export const catalog = {
   },
   "umami": {
     "title": "Umami",
-    "label": "umami",
-    "category": "Monitoring and analytics",
-    "use": "Track visits to your websites.",
-    "icon": "umami.png",
     "version": "3.5.1",
     "previous": "",
     "port": 3000,
@@ -54,10 +38,6 @@ export const catalog = {
   },
   "uptime-kuma": {
     "title": "Uptime Kuma",
-    "label": "kuma",
-    "category": "Monitoring and analytics",
-    "use": "Check websites and alert on downtime.",
-    "icon": "kuma.svg",
     "version": "2.5.13",
     "previous": "2.5.12",
     "port": 3001,
@@ -67,3 +47,4 @@ export const catalog = {
   }
 }
 export const helpers = ["db"]
+export const pickerUrl = "/catalog-d0d1a68861c173cd.json"

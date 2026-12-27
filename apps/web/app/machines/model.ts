@@ -3,7 +3,7 @@ import { catalog } from "../../../../packages/shared/catalog"
 export { catalog }
 
 export type Kind = keyof typeof catalog
-export const kinds = (Object.keys(catalog) as Kind[]).sort((a,b) => catalog[a].category.localeCompare(catalog[b].category))
+export const kinds = Object.keys(catalog) as Kind[]
 export type Phase =
   | "Starting"
   | "Running"

@@ -130,9 +130,9 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
         <Row
           label="Custom domains"
           hint={
-            !s.customDomains
+            s.ownerOnly ? "Private apps cannot use custom domains." : !s.customDomains
               ? "Custom domains aren’t available yet."
-              : !s.ownerOnly ? "Private. Only you can open this app." : s.published
+              : !s.published
                 ? "Finish setup first."
                 : !s.domains?.length
                   ? "No domains added. The first active domain becomes primary."
