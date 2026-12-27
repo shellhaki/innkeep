@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "bun run art && next dev",
-    "build": "bun run art && next build && node export.mjs",
+    "build": "bun run art && next build && bun build app/dashboard/client.tsx --target browser --minify --production --outfile out/workspace.js && node export.mjs",
     "art": "bun build scenes/load.ts --splitting --chunk-naming=[name].js --minify --outdir public/art"
   },
   "dependencies": {

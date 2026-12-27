@@ -1,5 +1,4 @@
 import type { ReactNode } from "react"
-import "./styles.css"
 
 export const metadata = {
   title: "Innkeep — Self-host your apps on Boxd",

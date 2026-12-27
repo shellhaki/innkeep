@@ -41,3 +41,9 @@ Use Three.js to rotate and position the interactive console itself as the reader
 Load Three.js only when the walkthrough enters view. Update its transform on scroll and resize. Stop when the section leaves view or the document is hidden. Skip canvas, WebGL and idle render loops. The compressed module budget is 100 KB including deferred code.
 
 Use a single compact hero and a stationary console at widths up to 1000px, without a fine hovering pointer, with reduced motion, with data saver or slower networks, or on devices reporting at most four logical cores or 4 GB of memory. Keep the keys working without scripts. Recheck with the browser network panel after each graphics change. A capability check cannot measure device temperature.
+
+## Dashboard
+
+Keep the workspace monochrome with Geist for labels and monospace figures for metrics, versions and timestamps. Reserve color for state indicators. Match the landing page’s 4px spacing unit and 44px minimum action height. Use a fixed rail above 900px and a dismissible menu below. At 700px and below, keep the name, status and detail link visible. Place region, versions and resource plots in the detail view. Keep any simulated data labeled as sandbox data.
+
+The overview answers which services need attention. Service and machine rows share the same identity and link to each other. Preserve filter feedback, paused samples, exact-name deletion and a separate checkpoint warning before approval. A simulated failure must retain the previous version.

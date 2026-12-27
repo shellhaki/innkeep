@@ -188,7 +188,7 @@ Work on one phase at a time, and don't start the next until its check passes.
 5. **Catalog and speed:** all three services pass create, upgrade and delete tests, within the size budget.
 6. **Release:** a stranger creates a service without help.
 
-**Current phase: 5.** Catalog verification passed. The dashboard size check awaits authorized UI work. Update this line when a phase is finished.
+**Current phase: 5.** Catalog verification passed. The sandbox dashboard passes the compressed size check. Hosted sign-in and live service binding are still pending. Update this line when a phase is finished.
 
 ## How to work
 

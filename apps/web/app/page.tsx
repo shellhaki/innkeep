@@ -1,3 +1,5 @@
+import "./styles.css"
+
 const templates = [
   [
     "n8n",
@@ -41,7 +43,7 @@ const questions = [
   ],
   [
     "Can I start today?",
-    "You can create a Boxd account and claim your starter credits today. The Innkeep dashboard is still in development. Signing up with Boxd won’t deploy an app automatically.",
+    "Explore the dashboard with sample data or create a Boxd account to claim your starter credits. Signing up with Boxd won’t deploy an app automatically.",
   ],
 ] as const
 
@@ -177,8 +179,8 @@ export default function Landing() {
           <a href="#templates">Templates</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <a href="#start" className="button secondary">
-          Get started <Arrow />
+        <a href="/dashboard" className="button secondary">
+          Dashboard <Arrow />
         </a>
       </header>
       <main id="main">
@@ -247,7 +249,7 @@ export default function Landing() {
             <p>
               New accounts get €5 at signup and €25 more with a payment method.
               <br />
-              Innkeep’s dashboard is coming soon.
+              Explore the dashboard with sample data before connecting.
             </p>
             <a className="button" href="https://boxd.sh/app?currency=eur">
               Create a Boxd account <Arrow />
