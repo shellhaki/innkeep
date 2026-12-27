@@ -71,7 +71,18 @@ export default {
     const ticket = method === "POST" && /^\/metrics\/[a-zA-Z0-9_-]{1,128}\/ticket$/.test(path)
     const logs =
       method === "GET" && /^\/logs\/[a-z0-9-]{2,32}\/[a-z0-9-]{2,32}\/(install|runtime)$/.test(path)
-    if (!routes.has(method + " " + path) && !ticket && !logs) return deny(404)
+    const terminal = /^\/terminal\/[a-z0-9-]{2,32}\/[a-z0-9-]{2,32}\/(start|shell|onboard)\/[1-6]$/.test(path)
+    const agentLog = method==="GET" && /^\/agent-logs\/[a-z0-9-]{2,32}\/[a-z0-9-]{2,32}$/.test(path)
+    if(terminal && origin==="https://innkeep.tech" && (method==="POST" ||
+      (method==="GET" && request.headers.get("Upgrade")?.toLowerCase()==="websocket"))){
+      const headers=new Headers({Origin:origin,Cookie:request.headers.get("Cookie")??""})
+      if(method==="GET"){
+        headers.set("Upgrade","websocket")
+        headers.set("Sec-WebSocket-Protocol",request.headers.get("Sec-WebSocket-Protocol")??"")
+      }
+      return env.API.fetch("https://internal/browser"+path,{method,headers})
+    }
+    if (!agentLog && !routes.has(method + " " + path) && !ticket && !logs) return deny(404)
     if (method !== "GET" && !ticket && request.headers.get("Content-Type") !== "application/json")
       return deny(415)
     const headers = new Headers({

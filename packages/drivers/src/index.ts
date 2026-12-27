@@ -25,3 +25,4 @@ export async function boxdIdentity(apiKey: string) {
 }
 export { classify, failures, terminal, type Failure } from "./errors"
 export { scopedCompose } from "./slot"
+export {agentDriver} from "./agent"

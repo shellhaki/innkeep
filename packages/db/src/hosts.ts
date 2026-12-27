@@ -1,3 +1,4 @@
+import type { Agent, Access, AgentKind } from "../../shared/agent-state"
 import type { Client } from "pg"
 
 export type App = {
@@ -28,7 +29,10 @@ export type Job = {
   vcpu?: number
   domain?: string
   primary?: string
+  agent?: AgentKind
+  op?: "install" | "update" | "start" | "stop" | "restart" | "remove" | "finish" | "keys"
   action:
+    | "agent"
     | "resize"
     | "publish"
     | "bind"
@@ -54,16 +58,27 @@ export type Host = {
   remote: string | null
   revision: string
   services: App[]
+  agents?: Agent[]
+  access?: Access
   job: Job | null
 }
 
-const fields = "id,name,region,vcpu,remote,revision,services,job"
+const fields = "id,name,region,vcpu,remote,revision,services,job,agents,access"
 export function hosts(db: Client, user: string) {
   return {
+    async ticket(hash:string, revision:string, consume:boolean) {
+      if (consume) return (await db.query(
+        "DELETE FROM terminal_tickets WHERE user_id=$1 AND hash=$2 AND revision=$3 AND expires>now()",
+        [user,hash,revision])).rowCount === 1
+      await db.query("DELETE FROM terminal_tickets WHERE user_id=$1 AND expires<=now()", [user])
+      return (await db.query(
+        "INSERT INTO terminal_tickets(user_id,hash,revision) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+        [user,hash,revision])).rowCount === 1
+    },
     async log(h: Host, step: string) {
       await db.query(
         `INSERT INTO host_events(user_id,operation,machine,subject,step)
- SELECT user_id,revision,name,coalesce(job->>'service',name),$4 FROM hosts
+ SELECT user_id,revision,name,coalesce(job->>'agent',job->>'service',name),$4 FROM hosts
  WHERE user_id=$1 AND id=$2 AND revision=$3 ON CONFLICT DO NOTHING`,
         [user, h.id, h.revision, step],
       )
@@ -91,9 +106,9 @@ export function hosts(db: Client, user: string) {
     },
     async write(h: Host, expected: string) {
       const result = await db.query(
-        `UPDATE hosts SET revision=$4,remote=$5,services=$6,job=$7,vcpu=$8
+        `UPDATE hosts SET revision=$4,remote=$5,services=$6,job=$7,vcpu=$8,agents=$9,access=$10
  WHERE user_id=$1 AND id=$2 AND revision=$3`,
-        [user, h.id, expected, h.revision, h.remote, JSON.stringify(h.services), h.job, h.vcpu],
+        [user, h.id, expected, h.revision, h.remote, JSON.stringify(h.services), h.job, h.vcpu, JSON.stringify(h.agents ?? []), h.access ?? {keys:[]}],
       )
       return result.rowCount === 1
     },
@@ -115,7 +130,7 @@ export function hosts(db: Client, user: string) {
     async remove(h: Host) {
       const result = await db.query(
         `DELETE FROM hosts WHERE user_id=$1 AND id=$2 AND revision=$3
- AND services='[]' AND job->>'action'='delete'`,
+ AND services='[]' AND agents='[]' AND job->>'action'='delete'`,
         [user, h.id, h.revision],
       )
       return result.rowCount === 1

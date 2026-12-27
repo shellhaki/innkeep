@@ -28,7 +28,7 @@ for(const kind of Object.keys(agents) as AgentKind[]){
  console.log(inside(commands.health))
  inside('test "$(id -u)" = 1000; test ! -e /var/run/docker.sock; test ! -e /home/boxd; test ! -e /root/.ssh; ! env | grep BOXD; touch /home/agent/keep /workspace/keep; tmux new -ds probe; tmux setenv -t probe PROBE saved')
  for(let i=0;i<2;i++){
- inside("printf '\\002d' | TERM=xterm script -qec 'tmux -u -f /dev/null attach -t probe' /dev/null")
+ inside(`(sleep 2; tmux detach-client -s probe) & TERM=xterm timeout 12 script -qec "tmux attach -t probe" /dev/null`)
  assert.equal(inside("tmux showenv -t probe PROBE"),"PROBE=saved")
  }
  compose("restart")

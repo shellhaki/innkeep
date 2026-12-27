@@ -109,6 +109,7 @@ export function serviceDriver(
 
   return {
     gone,
+    owned,
     async resize(id: string, vcpu: number, fits: () => Promise<boolean>) {
       const machine = await owned(id)
       const stopped = machine.status === "stopped"

@@ -1,3 +1,5 @@
+import {agentInput, reserveAgent} from "./agent-access"
+import "./terminal"
 import { reserved } from "../../../packages/shared/names"
 import { projected } from "../../../packages/shared/memory"
 import { custom, primary } from "./domains"
@@ -16,6 +18,7 @@ const name = z
   .refine((x) => x !== "new")
 const target = { machine: name, revision: z.uuid() }
 export const command = z.discriminatedUnion("action", [
+  agentInput,
   z.strictObject({
     action: z.literal("create"),
     name,
@@ -53,6 +56,7 @@ function freeAddress(kind: App["kind"]) {
 }
 
 export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { action: "create" }>) {
+  if (input.action==="agent") return false
   if (input.machine !== h.name || h.revision !== input.revision) return false
   const { action } = input
   // A failed resize never blocks the repair, such as restarting an app that did not recover.
@@ -84,7 +88,7 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
       return false
     h.job = { action, vcpu: input.vcpu }
   } else if (action === "delete") {
-    if (h.services.length || input.confirm !== h.name) return false
+    if (h.agents?.length || h.services.length || input.confirm !== h.name) return false
     h.job = { action }
   } else {
     const service = input.service
@@ -189,7 +193,8 @@ browser.get("/workspace", async (c) => {
     return c.json({
       connected,
       email: c.get("email"),
-      machines: hosts.map(({ name, region, vcpu, revision, job, remote }) => ({
+      machines: hosts.map(({ name, region, vcpu, revision, job, remote, agents, access }) => ({
+        agents, fingerprints:access?.keys.map(k=>k.fingerprint), endpoint:access?.endpoint,
         name,
         region,
         vcpu,
@@ -276,7 +281,7 @@ browser.post("/workspace", async (c) => {
         await job.sendEvent({ type: "confirm", payload: { revision: h.revision } })
         return c.body(null, 202)
       }
-      if (!reserve(h, input)) return c.body(null, 409)
+      if (!(input.action==="agent" ? await reserveAgent(h,input) : reserve(h, input))) return c.body(null, 409)
       if (h.job?.action === "resize" && h.job.vcpu! < h.vcpu && !(await fits(c.env, h, h.job.vcpu!)))
         return c.body(null, 422)
       // A failed trigger rolls back the entire statement, including the revision.

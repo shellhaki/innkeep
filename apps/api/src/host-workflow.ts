@@ -1,3 +1,4 @@
+import {agents} from "../../../packages/shared/agents"
 import { primary, syncDomain } from "./domains"
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers"
 import { NonRetryableError } from "cloudflare:workflows"
@@ -58,7 +59,7 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
         name,
         {
           retries: {
-            limit: /^(health|start|check|wait)/.test(name) ? 40 : 3,
+            limit: name==="wait for agent"? 180 : /^(health|start|check|wait)/.test(name) ? 40 : 3,
             delay: "5 seconds",
             backoff: "constant",
           },
@@ -125,8 +126,34 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
         h.vcpu = job.vcpu!
         if (state !== "stopped") {
           await run("wait for reboot")
+          for(const a of h.agents??[]) await run(`check agent ${a.kind}`)
           for (const app of h.services)
             if (["Stopped", "Running", "Restored"].includes(app.phase)) await run(`check slot ${app.slot}`)
+        }
+      } else if(job.action==="agent"){
+        const a=h.agents?.find(a=>a.kind===job.agent)
+        const op=job.op
+        if(!a || !op) throw new Error("Missing agent")
+        if(op==="finish") a.configured=true
+        else if(op==="keys"){
+          const endpoint=JSON.parse(await run("agent keys"))
+          if(endpoint) h.access!.endpoint=endpoint
+          else delete h.access!.endpoint
+        }else{
+          if(op==="remove" && h.agents?.length===1 && h.access?.keys.length){
+            await run("agent keys")
+            h.access={keys:[]}
+          }
+          if(op==="install" || op==="update") await run("agent build")
+          else await run("agent control")
+          if(op==="remove") h.agents=h.agents!.filter(x=>x!==a)
+          else if(op==="stop") a.phase="Stopped"
+          else{
+            await run("wait for agent")
+            a.phase="Running"
+            if(op==="install" || op==="update") a.version=agents[a.kind].version
+          }
+          await run("sleep policy")
         }
       } else if (job.action === "create") {
         h.remote = await run("allocate")
@@ -204,6 +231,7 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
     }
     await record(
       {
+        agent: "Agent "+job.op+" complete",
         resize: "Machine resized",
         publish: "Setup complete",
         bind: "Domain added",

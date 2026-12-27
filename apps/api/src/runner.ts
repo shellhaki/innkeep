@@ -2,7 +2,7 @@ import { configured } from "./setup"
 import { DurableObject } from "cloudflare:workers"
 import { connect } from "@innkeep/db"
 import {
-  classify,
+  classify, agentDriver,
   scopedCompose,
   serviceDriver,
   terminal,
@@ -19,6 +19,11 @@ import collector from "../generated/collector.txt"
 import collectorCompose from "../../collector/compose.yaml"
 
 export type HostTask =
+  | `check agent ${string}`
+  | "agent build"
+  | "wait for agent"
+  | "agent control"
+  | "agent keys"
   | "resize"
   | "wait for reboot"
   | `check slot ${number}`
@@ -117,7 +122,20 @@ export class Runner extends DurableObject<Bindings> {
     const control = (action: "start" | "stop" | "restart") =>
       driver.control(machine(), service().slot, action, privateName(service()))
 
-    const tasks: Record<Exclude<HostTask, `check slot ${number}`>, () => Promise<string | void>> = {
+    const agent=()=>agentDriver(apiKey,id,machine(),job.agent!)
+    const tasks: Record<Exclude<HostTask, `check slot ${number}` | `check agent ${string}`>, () => Promise<string | void>> = {
+      "agent build":()=>agent().launch(revision),
+      "wait for agent":()=>agent().health(job.op==="install" || job.op==="update"?revision:undefined),
+      "agent control":async()=>{
+        const op=job.op
+        if(op==="remove" && await driver.gone(machine())) return
+        if(op==="remove" || op==="start" || op==="restart" || op==="stop") await agent().control(op)
+        else throw new Error("Invalid operation")
+      },
+      "agent keys": async()=>{
+        if(job.op==="remove" && await driver.gone(machine())) return
+        return JSON.stringify(await agent().keys(job.op==="remove"?{keys:[]}:host.access!) ?? null)
+      },
       resize: async () => {
         const state = await driver.resize(machine(), job.vcpu!, () => fits(this.env, host, job.vcpu!))
         host.vcpu = job.vcpu!
@@ -139,7 +157,7 @@ export class Runner extends DurableObject<Bindings> {
       retain: () => driver.retain(machine()),
       idle: () => driver.policy(machine(), false),
       "delete empty host": async () => {
-        if (host.services.length) throw new Error("Occupied host")
+        if (host.services.length || host.agents?.length) throw new Error("Occupied host")
         await (remote ? driver.destroy(remote) : driver.cleanup())
       },
       "forget metrics": async () => {
@@ -158,8 +176,8 @@ export class Runner extends DurableObject<Bindings> {
       },
       health: () => driver.checkSlot(machine(), service().slot),
       "sleep policy": async () => {
-        if (job.action === "remove" && (await driver.gone(machine()))) return
-        const awake = host.services.some((s) => {
+        if ((job.action === "remove" || job.op==="remove") && (await driver.gone(machine()))) return
+        const awake = host.agents?.some(a=>a.kind===job.agent ? !["stop","remove"].includes(job.op!) : a.phase==="Running") || host.services.some((s) => {
           if (s.name !== job.service) return s.phase !== "Stopped" && catalog[s.kind].keepAwake
           return job.action !== "stop" && job.action !== "remove" && catalog[s.kind].keepAwake
         })
@@ -168,7 +186,13 @@ export class Runner extends DurableObject<Bindings> {
     }
 
     let value: string | void
-    if (slot) {
+    if(task.startsWith("check agent ")){
+      const a=host.agents?.find(a=>task==="check agent "+a.kind)
+      if(!a) throw new Error("Missing agent")
+      const driver=agentDriver(apiKey,id,machine(),a.kind)
+      if(a.phase==="Running") await driver.health()
+      else await driver.control("stop")
+    } else if (slot) {
       // Compose uses unless-stopped. Reassert intentional stops and probe each running project separately.
       if (service().phase === "Stopped") await control("stop")
       else await driver.checkSlot(machine(), slot)
