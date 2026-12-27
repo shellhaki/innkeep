@@ -64,10 +64,10 @@ export function Switcher({
         type="button"
         aria-expanded={open}
         aria-controls="machine-menu"
-        aria-label={`Switch machine, now ${machine.name}`}
         onClick={() => setOpen(!open)}
       >
         <span>
+          <span className="sr-only">Switch machine</span>
           <strong>{machine.name}</strong>
           <Status value={state(machine)} />
         </span>

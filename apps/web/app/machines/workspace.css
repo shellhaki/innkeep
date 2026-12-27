@@ -223,9 +223,9 @@ dt { color: var(--muted) }
 .display p { color: inherit; line-height: 1.4 }
 .scan { position: absolute; z-index: -1; inset: 12px 0 auto; width: 100%; height: 44%; overflow: visible }
 .scan polyline { fill: none; stroke: #ff8a47; stroke-width: 1.5; stroke-linejoin: round; opacity: .55 }
-.vacant { display: grid; place-items: center }
-.vacant .scan { z-index: 0; top: 28% }
-.vacant p { z-index: 1; padding: 6px 12px; border-radius: 100px; background: var(--plate) }
+.vacant { display: grid; place-items: end center }
+.vacant .scan { z-index: 0; top: 14% }
+.vacant p { padding-bottom: 20px }
 .ghost { width: 72px; height: 1.5em; border-radius: 8px; background: #ffffff12 }
 .trace { overflow: visible }
 .trace polyline { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round }
