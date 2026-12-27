@@ -65,3 +65,9 @@ Use the same authenticated user identity as provisioning. All paths below are re
 The source containers pause briefly for the fork. A successful rehearsal opens a 24-hour confirmation window. Without confirmation the job expires and removes the fork. Before confirming, stop external writes and plan for downtime. Recovery from a failed upgrade rewinds the entire machine to the checkpoint and discards writes made after it.
 
 A failed rehearsal leaves the source version in place. A rolled_back result means the checkpoint was restored and the previous image passed readiness. A recovery_required result blocks further upgrades and key replacement. Inspect the last completed step and the labeled machines before intervening. Checkpoints are retained on the source. Never restore a checkpoint manually without accounting for data written since capture.
+
+## Private development deployment
+
+Run `bun run collector:build` and `node apps/api/deploy-dev.mjs --dry-run` from the repository root. Use Envi in the non-production environment to approve `node apps/api/deploy-dev.mjs --deploy` after migrating the development database. This requires one authenticated Wrangler account. The script creates or checks the innkeep-api-dev Hyperdrive configuration, deploys the private Worker with separate development workflows and checks for both secret bindings. It leaves public URLs disabled.
+
+Exit code 1 indicates a secret validation failure, 2 a Hyperdrive setup failure, 3 a deployment failure and 4 a post-deployment verification failure. Check the Cloudflare resources before retrying a failed or interrupted deployment.

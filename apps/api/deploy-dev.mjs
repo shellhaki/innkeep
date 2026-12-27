@@ -1,0 +1,96 @@
+import { execFileSync } from "node:child_process"
+import { readFileSync, writeFileSync, unlinkSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+
+process.chdir(fileURLToPath(new URL(".", import.meta.url)))
+const dry = process.argv[2] === "--dry-run"
+if (!dry && process.argv[2] !== "--deploy") throw new Error("Choose --dry-run or --deploy")
+
+const { DATABASE_URL, KEYRING, SERVICE_SECRET, ...env } = process.env
+const name = "innkeep-api-dev"
+const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"))
+config.name = name
+for (const workflow of config.workflows) workflow.name += "-dev"
+
+function wrangler(args, input) {
+  return execFileSync("../../node_modules/.bin/wrangler", args, {
+    env: { ...env, WRANGLER_HIDE_BANNER: "true" },
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+    input,
+  })
+}
+
+async function hyperdrive() {
+  const db = new URL(DATABASE_URL)
+  if (!["postgresql:", "postgres:"].includes(db.protocol) || !db.password || !db.username || db.pathname.length < 2) {
+    throw new Error("Invalid database origin")
+  }
+  const { accounts } = JSON.parse(wrangler(["whoami", "--json"]))
+  if (accounts.length !== 1) throw new Error("Expected one Cloudflare account")
+  const { token } = JSON.parse(wrangler(["auth", "token", "--json"]))
+  const url = "https://api.cloudflare.com/client/v4/accounts/" + accounts[0].id + "/hyperdrive/configs"
+  const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" }
+  const origin = {
+    scheme: "postgresql",
+    host: db.hostname,
+    port: Number(db.port || 5432),
+    database: decodeURIComponent(db.pathname.slice(1)),
+    user: decodeURIComponent(db.username),
+  }
+  const list = await fetch(url, { headers }).then(r => r.json())
+  if (!list.success) throw new Error("Cannot list Hyperdrive configurations")
+  const existing = list.result.find(item => item.name === name)
+  if (existing) {
+    if (!existing.caching.disabled || Object.keys(origin).some(key => existing.origin[key] !== origin[key])) {
+      throw new Error("Existing Hyperdrive configuration differs")
+    }
+    return existing.id
+  }
+  const created = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      name,
+      origin: { ...origin, password: decodeURIComponent(db.password) },
+      caching: { disabled: true },
+      tls: { sslmode: "verify-full" },
+    }),
+  }).then(r => r.json())
+  if (!created.success || !created.result.id) throw new Error("Hyperdrive creation failed")
+  return created.result.id
+}
+
+const path = "generated/wrangler-dev-" + process.pid + ".json"
+let stage = 1
+try {
+  if (!dry) {
+    if (!KEYRING || !SERVICE_SECRET || SERVICE_SECRET.length < 32 || !DATABASE_URL) throw new Error()
+    const ring = JSON.parse(KEYRING)
+    if (Buffer.from(ring.keys[ring.active], "base64").length !== 32) throw new Error()
+    stage = 2
+    config.hyperdrive[0].id = await hyperdrive()
+  }
+  stage = 3
+  config.main = "../src/worker.ts"
+  writeFileSync(path, JSON.stringify(config), { flag: "wx" })
+  try {
+    const args = ["deploy", "--config", path, "--secrets-file", "/dev/stdin"]
+    if (dry) args.push("--dry-run")
+    const secrets = dry ? { KEYRING: "sample", SERVICE_SECRET: "sample" } : { KEYRING, SERVICE_SECRET }
+    wrangler(args, JSON.stringify(secrets))
+  } finally {
+    unlinkSync(path)
+  }
+  if (!dry) {
+    stage = 4
+    const bindings = JSON.parse(wrangler(["secret", "list", "--name", name, "--format", "json"]))
+    for (const key of ["KEYRING", "SERVICE_SECRET"]) {
+      if (!bindings.some(binding => binding.name === key)) throw new Error()
+    }
+  }
+} catch (error) {
+  if (dry) console.error(error.stderr || error.message)
+  console.error("Development deployment failed at stage", stage)
+  process.exitCode = stage
+}
