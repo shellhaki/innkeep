@@ -5,7 +5,11 @@ import { beforeEach, expect, it, vi } from "vitest"
 import app from "./index"
 
 vi.mock("@innkeep/db", () => ({ connect: vi.fn() }))
-vi.mock("@innkeep/drivers", () => ({ listMachines: vi.fn() }))
+vi.mock("@innkeep/drivers", async importOriginal => ({
+  ...await importOriginal<typeof import("@innkeep/drivers")>(),
+  listMachines: vi.fn(),
+  serviceDriver: vi.fn(),
+}))
 
 const user = crypto.randomUUID()
 const other = crypto.randomUUID()
@@ -113,4 +117,49 @@ it.each([["POST", ""], ["GET", "/job"], ["POST", "/job/confirm"]])("rejects anot
   }, env)
   expect(result.status).toBe(403)
   expect(connect).not.toHaveBeenCalled()
+})
+
+it.each([
+  ["GET", "catalog"],
+  ["GET", "services"],
+  ["POST", "services/memos"],
+  ["POST", "services/uptime-kuma"],
+  ["DELETE", "services/" + crypto.randomUUID()],
+])("prevents cross-user access to %s %s", async (method, path) => {
+  const token = await sign({
+    iss: "innkeep-web", aud: "innkeep-api", sub: other, exp: Math.floor(Date.now() / 1000) + 30,
+  }, env.SERVICE_SECRET, "HS256")
+  const result = await app.request("/users/" + user + "/" + path, {
+    method, headers: { Authorization: "Bearer " + token, "Idempotency-Key": crypto.randomUUID() },
+    ...(method === "DELETE" ? { body: JSON.stringify({ name: "ik-0123456789abcdef" }) } : {}),
+  }, env)
+  expect(result.status).toBe(403)
+  expect(connect).not.toHaveBeenCalled()
+})
+
+it.each(["", "n8n", "ik-0123456789abcdef "])("requires an exact service name for deletion", async name => {
+  const token = await sign({
+    iss: "innkeep-web", aud: "innkeep-api", sub: user, exp: Math.floor(Date.now() / 1000) + 30,
+  }, env.SERVICE_SECRET, "HS256")
+  const result = await app.request("/users/" + user + "/services/" + crypto.randomUUID(), {
+    method: "DELETE", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ name }),
+  }, env)
+  expect(result.status).toBe(400)
+  expect(connect).not.toHaveBeenCalled()
+})
+
+it("returns the three pinned templates without machine access", async () => {
+  const token = await sign({
+    iss: "innkeep-web", aud: "innkeep-api", sub: user, exp: Math.floor(Date.now() / 1000) + 30,
+  }, env.SERVICE_SECRET, "HS256")
+  const result = await app.request("/users/" + user + "/catalog", {
+    headers: { Authorization: "Bearer " + token },
+  }, env)
+  expect(await result.json()).toEqual({ templates: [
+    { name: "n8n", keepAwake: true, version: "2.50.20" },
+    { name: "uptime-kuma", keepAwake: true, version: "2.5.13" },
+    { name: "memos", keepAwake: false, version: "26.11.3" },
+  ] })
+  expect(connect).not.toHaveBeenCalled()
+  expect(listMachines).not.toHaveBeenCalled()
 })

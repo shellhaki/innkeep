@@ -3,8 +3,8 @@
   "main": "src/worker.ts",
   "rules": [{ "type": "Text", "globs": ["**/*.yaml", "**/*.txt"], "fallthrough": true }],
   "workflows": [
-    { "name": "innkeep-n8n", "binding": "PROVISION", "class_name": "ProvisionN8n" },
-    { "name": "innkeep-upgrade", "binding": "UPGRADE", "class_name": "UpgradeN8n" }
+    { "name": "innkeep-provision", "binding": "PROVISION", "class_name": "ProvisionService" },
+    { "name": "innkeep-upgrade", "binding": "UPGRADE", "class_name": "UpgradeService" }
   ],
   "durable_objects": { "bindings": [{ "name": "METRICS", "class_name": "Metrics" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Metrics"] }],

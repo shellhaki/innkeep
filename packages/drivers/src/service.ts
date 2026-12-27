@@ -1,3 +1,4 @@
+import { catalog, type ServiceKind } from "./catalog"
 import { Boxd } from "@boxd-sh/sdk/web"
 
 const launch = `cd /home/boxd/innkeep && (
@@ -6,9 +7,8 @@ const launch = `cd /home/boxd/innkeep && (
   echo $? > result
 ) 9>launch.lock </dev/null >/dev/null 2>&1 &`
 
-export function serviceDriver(apiKey: string, serviceId: string, app: "n8n" | "memos" = "n8n") {
-  const memos = app === "memos"
-  const port = memos ? 5230 : 5678
+export function serviceDriver(apiKey: string, serviceId: string, app: ServiceKind = "n8n") {
+  const { port, path, ready, keepAwake } = catalog[app]
   const { machines, orgs } = new Boxd({ apiKey })
   const name = "ik-" + serviceId.replaceAll("-", "").slice(0, 16)
 
@@ -43,7 +43,7 @@ export function serviceDriver(apiKey: string, serviceId: string, app: "n8n" | "m
       if (limit.vmCount >= limit.maxVms) throw new Error("Machine limit reached")
       const machine = await machines.create({
         name, isolated: true, shared: false, labels: { innkeep: serviceId },
-        config: { autoSuspendTimeout: 0, idleIgnoreOutbound: memos }, deleteAfter: 3600,
+        config: { autoSuspendTimeout: 0, idleIgnoreOutbound: !keepAwake }, deleteAfter: 3600,
       })
       return machine.id
     },
@@ -70,11 +70,9 @@ export function serviceDriver(apiKey: string, serviceId: string, app: "n8n" | "m
     async healthy(id: string) {
       const machine = await owned(id)
       await privateProxy(id)
-      const url = memos ? "http://127.0.0.1:5230/healthz" : "http://127.0.0.1:5678/healthz/readiness"
+      const url = "http://127.0.0.1:" + port + path
       const result = await machines.exec(id, { command: ["curl", "-fsS", "--max-time", "3", url] })
-      if (!result.success) throw new Error("Not ready")
-      const ready = memos ? result.stdout.trim() === "Service ready." : JSON.parse(result.stdout).status === "ok"
-      if (!ready) throw new Error("Not ready")
+      if (!result.success || !ready(result.stdout)) throw new Error("Not ready")
       return machine.access.url
     },
     async collector(id: string, endpoint: string, compose: string, source: string) {
@@ -100,11 +98,19 @@ tr -d '\n' < token | sha256sum`,
     },
     async retain(id: string) {
       await owned(id)
-      if (memos) {
+      if (!keepAwake) {
         await machines.setIdleIgnoreOutbound(id, true)
         await machines.setAutoHibernateTimeout(id, 900)
       }
       await machines.setDeleteAfter(id, 0)
+    },
+    async destroy(id: string) {
+      const list = await machines.list({ region: "all" })
+      if (list.unavailable.length || list.elsewhere.length) throw new Error("Incomplete inventory")
+      if (!list.some(item => item.id === id)) return
+      await owned(id)
+      await machines.delete(id)
+      if (await find()) throw new Error("Deletion pending")
     },
     async cleanup() {
       const machine = await find()

@@ -23,6 +23,11 @@ export class Metrics {
   async fetch(request: Request) {
     const kv = this.ctx.storage.kv
     const path = new URL(request.url).pathname
+    if (path === "/reset" && request.method === "DELETE") {
+      for (const socket of this.ctx.getWebSockets()) socket.close(1000, "Service deleted")
+      await this.ctx.storage.deleteAll()
+      return new Response(null, { status: 204 })
+    }
     if (path === "/collector" && request.method === "PUT") {
       const hash = credential.safeParse(await request.text())
       if (!hash.success) return new Response(null, { status: 400 })

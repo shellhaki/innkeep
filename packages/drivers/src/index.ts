@@ -11,4 +11,5 @@ export async function listMachines(apiKey: string) {
   }))
 }
 export { serviceDriver } from "./service"
-export { upgradeDriver, previousImage, targetImage, type UpgradeTarget } from "./upgrade"
+export { upgradeDriver, type UpgradeTarget } from "./upgrade"
+export { catalog, type ServiceKind } from "./catalog"

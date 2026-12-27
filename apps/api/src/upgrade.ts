@@ -1,16 +1,18 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers"
 import { connect } from "@innkeep/db"
-import { targetImage, upgradeDriver } from "@innkeep/drivers"
-import compose from "../../../templates/n8n/compose.yaml"
+import { catalog, upgradeDriver, type ServiceKind } from "@innkeep/drivers"
+import { templates } from "./templates"
+import { serviceKind } from "./catalog"
 import type { Bindings } from "./index"
 import { openKey } from "./keys"
 import { upgradePlan } from "./upgrade-plan"
 
-export type Upgrade = { userId: string; serviceId: string; upgradeId: string }
+export type Upgrade = { userId: string; serviceId: string; upgradeId: string; kind: ServiceKind }
 
-export class UpgradeN8n extends WorkflowEntrypoint<Bindings, Upgrade> {
+export class UpgradeService extends WorkflowEntrypoint<Bindings, Upgrade> {
   async run(event: WorkflowEvent<Upgrade>, step: WorkflowStep) {
     const { userId, serviceId, upgradeId } = event.payload
+    const kind = serviceKind.parse(event.payload.kind)
     const dbUrl = this.env.DB.connectionString
     await upgradePlan(
       (name, action) => step.do(name, {
@@ -21,10 +23,10 @@ export class UpgradeN8n extends WorkflowEntrypoint<Bindings, Upgrade> {
         try {
           const upgrade = await db.upgrades(userId, serviceId).get(upgradeId)
           const key = await db.read(userId)
-          if (!upgrade || !key || upgrade.target_image !== targetImage) throw new Error("Invalid upgrade")
+          if (!upgrade || !key || upgrade.kind !== kind || upgrade.target_image !== catalog[kind].targetImage) throw new Error("Invalid upgrade")
           const driver = upgradeDriver(await openKey(this.env.KEYRING, userId, key), {
             serviceId, upgradeId, machineId: upgrade.machine_id,
-          })
+          }, kind)
           const services = db.services(userId)
           const label = upgradeId + "/" + name
           await services.progress(serviceId, label, false)
@@ -45,12 +47,12 @@ export class UpgradeN8n extends WorkflowEntrypoint<Bindings, Upgrade> {
         }
       }),
       async () => {
-        const event = await step.waitForEvent<{ upgradeId: string }>("confirmation", {
+        const event = await step.waitForEvent<{ upgradeId: string; kind: ServiceKind }>("confirmation", {
           type: "confirm", timeout: "24 hours",
         }).catch(() => null)
         return event?.payload.upgradeId === upgradeId
       },
-      compose,
+      templates[kind],
     )
   }
 }

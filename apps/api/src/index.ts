@@ -1,6 +1,7 @@
 import { upgradeRoutes } from "./upgrade-routes"
 import { connect } from "@innkeep/db"
-import { listMachines } from "@innkeep/drivers"
+import { serviceKind } from "./catalog"
+import { catalog, listMachines, serviceDriver } from "@innkeep/drivers"
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { verify } from "hono/jwt"
@@ -72,16 +73,30 @@ app.get("/users/:id/machines", async c => {
   }
 })
 
-app.post("/users/:id/services/n8n", async c => {
+app.get("/users/:id/catalog", c => c.json({
+  templates: Object.values(catalog).map(({ name, keepAwake, targetImage }) => ({
+    name, keepAwake, version: targetImage.split("@")[0]?.split(":")[1],
+  })),
+}))
+
+app.get("/users/:id/services", async c => {
+  const db = await connect(c.env.DB.connectionString)
+  const services = await db.services(c.get("userId")).list().finally(db.close)
+  return c.json({ services })
+})
+
+app.post("/users/:id/services/:kind", async c => {
+  const kind = serviceKind.safeParse(c.req.param("kind"))
+  if (!kind.success) return c.body(null, 404)
   const requestId = z.uuid().safeParse(c.req.header("Idempotency-Key"))
   if (!requestId.success) return c.json({ error: "missing_request_id" }, 400)
   const userId = c.get("userId")
   const db = await connect(c.env.DB.connectionString)
-  const service = await db.services(userId).reserve(requestId.data).finally(db.close)
-  if (!service) return c.json({ error: "not_connected" }, 404)
+  const service = await db.services(userId).reserve(requestId.data, kind.data).finally(db.close)
+  if (!service) return c.json({ error: "connection_or_request_conflict" }, 409)
   if (service.state === "pending") {
     try {
-      await c.env.PROVISION.create({ id: service.id, params: { userId, serviceId: service.id } })
+      await c.env.PROVISION.create({ id: service.id, params: { userId, serviceId: service.id, kind: kind.data } })
     } catch {
       try {
         const existing = await c.env.PROVISION.get(service.id)
@@ -101,6 +116,35 @@ app.get("/users/:id/services/:serviceId", async c => {
   const service = await db.services(c.get("userId")).get(serviceId.data).finally(db.close)
   if (!service) return c.body(null, 404)
   return c.json(service)
+})
+
+const confirmation = z.strictObject({ name: z.string().regex(/^ik-[0-9a-f]{16}$/) })
+
+app.delete("/users/:id/services/:serviceId", bodyLimit({ maxSize: 256, onError: c => c.body(null, 413) }), async c => {
+  const id = z.uuid().safeParse(c.req.param("serviceId"))
+  const input = confirmation.safeParse(await c.req.json().catch(() => null))
+  if (!id.success || !input.success) return c.body(null, 400)
+  const userId = c.get("userId")
+  const db = await connect(c.env.DB.connectionString)
+  try {
+    const services = db.services(userId)
+    const job = await services.beginDelete(id.data, input.data.name)
+    if (!job) return c.json({ error: "deletion_refused" }, 409)
+    if (job.state === "deleted") return c.body(null, 204)
+    const key = await db.read(userId)
+    if (!key) return c.body(null, 409)
+    const apiKey = await openKey(c.env.KEYRING, userId, key)
+    const driver = serviceDriver(apiKey, id.data, serviceKind.parse(job.kind))
+    await driver.destroy(job.machine_id)
+    const result = await c.env.METRICS.getByName(job.machine_id).fetch("https://metrics/reset", { method: "DELETE" })
+    if (!result.ok) throw new Error("Metrics cleanup failed")
+    await services.finishDelete(id.data)
+    return c.body(null, 204)
+  } catch {
+    return c.json({ error: "retry_deletion" }, 503)
+  } finally {
+    await db.close()
+  }
 })
 
 app.post("/users/:id/metrics/:machine/ticket", async c => {

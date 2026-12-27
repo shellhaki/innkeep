@@ -26,7 +26,7 @@ export async function connect(connectionString: string) {
            updated_at = now()
          WHERE boxd_connections.user_id = $1
            AND NOT EXISTS (
-             SELECT 1 FROM services WHERE user_id = $1 AND state IN ('pending', 'cleanup_required')
+             SELECT 1 FROM services WHERE user_id = $1 AND state IN ('pending', 'cleanup_required', 'deleting')
            ) AND NOT EXISTS (
              SELECT 1 FROM upgrades WHERE user_id = $1
                AND state IN ('rehearsing', 'awaiting_confirmation', 'applying', 'recovery_required')

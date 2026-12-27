@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest"
-import { previousImage, upgradeDriver } from "./upgrade"
+import { catalog } from "./catalog"
+import { upgradeDriver } from "./upgrade"
 
 const serviceId = crypto.randomUUID()
 const upgradeId = crypto.randomUUID()
@@ -18,7 +19,7 @@ function fake() {
     exec: vi.fn(async (_id: string, input: { command: string }) => {
       if (input.command.includes("docker pause ")) paused = true
       if (input.command.includes("docker unpause ")) paused = false
-      return { success: true, stdout: input.command.includes("Config.Image") ? previousImage : '{"status":"ok"}' }
+      return { success: true, stdout: input.command.includes("Config.Image") ? catalog.n8n.previousImage : '{"status":"ok"}' }
     }),
     fork: vi.fn(async (_id: string, options: { name: string; labels: { innkeep: string } }) => {
       expect(paused).toBe(true)

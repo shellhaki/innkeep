@@ -1,7 +1,5 @@
 import { Boxd } from "@boxd-sh/sdk/web"
-
-export const previousImage = "n8nio/n8n:2.50.19@sha256:c13f3d1f5ee1bc65d38d4f6c9b55119e2a2f358af75d80fa4133281cc418ae45"
-export const targetImage = "n8nio/n8n:2.50.20@sha256:3c9a1d50887db9e6b4ba90cc68528c92ec0bf13527be0ad9ef3220434e456899"
+import { catalog, type ServiceKind } from "./catalog"
 
 const registries = [
   "auth.docker.io",
@@ -32,31 +30,33 @@ add chain inet innkeep_trial output { type filter hook output priority -100; pol
 add rule inet innkeep_trial output oifname "lo" accept
 add rule inet innkeep_trial output ct direction reply accept
 EOF`
-const offline = `services:
-  n8n:
-    ports: !reset []
-    network_mode: none
-`
-const isolate = `set -e
-if docker inspect innkeep-metrics-collector-1 >/dev/null 2>&1; then
-  docker rm -f innkeep-metrics-collector-1
-fi
-rm -f metrics/config/token
-if test "$(docker inspect -f '{{.State.Paused}}' innkeep-n8n-1)" = true; then
-  docker unpause innkeep-n8n-1
-fi
-docker compose stop -t 30 n8n
-docker update --restart=no innkeep-n8n-1
-sudo -n systemctl restart docker`
-const pull = `(flock -n 9 || exit 0
-docker compose -f candidate.yaml pull n8n > pull.log 2>&1
-echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
-const ready = "curl -fsS --max-time 4 http://127.0.0.1:5678/healthz/readiness"
 const wait = () => new Promise<void>(resolve => setTimeout(resolve, 1100))
 
 export type UpgradeTarget = { serviceId: string; machineId: string; upgradeId: string }
 
-export function upgradeDriver(apiKey: string, target: UpgradeTarget) {
+export function upgradeDriver(apiKey: string, target: UpgradeTarget, kind: ServiceKind = "n8n") {
+  const { name: app, port, path, ready, previousImage, targetImage } = catalog[kind]
+  const container = "innkeep-" + app + "-1"
+  const probe = "curl -fsS --max-time 4 http://127.0.0.1:" + port + path
+  const offline = `services:
+  ${app}:
+    ports: !reset []
+    network_mode: none
+`
+  const isolate = `set -e
+if docker inspect innkeep-metrics-collector-1 >/dev/null 2>&1; then
+  docker rm -f innkeep-metrics-collector-1
+fi
+rm -f metrics/config/token
+if test "$(docker inspect -f '{{.State.Paused}}' ${container})" = true; then
+  docker unpause ${container}
+fi
+docker compose stop -t 30 ${app}
+docker update --restart=no ${container}
+sudo -n systemctl restart docker`
+  const pull = `(flock -n 9 || exit 0
+docker compose -f candidate.yaml pull ${app} > pull.log 2>&1
+echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
   const { machines, orgs } = new Boxd({ apiKey })
   const { serviceId, machineId, upgradeId } = target
   const suffix = upgradeId.replaceAll("-", "").slice(0, 20)
@@ -93,10 +93,10 @@ export function upgradeDriver(apiKey: string, target: UpgradeTarget) {
   }
 
   async function check(id: string, image: string) {
-    const actual = await run(id, "docker inspect -f '{{.Config.Image}}' innkeep-n8n-1")
-    const probe = id === machineId ? ready :
-      `docker exec innkeep-n8n-1 node -e 'fetch("http://127.0.0.1:5678/healthz/readiness").then(r=>r.text()).then(console.log)'`
-    if (actual !== image || JSON.parse(await run(id, probe)).status !== "ok") throw new Error("Not ready")
+    const actual = await run(id, `docker inspect -f '{{.Config.Image}}' ${container}`)
+    const command = id === machineId ? probe :
+      `sudo -n nsenter -t "$(docker inspect -f '{{.State.Pid}}' ${container})" -n ${probe}`
+    if (actual !== image || !ready(await run(id, command))) throw new Error("Not ready")
   }
 
   async function egress(id: string, allowed: string[]) {
@@ -159,11 +159,11 @@ export function upgradeDriver(apiKey: string, target: UpgradeTarget) {
       await egress(id, ["none"])
       await machines.files.upload(id, "/home/boxd/innkeep/offline.yaml", offline)
       await run(id, denyOutput)
-      await run(id, "docker compose -f candidate.yaml -f offline.yaml up --pull never -d n8n")
-      await run(id, `test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' innkeep-n8n-1)" = none`)
+      await run(id, "docker compose -f candidate.yaml -f offline.yaml up --pull never -d " + app)
+      await run(id, `test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' ${container})" = none`)
       return
     }
-    await run(id, "cp candidate.yaml compose.yaml && docker compose up --pull never -d n8n")
+    await run(id, "cp candidate.yaml compose.yaml && docker compose up --pull never -d " + app)
   }
 
   async function save() {
@@ -185,14 +185,14 @@ export function upgradeDriver(apiKey: string, target: UpgradeTarget) {
     async verify(onFork: boolean) { await check(onFork ? await trial() : await live(), targetImage) },
     async stop() {
       const id = await live()
-      await run(id, "docker compose stop -t 30 n8n && rm -f pull.result")
+      await run(id, "docker compose stop -t 30 " + app + " && rm -f pull.result")
     },
     async validate() {
       await trial()
       await check(await live(), previousImage)
     },
     async restore() { await machines.checkpoints.restore(await live(), checkpoint) },
-    async restart() { await run(await live(), "docker compose up --pull never -d n8n") },
+    async restart() { await run(await live(), "docker compose up --pull never -d " + app) },
     async verifyRecovery() { await check(await live(), previousImage) },
     async destroy() {
       const id = await findFork()

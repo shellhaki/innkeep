@@ -1,5 +1,6 @@
 import { connect } from "@innkeep/db"
-import { targetImage } from "@innkeep/drivers"
+import { serviceKind } from "./catalog"
+import { catalog } from "@innkeep/drivers"
 import { Hono } from "hono"
 import { z } from "zod"
 import type { Bindings } from "./index"
@@ -14,11 +15,20 @@ upgradeRoutes.post("/", async c => {
   const userId = c.get("userId")
   const serviceId = service.data
   const db = await connect(c.env.DB.connectionString)
-  const job = await db.upgrades(userId, serviceId).reserve(request.data, targetImage).finally(db.close)
+  let job
+  let kind
+  try {
+    const current = await db.services(userId).get(serviceId)
+    if (!current) return c.body(null, 404)
+    kind = serviceKind.parse(current.kind)
+    job = await db.upgrades(userId, serviceId).reserve(request.data, catalog[kind].targetImage)
+  } finally {
+    await db.close()
+  }
   if (!job) return c.json({ error: "service_unavailable" }, 409)
   if (job.state === "rehearsing") {
     try {
-      await c.env.UPGRADE.create({ id: job.id, params: { userId, serviceId, upgradeId: job.id } })
+      await c.env.UPGRADE.create({ id: job.id, params: { userId, serviceId, upgradeId: job.id, kind } })
     } catch {
       try {
         const instance = await c.env.UPGRADE.get(job.id)
@@ -51,7 +61,7 @@ upgradeRoutes.post("/:upgrade/confirm", async c => {
   const db = await connect(c.env.DB.connectionString)
   const job = await db.upgrades(c.get("userId"), service).get(upgrade).finally(db.close)
   if (!job) return c.body(null, 404)
-  if (!job.confirmable || job.target_image !== targetImage) return c.body(null, 409)
+  if (!job.confirmable || job.target_image !== catalog[serviceKind.parse(job.kind)].targetImage) return c.body(null, 409)
   const instance = await c.env.UPGRADE.get(job.id)
   await instance.sendEvent({ type: "confirm", payload: { upgradeId: job.id } })
   return c.body(null, 202)

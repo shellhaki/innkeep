@@ -6,9 +6,9 @@ const sample = { cpuPercent: 20, memoryBytes: 30, totalBytes: 90 }
 
 function setup() {
   const storage = new Map<string, unknown>()
-  const sockets = [{ send: vi.fn() }, { send: vi.fn() }]
+  const sockets = Array.from({ length: 2 }, () => ({ send: vi.fn(), close: vi.fn() }))
   const ctx = {
-    storage: { kv: { get: storage.get.bind(storage), put: storage.set.bind(storage), delete: storage.delete.bind(storage) } },
+    storage: { deleteAll: async () => storage.clear(), kv: { get: storage.get.bind(storage), put: storage.set.bind(storage), delete: storage.delete.bind(storage) } },
     getWebSockets: () => sockets,
     acceptWebSocket: vi.fn(),
   } as unknown as DurableObjectState
@@ -16,6 +16,7 @@ function setup() {
     new Metrics(ctx).fetch(new Request("https://metrics/" + path, init))
   return {
     storage, sockets,
+    reset: () => request("reset", { method: "DELETE" }),
     ready: () => request("ready", { method: "GET" }),
     register: async () => request("collector", { method: "PUT", body: await digest(token) }),
     send: (data = sample) => request("samples", {
@@ -65,4 +66,16 @@ it("admits only one concurrent upgrade per ticket", async () => {
   await a.ticket()
   const results = await Promise.all([a.live(), a.live()])
   expect(results.map(result => result.status).sort()).toEqual([101, 401])
+})
+
+it("revokes outstanding tickets, samples and collector access when a service is deleted", async () => {
+  const service = setup()
+  await service.register()
+  await service.send()
+  await service.ticket()
+  expect((await service.reset()).status).toBe(204)
+  expect(service.storage.size).toBe(0)
+  for (const socket of service.sockets) expect(socket.close).toHaveBeenCalledOnce()
+  expect((await service.send()).status).toBe(401)
+  expect((await service.live()).status).toBe(401)
 })

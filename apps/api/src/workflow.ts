@@ -1,17 +1,20 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers"
 import { connect } from "@innkeep/db"
-import { serviceDriver } from "@innkeep/drivers"
+import { serviceDriver, type ServiceKind } from "@innkeep/drivers"
 import collector from "../generated/collector.txt"
 import collectorCompose from "../../collector/compose.yaml"
-import compose from "../../../templates/n8n/compose.yaml"
+import { templates } from "./templates"
+import { serviceKind } from "./catalog"
 import type { Bindings } from "./index"
 import { openKey } from "./keys"
 
-export type Provision = { userId: string; serviceId: string }
+export type Provision = { userId: string; serviceId: string; kind: ServiceKind }
 
-export class ProvisionN8n extends WorkflowEntrypoint<Bindings, Provision> {
+export class ProvisionService extends WorkflowEntrypoint<Bindings, Provision> {
   async run(event: WorkflowEvent<Provision>, step: WorkflowStep) {
     const { userId, serviceId } = event.payload
+    const kind = serviceKind.parse(event.payload.kind)
+    const compose = templates[kind]
     const execute = (name: string, task: (driver: ReturnType<typeof serviceDriver>) => Promise<string>) =>
       step.do(name, {
         retries: {
@@ -26,7 +29,7 @@ export class ProvisionN8n extends WorkflowEntrypoint<Bindings, Provision> {
           await services.progress(serviceId, name, false)
           const key = await db.read(userId)
           if (!key) throw new Error("Disconnected")
-          const driver = serviceDriver(await openKey(this.env.KEYRING, userId, key), serviceId)
+          const driver = serviceDriver(await openKey(this.env.KEYRING, userId, key), serviceId, kind)
           const result = await task(driver)
           if (name === "allocate") await services.update(serviceId, "pending", result)
           await services.progress(serviceId, name, true)

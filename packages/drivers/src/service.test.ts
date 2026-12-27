@@ -126,3 +126,40 @@ it("keeps n8n awake independently of the standby timer", async () => {
   await driver.secure(id)
   expect(client.machines.setAutoHibernateTimeout).toHaveBeenCalledWith(id, 0)
 })
+
+it("keeps Kuma private until database setup is complete", async () => {
+  const { machines } = client
+  const driver = serviceDriver("fake", service, "uptime-kuma")
+  machines.proxies.list.mockResolvedValue([{ ...route, port: 3001 }])
+  await driver.allocate()
+  await driver.secure(id)
+  expect(machines.proxies.setPort).toHaveBeenCalledWith(id, 3001)
+  machines.exec.mockResolvedValueOnce({ success: true, stdout: '{"type":"setup-database"}' })
+  await expect(driver.healthy(id)).rejects.toThrow()
+  machines.exec.mockResolvedValueOnce({ success: true, stdout: '{"type":"entryPage"}' })
+  expect(await driver.healthy(id)).toBe(machine.access.url)
+})
+
+it("refuses to delete a machine whose service label changed", async () => {
+  const driver = serviceDriver("fake", service)
+  await driver.allocate()
+  const list = await client.machines.list()
+  const actual = list[0]!
+  actual.labels = { innkeep: "other" }
+  try {
+    await expect(driver.destroy(id)).rejects.toThrow()
+    expect(client.machines.delete).not.toHaveBeenCalled()
+  } finally {
+    actual.labels = { innkeep: service }
+  }
+})
+
+it("deletes only the recorded machine and tolerates redelivery", async () => {
+  const driver = serviceDriver("fake", service)
+  await driver.allocate()
+  await driver.destroy("unrelated")
+  expect(client.machines.delete).not.toHaveBeenCalled()
+  await driver.destroy(id)
+  await driver.destroy(id)
+  expect(client.machines.delete).toHaveBeenCalledExactlyOnceWith(id)
+})

@@ -9,7 +9,7 @@ export function upgrades(db: Client, userId: string, serviceId: string) {
       await db.query(
         `INSERT INTO upgrades (user_id, service_id, request_id, target_image)
          SELECT user_id, id, $3, $4 FROM services
-         WHERE user_id = $1 AND id = $2 AND state = 'ready' AND machine_id IS NOT NULL
+         WHERE user_id = $1 AND id = $2 AND state = 'ready' AND machine_id IS NOT NULL FOR UPDATE
          ON CONFLICT DO NOTHING`,
         [userId, serviceId, requestId, targetImage],
       )
@@ -21,10 +21,10 @@ export function upgrades(db: Client, userId: string, serviceId: string) {
     },
     async get(id: string) {
       const result = await db.query<{
-        id: string; state: UpgradeState; target_image: string; machine_id: string
+        id: string; state: UpgradeState; target_image: string; machine_id: string; kind: string
         expires_at: Date | null; confirmable: boolean
       }>(
-        `SELECT u.id, u.state, u.target_image, u.expires_at, s.machine_id,
+        `SELECT u.id, u.state, u.target_image, u.expires_at, s.machine_id, s.kind,
            (u.state = 'awaiting_confirmation' AND u.expires_at > now()) AS confirmable
          FROM upgrades u JOIN services s ON s.id = u.service_id AND s.user_id = u.user_id
          WHERE u.user_id = $1 AND u.service_id = $2 AND u.id = $3`,
