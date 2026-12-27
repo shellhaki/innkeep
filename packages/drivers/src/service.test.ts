@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
-import { serviceDriver } from "./service"
+import { safeRoute,serviceDriver } from "./service"
 
 const service = crypto.randomUUID()
 const id = crypto.randomUUID()
@@ -193,6 +193,11 @@ it("creates a private named proxy before launching each project and deletes only
     'name: ikapp1\nports: "10001:5678"',
   )
   expect(await driver.checkSlot(id, 1)).toBe("https://ikapp1.example.boxd.sh")
+  await driver.publish(id,1)
+  expect(machines.proxies.setAuth).toHaveBeenCalledWith(id,"off",{name:"ikapp1"})
+  await expect(driver.address(id,1,"evil.org\nOTHER=value")).rejects.toThrow()
+  await driver.address(id,1,"example.org")
+  expect(machines.files.upload).toHaveBeenCalledWith(id,"/home/boxd/innkeep/ikapp1/.env","ORIGIN=https://example.org\n")
   await driver.control(id, 1, "stop")
   await driver.control(id, 1, "start")
   await driver.control(id, 1, "remove")
@@ -230,4 +235,12 @@ it("refuses unprotected sibling routes before launching a service", async () => 
   ])
   await expect(driver.install(id, 1, "invalid")).rejects.toThrow("Unsafe route")
   expect(client.machines.exec).not.toHaveBeenCalled()
+})
+
+it("allows only explicitly published slot and machine pairs to have auth off",()=>{
+ const r={isDefault:false,auth:false,authSetting:"off",port:10001,machineId:id,name:"ikapp1"}
+ expect(safeRoute(r,id,[1])).toBe(true)
+ expect(safeRoute(r,id,[])).toBe(false)
+ for(const change of [{name:"other"},{machineId:"other"},{port:10002},{isDefault:true},{authSetting:"inherit"}])
+   expect(safeRoute({...r,...change},id,[1])).toBe(false)
 })

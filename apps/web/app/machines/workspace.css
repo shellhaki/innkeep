@@ -526,3 +526,9 @@ dialog:has(.boxd-link) { background: radial-gradient(ellipse 65% 160px at 12% 0,
 .key-help a { display: inline-flex; justify-self: center; align-items: center; gap: 4px; min-height: 44px; color: var(--ember); font-weight: 540 }
 .key-help a:hover { text-decoration: underline; text-underline-offset: 4px }
 .key-help small { text-align: center }
+
+.addresses .row > div { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.addresses .value { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .addresses .row { display: flex; flex-direction: column; align-items: flex-start; }
+}

@@ -1,0 +1,106 @@
+import { connect } from "@innkeep/db"
+import { z } from "zod"
+import type { Bindings } from "./index"
+import { hostname } from "./domains"
+import { openKey } from "./keys"
+import { digest } from "./metrics"
+import { boxdOrigin as originSchema } from "./setup"
+
+const cookie = "__Host-ik-setup"
+const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" }
+const missing = () => new Response("Not found", { status: 404, headers: noStore })
+const pending = () => new Response("This service is being set up.", { status: 403, headers: noStore })
+export function forward(request: Request, origin: string, key?: string, kuma = false) {
+  const url = new URL(request.url)
+  const headers = new Headers(request.headers)
+  if (headers.has("Upgrade") && headers.has("Origin")) {
+    if (headers.get("Origin") !== url.origin) return Promise.resolve(new Response(null, { status: 403 }))
+    if (kuma) headers.set("Origin", origin)
+  }
+  headers.delete("host")
+  headers.delete("forwarded")
+  headers.set("X-Forwarded-Host", url.hostname)
+  headers.set("X-Forwarded-Proto", "https")
+  headers.set("X-Forwarded-For", request.headers.get("CF-Connecting-IP") ?? "")
+  const cookies = headers
+    .get("Cookie")
+    ?.split(";")
+    .filter((c) => !c.trim().startsWith(cookie + "="))
+  if (cookies?.length) headers.set("Cookie", cookies.join(";"))
+  else headers.delete("Cookie")
+  if (key) headers.set("Authorization", "Bearer " + key)
+  return fetch(originSchema.parse(origin) + url.pathname + url.search, {
+    method: request.method,
+    headers,
+    body: request.body,
+    redirect: "manual",
+    cache: "no-store",
+  })
+}
+
+export async function serve(request: Request, env: Bindings) {
+  const url = new URL(request.url)
+  if (!hostname.safeParse(url.hostname).success) return missing()
+  if (url.protocol !== "https:")
+    return Response.redirect("https://" + url.host + url.pathname + url.search, 308)
+  const db = await connect(env.DB.connectionString)
+  try {
+    const h = await db.addresses.resolve(url.hostname)
+    if (
+      !h ||
+      !h.app.free ||
+      !h.app.url ||
+      !originSchema.safeParse(h.app.url).success ||
+      (h.job?.action === "remove" && h.job.service === h.app.name)
+    )
+      return missing()
+    const { user_id: user, app: s } = h
+    const origin = h.app.url
+    const exchange = url.pathname === "/.innkeep/open" && request.method === "POST"
+    if (s.published)
+      return exchange ? missing() : forward(request, origin, undefined, s.kind === "uptime-kuma")
+    if (url.hostname !== s.free || (h.job?.action === "publish" && h.job.service === s.name)) return pending()
+    if (exchange) {
+      if (
+        request.headers.get("Origin") !== "https://innkeep.tech" ||
+        Number(request.headers.get("Content-Length") ?? "0") > 256 ||
+        request.headers.get("Content-Type") !== "application/x-www-form-urlencoded"
+      )
+        return pending()
+      const ticket = z.uuid().safeParse(new URLSearchParams(await request.text()).get("ticket"))
+      const session = crypto.randomUUID()
+      if (
+        !ticket.success ||
+        !(await db.addresses.exchange(user, s.free, await digest(ticket.data), await digest(session)))
+      )
+        return pending()
+      await env.HOSTS.create({
+        id: crypto.randomUUID(),
+        params: { user, id: h.id, revision: h.revision, watch: s.free },
+      })
+      return new Response(null, {
+        status: 204,
+        headers: {
+          ...noStore,
+          "Access-Control-Allow-Origin": "https://innkeep.tech",
+          "Access-Control-Allow-Credentials": "true",
+          "Set-Cookie": cookie + "=" + session + "; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=1800",
+        },
+      })
+    }
+    const session = request.headers
+      .get("Cookie")
+      ?.split(";")
+      .map((x) => x.trim())
+      .find((x) => x.startsWith(cookie + "="))
+      ?.slice(cookie.length + 1)
+    if (!session || !(await db.addresses.valid(user, s.free, await digest(session)))) return pending()
+    const encrypted = await db.read(user)
+    if (!encrypted) return pending()
+    const key = await openKey(env.KEYRING, user, encrypted)
+    if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return pending()
+    return forward(request, origin, key, s.kind === "uptime-kuma")
+  } finally {
+    await db.close()
+  }
+}

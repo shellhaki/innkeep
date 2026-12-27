@@ -16,6 +16,8 @@ const env = {
   DB: { connectionString: url! },
   SERVICE_SECRET: "s".repeat(32),
   KEYRING: JSON.stringify({ active: 1, keys: { 1: btoa("a".repeat(32)) } }),
+  CF_API_TOKEN: "test",
+  CF_ZONE_ID: "test",
   RESEND_API_KEY: "mail-test",
   EMAIL_FROM: "test@example.test",
   HOSTS: { create, get: async () => ({ status }) },
@@ -113,6 +115,12 @@ it.skipIf(!url)(
     const install = { ...target, action: "install", service: "notes", kind: "memos" }
     for (const body of [
       install,
+      ...["bind", "check", "unbind"].map((action) => ({
+        ...target,
+        service: "notes",
+        domain: "app.example.org",
+        action,
+      })),
       { ...target, action: "delete", confirm: "server" },
       { ...target, action: "remove", service: "notes", confirm: "notes" },
       ...["start", "stop", "restart", "rehearse", "apply"].map((action) => ({
@@ -133,6 +141,13 @@ it.skipIf(!url)(
     ])
     expect(race.map((r) => r.status).sort()).toEqual([202, 409])
     expect((await hosts.list())[0]!.services).toHaveLength(1)
+    const ready = (await hosts.list())[0]!
+    Object.assign(ready.services[0]!, { url: "https://app.boxd.sh", phase: "Running" })
+    ready.job = null
+    await hosts.write(ready, ready.revision)
+    const open = { machine: "server", service: "notes", ticket: crypto.randomUUID() }
+    expect((await request("open", other, open)).status).toBe(404)
+    expect((await request("open", owner, open)).status).toBe(204)
     const logs = vi.fn(async () => ({ state: "ready", text: "hello" }))
     vi.mocked(serviceDriver).mockReturnValue({ logs } as unknown as ReturnType<typeof serviceDriver>)
     expect((await request("logs/server/notes/runtime")).status).toBe(401)
@@ -155,21 +170,25 @@ it.skipIf(!url)(
   60000,
 )
 
-it.skipIf(!url)("allows immediate retry after failed delivery and rejects the unsent code", async () => {
-  const email = crypto.randomUUID() + "@example.test"
-  let code = ""
-  const deliver = vi.fn(async (_url: string, init: RequestInit) => {
-    expect(init.redirect).toBe("manual")
-    code = JSON.parse(String(init.body)).text.match(/\d{6}/)[0]
-    return new Response(null, { status: 307 })
-  })
-  vi.stubGlobal("fetch", deliver)
-  expect((await request("code", "", { email })).status).toBe(502)
-  expect(code).toMatch(/^\d{6}$/)
-  expect((await request("verify", "", { email, code })).status).toBe(401)
-  deliver.mockRejectedValueOnce(new Error("timeout"))
-  expect((await request("code", "", { email })).status).toBe(502)
-  deliver.mockResolvedValueOnce(new Response())
-  expect((await request("code", "", { email })).status).toBe(204)
-  expect((await request("code", "", { email })).status).toBe(429)
-}, 20000)
+it.skipIf(!url)(
+  "allows immediate retry after failed delivery and rejects the unsent code",
+  async () => {
+    const email = crypto.randomUUID() + "@example.test"
+    let code = ""
+    const deliver = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(init.redirect).toBe("manual")
+      code = JSON.parse(String(init.body)).text.match(/\d{6}/)[0]
+      return new Response(null, { status: 307 })
+    })
+    vi.stubGlobal("fetch", deliver)
+    expect((await request("code", "", { email })).status).toBe(502)
+    expect(code).toMatch(/^\d{6}$/)
+    expect((await request("verify", "", { email, code })).status).toBe(401)
+    deliver.mockRejectedValueOnce(new Error("timeout"))
+    expect((await request("code", "", { email })).status).toBe(502)
+    deliver.mockResolvedValueOnce(new Response())
+    expect((await request("code", "", { email })).status).toBe(204)
+    expect((await request("code", "", { email })).status).toBe(429)
+  },
+  20000,
+)

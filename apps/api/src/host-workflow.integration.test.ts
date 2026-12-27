@@ -54,6 +54,10 @@ it.skipIf(!url)(
       METRICS: { getByName: () => ({ fetch: metrics }) },
       RUNNER: {
         getByName: () => ({
+          setup: (operation: Operation) =>
+            new Runner({} as DurableObjectState, env as unknown as import("./index").Bindings).setup(
+              operation,
+            ),
           async run(...args: Parameters<Runner["run"]>) {
             // Each call is a separate Worker invocation with its own request allowance.
             const before = connections
@@ -73,6 +77,8 @@ it.skipIf(!url)(
       policy: vi.fn(),
       collector: vi.fn(async () => "a".repeat(64)),
       install: vi.fn(),
+      address: vi.fn(),
+      publish: vi.fn(),
       checkSlot: vi.fn(async () => "https://example.boxd.sh"),
       control: vi.fn(),
       destroy: vi.fn(),
@@ -184,7 +190,43 @@ it.skipIf(!url)(
       expect((await read()).services.map((s) => s.phase)).toEqual(["Restored", "Stopped"])
       expect(await submit({ action: "start", service: "notes" })).toBe(true)
       expect(await submit({ action: "remove", service: "flow", confirm: "notes" })).toBe(false)
+      const publication = await read()
+      const free = publication.services[0]!.free!
+      const probe = vi.fn(async () =>
+        Response.json({ data: { userManagement: { showSetupOnFirstLoad: false } } }),
+      )
+      vi.stubGlobal("fetch", probe)
+      await workflow.run(
+        {
+          instanceId: crypto.randomUUID(),
+          payload: { id: publication.id, user, revision: publication.revision, watch: free },
+        } as WorkflowEvent<Operation>,
+        step,
+      )
+      expect(probe).toHaveBeenCalledWith(
+        "https://example.boxd.sh/rest/settings",
+        expect.objectContaining({ redirect: "manual" }),
+      )
+      expect(driver.publish).toHaveBeenCalledWith(remote, 1)
+      const domain = "example-" + crypto.randomUUID() + ".test"
+      const item = { hostname: domain, status: "active", ssl: { status: "active" }, id: crypto.randomUUID() }
+      Object.assign(env, { CF_API_TOKEN: "fake", CF_ZONE_ID: "fake" })
+      const upstream = vi.fn(async (url: string, init: RequestInit) => {
+        if (url.includes("dns-query"))
+          return Response.json({ Answer: [{ type: 5, name: domain, data: free + "." }] })
+        return Response.json({ success: true, result: init.method === "DELETE" ? {} : [item] })
+      })
+      vi.stubGlobal("fetch", upstream)
+      expect(await submit({ action: "bind", domain, service: "flow" })).toBe(true)
+      expect(driver.address).toHaveBeenCalledWith(remote, 1, domain)
+      expect((await db.addresses.resolve(domain))?.app.name).toBe("flow")
       expect(await submit({ action: "remove", service: "flow", confirm: "flow" })).toBe(true)
+      expect(upstream).toHaveBeenCalledWith(
+        expect.stringContaining(item.id),
+        expect.objectContaining({ method: "DELETE" }),
+      )
+      expect(await db.addresses.resolve(domain)).toBeUndefined()
+      expect(await db.addresses.resolve(free)).toBeUndefined()
       expect(driver.policy).toHaveBeenLastCalledWith(remote, false)
       expect((await read()).services[0]?.name).toBe("notes")
       expect(driver.destroy).not.toHaveBeenCalled()
@@ -199,6 +241,7 @@ it.skipIf(!url)(
       expect((await hosts.events()).map((e) => e.text)).toContain("Machine deleted")
       expect(await db.hosts(crypto.randomUUID()).events()).toEqual([])
     } finally {
+      vi.unstubAllGlobals()
       await db.close()
     }
   },

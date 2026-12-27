@@ -1,3 +1,4 @@
+import { primary, syncDomain } from "./domains"
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers"
 import { NonRetryableError } from "cloudflare:workflows"
 import { connect, type Host } from "@innkeep/db"
@@ -9,7 +10,39 @@ import { upgradePlan, type UpgradeTask } from "./upgrade-plan"
 
 export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
   async run(event: WorkflowEvent<Operation>, step: WorkflowStep) {
-    const { user, id, revision } = event.payload
+    const { user, id, watch } = event.payload
+    const revision = watch ? event.instanceId : event.payload.revision
+    if (watch) {
+      // One short-lived watcher per ticket exchange, including Socket.IO-only setups.
+      for (let i = 0; i < 39; i++) {
+        const state = await step.do("Probe " + i, async () =>
+          this.env.RUNNER.getByName(id).setup(event.payload),
+        )
+        if (state === "stop") return
+        if (state === "ready") {
+          const reserved = await step.do("Reserve publication", async () => {
+            const db = await connect(this.env.DB.connectionString)
+            try {
+              const hosts = db.hosts(user)
+              const h = (await hosts.list()).find((h) => h.id === id)
+              const s = h?.services.find((s) => s.free === watch)
+              if (h?.revision === revision) return true
+              if (!h || h.job || !s || s.published) return false
+              return await hosts.write(
+                { ...h, revision, job: { action: "publish", service: s.name } },
+                h.revision,
+              )
+            } finally {
+              await db.close()
+            }
+          })
+          if (!reserved) return
+          break
+        }
+        if (i === 38) return
+        await step.sleep("Wait for owner " + i, i < 6 ? "10 seconds" : "55 seconds")
+      }
+    }
     const load = async () => {
       const db = await connect(this.env.DB.connectionString)
       try {
@@ -111,15 +144,44 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
         return
       } else {
         if (!s || job.action === "rehearse") throw new Error("Missing service")
-        await run(job.action === "install" ? "launch" : job.action)
+        const previous = primary(s)
+        if (job.action === "remove" || job.domain) {
+          for (const d of s.domains ?? []) {
+            if (job.domain && d.name !== job.domain) continue
+            const remove = job.action === "remove" || job.action === "unbind"
+            const result = await step.do("domain " + d.name, async () => {
+              try {
+                return await syncDomain(this.env, d, s.free!, remove)
+              } catch {
+                throw new Error("Step failed: domain")
+              }
+            })
+            if (remove) s.domains = s.domains!.filter((x) => x.name !== d.name)
+            else Object.assign(d, result)
+          }
+        }
+        if (job.action === "publish") {
+          await run("address")
+        } else if (job.action === "bind" || job.action === "check" || job.action === "unbind") {
+          const target = primary(s)
+          if (job.primary || target !== previous) {
+            job.primary = target
+            await record("Updating address", false)
+            await run("address")
+          }
+        } else await run(job.action === "install" ? "launch" : job.action)
         if (job.action === "remove") h.services = h.services.filter((x) => x.slot !== s.slot)
         else if (job.action === "stop") s.phase = "Stopped"
         else {
           s.url = await run("health")
+          if (job.action === "publish") {
+            await run("publish")
+            s.published = true
+          }
           s.phase = "Running"
         }
         s.changed = await step.do("changed", async () => Date.now())
-        await run("sleep policy")
+        if (!job.domain && job.action !== "publish") await run("sleep policy")
       }
     } catch (error) {
       const code = error instanceof Error ? /Step failed: (\w+)/.exec(error.message)?.[1] : undefined
@@ -132,6 +194,10 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
     }
     await record(
       {
+        publish: "Setup complete",
+        bind: "Domain added",
+        unbind: "Domain removed",
+        check: "Domain checked",
         create: "Machine created",
         install: "Installed",
         remove: "Removed",

@@ -49,6 +49,10 @@ export type Machine = {
 export type Service = {
   locked?: boolean
   url?: string
+  free?:string
+  published?:boolean
+  customDomains?:boolean
+  domains?:{name:string;status:string}[]
   machine: string
   kind: Kind
   name: string

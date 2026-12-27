@@ -1,0 +1,177 @@
+import { useState } from "react"
+import { Panel, Row, Problem, Submit, useTask } from "./form"
+import { Dialog } from "./dialogs"
+import { live, type useRemote } from "./live"
+import type { Machine, Service } from "./model"
+
+export type SubmitChange = ReturnType<typeof useRemote>["submit"]
+
+export function OpenApp({ s }: { s: Service }) {
+  const task = useTask()
+  if (!s.url) return null
+  if (!live || s.published)
+    return (
+      <a href={s.url} target="_blank" rel="noopener noreferrer" className="button">
+        Open app
+      </a>
+    )
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        const address = s.url!
+        void task.run(async () => {
+          const ticket = crypto.randomUUID()
+          const result = await fetch("/api/open", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ticket, machine: s.machine, service: s.name }),
+          }).catch(() => null)
+          if (!result?.ok) return "Couldn’t open setup. Refresh and try again."
+          // CORS fetch sends Origin even with the dashboard’s no-referrer policy.
+          const exchange = await fetch(address + "/.innkeep/open", {
+            method: "POST",
+            credentials: "include",
+            redirect: "error",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "ticket=" + ticket,
+          }).catch(() => null)
+          if (!exchange?.ok) return "Setup access expired. Refresh and try again."
+          location.assign(address)
+          return
+        })
+      }}
+    >
+      <Submit pending={task.pending} waiting="Opening…">
+        Open app
+      </Submit>
+      <Problem>{task.error}</Problem>
+    </form>
+  )
+}
+
+function Copy({ value }: { value: string }) {
+  const [label, set] = useState("Copy")
+  return (
+    <button
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value)
+          set("Copied")
+        } catch {
+          set("Select and copy manually")
+        }
+      }}
+    >
+      {label}
+    </button>
+  )
+}
+
+export function Address({ s, machine, submit }: { s: Service; machine: Machine; submit: SubmitChange }) {
+  const task = useTask()
+  const [adding, set] = useState(false)
+  const [value, change] = useState("")
+  const close = () => {
+    set(false)
+    task.setError("")
+    change("")
+  }
+  const disabled = task.pending || !!machine.job || !s.url
+  function send(action: string, domain: string) {
+    void task.run(() =>
+      submit({ action, domain, machine: s.machine, service: s.name, revision: machine.revision }, close),
+    )
+  }
+  return (
+    <Panel title="Address">
+      <div className="addresses">
+        {s.free ? (
+          <Row
+            label={s.free}
+            hint={
+              s.published
+                ? "Free Innkeep address"
+                : "Only you can open setup. Create the app’s admin account to make this address public."
+            }
+          >
+            <Copy value={s.free} />
+          </Row>
+        ) : (
+          <Row label={live ? "Preparing address…" : "Sandbox"}>No public address</Row>
+        )}
+        {s.domains?.map((d) => (
+          <div key={d.name}>
+            <Row label={d.name} hint={d.status + (s.url === "https://" + d.name ? " · Primary" : "")}>
+              <button disabled={disabled} onClick={() => send("check", d.name)}>
+                Check now
+              </button>
+              <button disabled={disabled} onClick={() => send("unbind", d.name)}>
+                Remove
+              </button>
+            </Row>
+            {d.status !== "active" && s.free && (
+              <>
+                <Row label="CNAME name" hint={d.name}>
+                  <Copy value={d.name} />
+                </Row>
+                <Row label="Target · DNS only" hint={s.free}>
+                  <Copy value={s.free} />
+                </Row>
+              </>
+            )}
+          </div>
+        ))}
+        <Row
+          label="Custom domains"
+          hint={
+            !s.customDomains
+              ? "Custom domains aren’t available yet."
+              : !s.published
+                ? "Finish setup first."
+                : !s.domains?.length
+                  ? "No domains added. The first active domain becomes primary."
+                  : "Changing the primary address may restart the app."
+          }
+        >
+          {s.customDomains && s.published && (
+            <button disabled={disabled} onClick={() => set(true)}>
+              Add domain
+            </button>
+          )}
+        </Row>
+        {!adding && <Problem>{task.error}</Problem>}
+        {adding && (
+          <Dialog title="Add domain" close={close}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                send("bind", value.trim().toLowerCase())
+              }}
+            >
+              <label>
+                Domain
+                <input
+                  required
+                  maxLength={253}
+                  pattern="([a-zA-Z0-9\-]+\.)+[a-zA-Z]{2,63}"
+                  placeholder="app.example.com"
+                  value={value}
+                  onChange={(e) => change(e.target.value)}
+                />
+              </label>
+              <p>
+                Use a subdomain that supports a DNS-only CNAME. Activating the first domain may restart the
+                app.
+              </p>
+              <Problem>{task.error}</Problem>
+              <Submit pending={task.pending} waiting="Adding…">
+                Add domain
+              </Submit>
+            </form>
+          </Dialog>
+        )}
+      </div>
+    </Panel>
+  )
+}

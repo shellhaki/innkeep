@@ -6,6 +6,7 @@ type Gateway = {
 const routes = new Set([
   "GET /inventory",
   "POST /code",
+  "POST /open",
   "POST /verify",
   "POST /logout",
   "GET /workspace",
@@ -16,7 +17,12 @@ const deny = (status: number) => new Response(null, { status, headers: { "Cache-
 
 export default {
   async fetch(request: Request, env: Gateway): Promise<Response> {
-    const { pathname, origin } = new URL(request.url)
+    const url = new URL(request.url)
+    const { pathname, origin } = url
+    if (url.hostname !== "innkeep.tech") {
+      if (!url.hostname.includes(".")) return deny(404)
+      return env.API.fetch(request, { redirect: "manual" })
+    }
     const method = request.method
     if (/^\/metrics\/[a-zA-Z0-9_-]{1,128}\/samples$/.test(pathname) && method === "POST") {
       return env.API.fetch("https://internal" + pathname, {
@@ -61,7 +67,8 @@ export default {
     }
     const path = pathname.slice(4)
     const ticket = method === "POST" && /^\/metrics\/[a-zA-Z0-9_-]{1,128}\/ticket$/.test(path)
-    const logs = method === "GET" && /^\/logs\/[a-z0-9-]{2,32}\/[a-z0-9-]{2,32}\/(install|runtime)$/.test(path)
+    const logs =
+      method === "GET" && /^\/logs\/[a-z0-9-]{2,32}\/[a-z0-9-]{2,32}\/(install|runtime)$/.test(path)
     if (!routes.has(method + " " + path) && !ticket && !logs) return deny(404)
     if (method !== "GET" && !ticket && request.headers.get("Content-Type") !== "application/json")
       return deny(415)

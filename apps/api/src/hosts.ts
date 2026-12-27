@@ -1,3 +1,5 @@
+import { custom, primary } from "./domains"
+import { digest } from "./metrics"
 import { openKey } from "./keys"
 import { catalog, failures, listMachines, serviceDriver } from "@innkeep/drivers"
 import { connect, type Host, type App } from "@innkeep/db"
@@ -27,8 +29,9 @@ export const command = z.discriminatedUnion("action", [
   z.strictObject({ ...target, action: z.literal("delete"), confirm: name }),
   z.strictObject({ ...target, action: z.literal("remove"), service: name, confirm: name }),
   z.strictObject({ ...target, action: z.literal("retry") }),
+  z.strictObject({ ...target, action: z.enum(["bind", "unbind", "check"]), service: name, domain: custom }),
 ])
-export type Operation = { user: string; id: string; revision: string }
+export type Operation = { watch?: string; user: string; id: string; revision: string }
 export const version = (image: string) => image.split("@")[0]!.split(":").at(-1)!
 
 export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { action: "create" }>) {
@@ -70,6 +73,7 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
       if (slot > 9999) return false
       h.services.push({
         name: service,
+        free: service + "-" + crypto.randomUUID().replaceAll("-", "").slice(0, 20) + ".innkeep.tech",
         kind: input.kind,
         slot,
         phase: "Starting",
@@ -78,6 +82,14 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
       })
     } else {
       if (!current) return false
+      if ("domain" in input) {
+        if (!current.published || !["Running", "Restored"].includes(current.phase)) return false
+        const domains = (current.domains ??= [])
+        if (action === "bind") {
+          if (domains.length >= 10 || domains.some((d) => d.name === input.domain)) return false
+          domains.push({ name: input.domain, status: "waiting for DNS" })
+        } else if (!domains.some((d) => d.name === input.domain)) return false
+      }
       if (action === "remove" && input.confirm !== service) return false
       if (action === "rehearse") {
         if (
@@ -90,15 +102,20 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
       if (action === "start" && current.phase !== "Stopped") return false
       if (action === "restart" && !["Running", "Restored"].includes(current.phase)) return false
     }
-    h.job = { action, service }
+    h.job = { action, service, ...("domain" in input ? { domain: input.domain } : {}) }
   }
   h.revision = crypto.randomUUID()
   return true
 }
 
 function visible(s: App, machine: string) {
-  const { slot, url, ...app } = s
-  return { ...app, machine, ...(url && ["Running", "Restored"].includes(s.phase) ? { url } : {}) }
+  const { slot, url, domains, ...app } = s
+  return {
+    ...app,
+    machine,
+    domains: domains?.map(({ name, status }) => ({ name, status })),
+    ...(s.free && url && ["Running", "Restored"].includes(s.phase) ? { url: "https://" + primary(s) } : {}),
+  }
 }
 type Hosts = ReturnType<Awaited<ReturnType<typeof connect>>["hosts"]>
 
@@ -138,7 +155,12 @@ browser.get("/workspace", async (c) => {
         job,
         remote,
       })),
-      services: hosts.flatMap((h) => h.services.map((s) => visible(s, h.name))),
+      services: hosts.flatMap((h) =>
+        h.services.map((s) => ({
+          ...visible(s, h.name),
+          customDomains: !!(c.env.CF_API_TOKEN && c.env.CF_ZONE_ID),
+        })),
+      ),
       activity: await db.hosts(user).events(),
     })
   } finally {
@@ -185,6 +207,7 @@ browser.post("/workspace", async (c) => {
   const parsed = command.safeParse(await c.req.json().catch(() => null))
   if (!parsed.success) return c.body(null, 400)
   const input = parsed.data
+  if ("domain" in input && !(c.env.CF_API_TOKEN && c.env.CF_ZONE_ID)) return c.body(null, 503)
   const user = c.get("userId")
   const db = await connect(c.env.DB.connectionString)
   let h: Host | undefined
@@ -213,6 +236,9 @@ browser.post("/workspace", async (c) => {
       if (!reserve(h, input)) return c.body(null, 409)
       if (h.revision !== input.revision && !(await hosts.write(h, input.revision))) return c.body(null, 409)
     }
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "23505") return c.body(null, 409)
+    throw error
   } finally {
     await db.close()
   }
@@ -243,4 +269,26 @@ browser.post("/metrics/:machine/ticket", async (c) => {
   })
 })
 
+browser.post("/open", async (c) => {
+  const input = z
+    .strictObject({ machine: name, service: name, ticket: z.uuid() })
+    .safeParse(await c.req.json().catch(() => null))
+  if (!input.success) return c.body(null, 400)
+  const user = c.get("userId")
+  const db = await connect(c.env.DB.connectionString)
+  try {
+    const h = (await db.hosts(user).list()).find((x) => x.name === input.data.machine)
+    const s = h?.services.find((x) => x.name === input.data.service)
+    if (
+      !s?.free ||
+      !s.url ||
+      s.published ||
+      !(await db.addresses.issue(user, s.free, await digest(input.data.ticket)))
+    )
+      return c.body(null, 404)
+    return c.body(null, 204)
+  } finally {
+    await db.close()
+  }
+})
 export { browser }

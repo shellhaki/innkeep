@@ -1,3 +1,4 @@
+import { Address, OpenApp, type SubmitChange } from "./address"
 import { live } from "./live"
 import { Icon } from "./icons"
 import { awake, busy, catalog, outdated, policy, type Kind, type Machine, type Service } from "./model"
@@ -118,10 +119,11 @@ function Upgrade({ service: s, ask }: { service: Service; ask: Actions["ask"] })
 export function ServiceDetail({
   service: s,
   machine,
+  submit,
   ask,
   start,
   stop,
-}: { service: Service; machine: Machine } & Actions) {
+}: { service: Service; machine: Machine; submit: SubmitChange } & Actions) {
   const working = busy(s) || s.locked
   return (
     <>
@@ -140,11 +142,7 @@ export function ServiceDetail({
           </div>
         </div>
         <div className="actions">
-          {s.url && (
-            <a href={s.url} target="_blank" rel="noopener noreferrer" className="button">
-              Open app
-            </a>
-          )}
+          <OpenApp s={s} />
           {awake(s) || working ? (
             <>
               <button disabled={working} onClick={() => start(s)}>
@@ -173,6 +171,7 @@ export function ServiceDetail({
       )}
       <Logs key={servicePath(s)} service={s} />
       <div className="panels">
+        <Address key={servicePath(s)} s={s} machine={machine} submit={submit} />
         <Panel title="Version">
           <div className="body">
             <Upgrade service={s} ask={ask} />

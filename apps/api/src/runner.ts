@@ -1,3 +1,4 @@
+import { configured } from "./setup"
 import { DurableObject } from "cloudflare:workers"
 import { connect } from "@innkeep/db"
 import {
@@ -27,6 +28,8 @@ export type HostTask =
   | "delete empty host"
   | "forget metrics"
   | "launch"
+  | "publish"
+  | "address"
   | "start"
   | "stop"
   | "restart"
@@ -42,6 +45,23 @@ export type Result = { ok: true; value: string } | { ok: false; failure: Failure
  * One call to this object is its own invocation, so a long job never runs out part-way through.
  */
 export class Runner extends DurableObject<Bindings> {
+  async setup({ user, id, watch }: Operation) {
+    const db = await connect(this.env.DB.connectionString)
+    try {
+      const host = (await db.hosts(user).list()).find((h) => h.id === id)
+      const app = host?.services.find((s) => s.free === watch)
+      if (!host || !app || app.published || app.phase === "Stopped" || host.job?.action === "remove")
+        return "stop"
+      if (host.job) return "wait"
+      const key = await db.read(user)
+      if (key && (await configured(app, await openKey(this.env.KEYRING, user, key)))) return "ready"
+    } catch {
+      // Transient probe errors leave the gate closed.
+    } finally {
+      await db.close()
+    }
+    return "wait"
+  }
   async run(operation: Operation, task: HostTask | UpgradeTask): Promise<Result> {
     try {
       return { ok: true, value: (await this.attempt(operation, task)) ?? "ok" }
@@ -62,7 +82,14 @@ export class Runner extends DurableObject<Bindings> {
     const { remote, job } = host
     const app = host.services.find((s) => s.name === job.service)
     const apiKey = await openKey(this.env.KEYRING, user, key)
-    const driver = serviceDriver(apiKey, id, app?.kind)
+    const driver = serviceDriver(
+      apiKey,
+      id,
+      app?.kind,
+      host.services
+        .filter((s) => s.published || (job.action === "publish" && s.name === job.service))
+        .map((s) => s.slot),
+    )
     const machine = () => {
       if (!remote) throw new Error("Service machine missing")
       return remote
@@ -100,7 +127,9 @@ export class Runner extends DurableObject<Bindings> {
       "forget metrics": async () => {
         if (remote) await metrics("reset", { method: "DELETE" })
       },
-      launch: () => driver.install(machine(), service().slot, templates[service().kind]),
+      launch: () => driver.install(machine(), service().slot, templates[service().kind], service().free),
+      address: () => driver.address(machine(), service().slot, job.primary ?? service().free!),
+      publish: () => driver.publish(machine(), service().slot),
       start: () => control("start"),
       stop: () => control("stop"),
       restart: () => control("restart"),

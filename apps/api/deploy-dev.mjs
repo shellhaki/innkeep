@@ -6,7 +6,7 @@ process.chdir(fileURLToPath(new URL(".", import.meta.url)))
 const dry = process.argv[2] === "--dry-run"
 if (!dry && process.argv[2] !== "--deploy") throw new Error("Choose --dry-run or --deploy")
 
-const { DATABASE_URL, KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, ...env } = process.env
+const { DATABASE_URL, KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID, ...env } = process.env
 const name = "innkeep-api-dev"
 const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"))
 config.name = name
@@ -98,7 +98,7 @@ try {
     if (dry) args.push("--dry-run")
     const secrets = dry
       ? { KEYRING: "sample", SERVICE_SECRET: "sample" }
-      : { KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM }
+      : { KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID }
     wrangler(args, JSON.stringify(secrets))
   } finally {
     unlinkSync(path)

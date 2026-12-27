@@ -2,9 +2,9 @@ import { expect, it, vi } from "vitest"
 import gateway from "./gateway"
 const forward = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }))
 const env = { API: { fetch: forward } as unknown as Fetcher, ASSETS: {} as Fetcher }
-const request = (path: string, origin = "https://app.test") =>
+const request = (path: string, origin = "https://innkeep.tech") =>
   gateway.fetch(
-    new Request("https://app.test" + path, {
+    new Request("https://innkeep.tech" + path, {
       method: "POST",
       headers: {
         Origin: origin,
@@ -29,17 +29,17 @@ it("rejects cross-origin writes and arbitrary paths and strips forged credential
 it("serves the live shell on nested paths and leaves the public export separate", async () => {
   const shell = '<div id="workspace"></div>'
   const assets = vi.fn(async () => new Response(shell))
-  const result = await gateway.fetch(new Request("https://app.test/machines/test/services"), {
+  const result = await gateway.fetch(new Request("https://innkeep.tech/machines/test/services"), {
     ...env,
     ASSETS: { fetch: assets } as unknown as Fetcher,
   })
-  expect(assets).toHaveBeenCalledWith("https://app.test/machines")
+  expect(assets).toHaveBeenCalledWith("https://innkeep.tech/machines")
   expect(await result.text()).toContain('data-live="true"')
   expect(result.headers.get("cache-control")).toContain("no-store")
 })
 
 it("limits unauthenticated forwarding to collector posts and origin-checked sockets", async () => {
-  const post = new Request("https://app.test/metrics/host/samples", {
+  const post = new Request("https://innkeep.tech/metrics/host/samples", {
     method: "POST",
     headers: { Authorization: "Bearer test", Cookie: "fake" },
   })
@@ -47,7 +47,7 @@ it("limits unauthenticated forwarding to collector posts and origin-checked sock
   const [url, init] = forward.mock.calls.at(-1)!
   expect(url).toBe("https://internal/metrics/host/samples")
   expect(new Headers(init.headers).has("Cookie")).toBe(false)
-  const ws = new Request("https://app.test/metrics/host/live", {
+  const ws = new Request("https://innkeep.tech/metrics/host/live", {
     headers: { Origin: "https://other.test", Upgrade: "websocket" },
   })
   expect((await gateway.fetch(ws, env)).status).toBe(403)
@@ -61,4 +61,14 @@ it("keeps the apex on the public landing page", async () => {
   })
   expect(assets).toHaveBeenCalledWith("https://innkeep.tech/")
   expect(await result.text()).toBe("Landing page")
+})
+
+it("sends the original service request through the binding, even on dashboard paths", async () => {
+  const app = new Request("https://notes-random.innkeep.tech/api/workspace", {
+    headers: { Authorization: "Bearer app" },
+  })
+  const binding = vi.fn(async () => new Response("service"))
+  const result = await gateway.fetch(app, { ...env, API: { fetch: binding } as unknown as Fetcher })
+  expect(await result.text()).toBe("service")
+  expect(binding).toHaveBeenCalledWith(app, { redirect: "manual" })
 })

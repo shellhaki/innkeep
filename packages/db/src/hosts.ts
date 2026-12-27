@@ -15,10 +15,31 @@ export type App = {
   slot: number
   version: string
   changed: number
+  free?: string
+  published?: boolean
+  domains?: {
+    name: string
+    id?: string
+    status: "waiting for DNS" | "issuing certificate" | "active" | "problem"
+  }[]
   url?: string
 }
 export type Job = {
-  action: "create" | "delete" | "install" | "start" | "stop" | "restart" | "remove" | "rehearse"
+  domain?: string
+  primary?: string
+  action:
+    | "publish"
+    | "bind"
+    | "unbind"
+    | "check"
+    | "create"
+    | "delete"
+    | "install"
+    | "start"
+    | "stop"
+    | "restart"
+    | "remove"
+    | "rehearse"
   service?: string
   failed?: boolean
   reason?: string

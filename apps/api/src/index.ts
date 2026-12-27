@@ -21,6 +21,8 @@ export type Bindings = {
   KEYRING: string
   SERVICE_SECRET: string
   EMAIL_FROM?: string
+  CF_API_TOKEN?: string
+  CF_ZONE_ID?: string
   RESEND_API_KEY?: string
 }
 

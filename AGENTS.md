@@ -200,3 +200,10 @@ Work on one phase at a time, and don't start the next until its check passes.
 - If a Boxd behaviour isn't documented, test it on a throwaway machine and record the result in `docs/boxd-notes.md`.
 - Ask before deploying, running a migration on a shared database, or creating or deleting real machines.
 - When you finish, say what changed, what you tested and what you couldn't test.
+
+## Public workspace services
+
+- Keep the apex dashboard separate from service hosts. Only the private API resolves hostnames and handles setup credentials. Never forward setup cookies, log tickets or follow upstream redirects with credentials.
+- A free address may be displayed behind the owner gate. Keep the default proxy private on port 65534. Only an exact named service slot with verified setup may become public. Keep other routes and all rehearsal forks private. Verify setup probes against pinned images before changing versions. Kuma database setup does not establish an administrator.
+- Reserve custom names transactionally, including pending names. Verify the service-specific DNS target and certificate before routing. Remove managed hostnames on teardown. Send validated origins as file contents only. Reconcile the Compose project through Runner when the primary address changes.
+- Follow the [deployment checklist](README.md#public-service-addresses). Free addresses work without the optional API-only zone and certificate management secrets.

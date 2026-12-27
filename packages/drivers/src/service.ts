@@ -8,7 +8,40 @@ const launch = `cd /home/boxd/innkeep && (
   echo $? > result
 ) 9>launch.lock </dev/null >/dev/null 2>&1 &`
 
-export function serviceDriver(apiKey: string, serviceId: string, app: ServiceKind = "n8n") {
+export function safeRoute(
+  r: {
+    isDefault: boolean
+    name: string | null
+    port: number
+    machineId: string
+    auth: boolean
+    authSetting: string
+  },
+  id: string,
+  slots: number[],
+) {
+  if (r.isDefault && r.port !== 65534) return false
+  if (r.auth && r.authSetting === "on") return true
+  return (
+    !r.isDefault &&
+    !r.auth &&
+    r.authSetting === "off" &&
+    r.machineId === id &&
+    slots.some((n) => slotInfo(n).project === r.name && slotInfo(n).port === r.port)
+  )
+}
+function environment(host: string) {
+  if (host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host))
+    throw new Error("Invalid address")
+  return "ORIGIN=https://" + host + "\n"
+}
+
+export function serviceDriver(
+  apiKey: string,
+  serviceId: string,
+  app: ServiceKind = "n8n",
+  publicSlots: number[] = [],
+) {
   const { port, path, ready, keepAwake } = catalog[app]
   const { machines, orgs } = new Boxd({ apiKey })
   const name = "ik-" + serviceId.replaceAll("-", "").slice(0, 16)
@@ -49,10 +82,7 @@ export function serviceDriver(apiKey: string, serviceId: string, app: ServiceKin
 
   async function routes(id: string) {
     const all = await machines.proxies.list(id)
-    if (
-      !all.some((r) => r.isDefault && r.port === 65534) ||
-      all.some((r) => !r.auth || r.authSetting !== "on")
-    )
+    if (!all.some((r) => r.isDefault && r.port === 65534) || all.some((r) => !safeRoute(r, id, publicSlots)))
       throw new Error("Unsafe route")
     return all
   }
@@ -105,7 +135,23 @@ exit 0`,
       if (!always) await machines.setIdleIgnoreOutbound(id, true)
       await machines.setAutoHibernateTimeout(id, always ? 0 : 900)
     },
-    async install(id: string, slot: number, compose: string) {
+    async publish(id: string, slot: number) {
+      await owned(id)
+      await endpoint(id, slot)
+      await machines.proxies.setAuth(id, "off", { name: slotInfo(slot).project })
+    },
+    async address(id: string, slot: number, host: string) {
+      await owned(id)
+      await endpoint(id, slot)
+      const { dir } = slotInfo(slot)
+      await machines.files.upload(id, dir + "/.env", environment(host))
+      if (
+        !(await machines.exec(id, { command: ["docker", "compose", "--project-directory", dir, "up", "-d"] }))
+          .success
+      )
+        throw new Error("Address update failed")
+    },
+    async install(id: string, slot: number, compose: string, host?: string) {
       const { dir, project, port } = slotInfo(slot)
       await owned(id)
       const all = await routes(id)
@@ -115,7 +161,7 @@ exit 0`,
       if (!(await machines.exec(id, { command: ["mkdir", "-p", dir] })).success)
         throw new Error("Setup failed")
       await machines.files.upload(id, dir + "/compose.yaml", scopedCompose(app, slot, compose))
-      await machines.files.upload(id, dir + "/.env", "ORIGIN=" + origin + "\n")
+      await machines.files.upload(id, dir + "/.env", host ? environment(host) : "ORIGIN=" + origin + "\n")
       if (!(await machines.exec(id, { command: launch.replace("/home/boxd/innkeep", dir) })).success)
         throw new Error("Launch failed")
     },

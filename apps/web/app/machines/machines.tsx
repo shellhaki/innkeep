@@ -198,8 +198,8 @@ export function MachineSettings({
           <Row label="Disk">100 GB</Row>
         </Panel>
         <Panel title="Access">
-          <Row label="Visitors" hint="Every service address asks for a Boxd sign-in first.">
-            Private
+          <Row label="Visitors" hint="Only you can set up each app. After setup, visitors use the app’s own sign-in.">
+            App access
           </Row>
           <Row label="Network" hint="Other machines in your account can’t reach this one.">
             Isolated

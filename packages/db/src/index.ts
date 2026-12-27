@@ -1,3 +1,4 @@
+import { addresses } from "./addresses"
 import { auth } from "./auth"
 import { hosts } from "./hosts"
 export type { Host, Job, App } from "./hosts"
@@ -17,6 +18,7 @@ export async function connect(connectionString: string) {
   await client.connect()
   return {
     auth: auth(client),
+    addresses: addresses(client),
     hosts: (userId: string) => hosts(client, userId),
     upgrades: (userId: string, serviceId: string) => upgrades(client, userId, serviceId),
     services: (userId: string) => services(client, userId),

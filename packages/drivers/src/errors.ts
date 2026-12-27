@@ -15,6 +15,7 @@ export const failures = {
   gone: "This machine no longer exists on Boxd.",
   health: "The service didn’t become healthy in time.",
   sample: "The machine started but never reported metrics.",
+  domain:"The domain provider could not confirm the change. Check DNS and retry.",
   interrupted: "The job stopped before it could finish.",
   unknown: "Boxd couldn’t complete the last step.",
 } as const

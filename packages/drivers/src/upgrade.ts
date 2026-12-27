@@ -177,7 +177,7 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
       }
     }
     const routes = await machines.proxies.list(id)
-    if (routes.length !== 1 || !routes[0]?.isDefault || !routes[0].auth || routes[0].port !== 65534) {
+    if (routes.length !== 1 || !routes[0]?.isDefault || !routes[0].auth || routes[0].authSetting !== "on" || routes[0].port !== 65534) {
       throw new Error("Unexpected fork route")
     }
     await run(id, denyForwarding)
