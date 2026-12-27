@@ -147,7 +147,7 @@ We hold keys that can create and destroy other people's machines.
 - Never cache one user's data where another user could get it.
 - Live samples must not redraw the whole page.
 - Charts are plain SVG or canvas. Don't add a chart library.
-- Design: clean, minimal and monochrome, with a mono font for numbers. Colour only shows status. No gradients, glows or decorative cards.
+- Design: match the landing page. Follow the Workspace section of `DESIGN.md`. Metal, gradients and glow belong to the machine itself, never to rows, charts or settings.
 - Every screen needs loading, empty, error and sleeping states, and must work on a phone.
 
 ## Service templates

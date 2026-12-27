@@ -1,0 +1,204 @@
+import { Icon } from "./icons"
+import { Display } from "./metrics"
+import { machineState, outdated, type Machine, type Service, type Workspace } from "./model"
+import { ServiceRow, Status, servicePath, AppIcon, type Actions } from "./service"
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`
+
+function MachineCard({ machine, services }: { machine: Machine; services: Service[] }) {
+  const path = `/machines/${machine.name}/services`
+  // Three keys fit a row. The last one always adds or shows the rest.
+  const keys = services.slice(0, 2)
+  const more = services.length - keys.length
+  return (
+    <li className="chassis">
+      <div className="plate">
+        <h2>
+          <a href={path}>{machine.name}</a>
+        </h2>
+        <Status value={machineState(services)} />
+      </div>
+      <Display machine={machine} services={services} />
+      <div className="keys">
+        {keys.map((s) => (
+          <a className="key" key={s.name} href={servicePath(s)}>
+            <AppIcon kind={s.kind} />
+            <span>{s.name}</span>
+            {outdated(s) && <b title="Update available" />}
+          </a>
+        ))}
+        {more > 0 ? (
+          <a className="key" href={path}>
+            <strong>+{more}</strong>
+            <span>more</span>
+          </a>
+        ) : (
+          <a className="key add" href={path + "/new"} aria-label={`Add service to ${machine.name}`}>
+            <Icon name="plus" size={20} />
+            <span>Add service</span>
+          </a>
+        )}
+      </div>
+      <p className="engraving">
+        <span>{machine.region}</span>
+        <span>
+          {machine.vcpu} vCPU / {machine.vcpu * 4} GiB
+        </span>
+      </p>
+    </li>
+  )
+}
+
+export function Machines({ work, ask }: { work: Workspace; ask: Actions["ask"] }) {
+  const { machines, services, connected } = work
+  if (!machines.length)
+    return (
+      <div className="welcome">
+        <img src="/compact.webp" alt="" width="360" height="300" />
+        <h1>{connected ? "Create your first machine" : "Connect Boxd to begin"}</h1>
+        <p>
+          {connected
+            ? "A machine is a private computer in your Boxd account. Create one, then install the apps you want to host on it."
+            : "This sandbox uses a sample account. It needs no API key and spends no credit."}
+        </p>
+        <button className="primary" onClick={() => ask({ kind: connected ? "machine" : "connect" })}>
+          <Icon name="plus" size={17} />
+          {connected ? "New machine" : "Connect sample account"}
+        </button>
+      </div>
+    )
+  const updates = services.filter(outdated).length
+  return (
+    <>
+      <div className="heading">
+        <div>
+          <h1>Machines</h1>
+          <p className="meta">
+            <span>{count(machines.length, "machine")}</span>
+            <span>{count(services.length, "service")}</span>
+            {updates > 0 && <span>{count(updates, "update")} available</span>}
+          </p>
+        </div>
+        <button className="primary" onClick={() => ask({ kind: "machine" })}>
+          <Icon name="plus" size={17} />
+          New machine
+        </button>
+      </div>
+      <ul className="fleet">
+        {machines.map((m) => (
+          <MachineCard key={m.name} machine={m} services={services.filter((s) => s.machine === m.name)} />
+        ))}
+      </ul>
+    </>
+  )
+}
+
+export function MachineServices({
+  machine,
+  services,
+  ...actions
+}: { machine: Machine; services: Service[] } & Actions) {
+  const add = `/machines/${machine.name}/services/new`
+  return (
+    <>
+      <div className="bay">
+        <div className="front">
+          <h1>{machine.name}</h1>
+          <p className="meta">
+            <Status value={machineState(services)} />
+            <span>{machine.region}</span>
+            <span>
+              {machine.vcpu} vCPU / {machine.vcpu * 4} GiB
+            </span>
+          </p>
+          <Display machine={machine} services={services} />
+        </div>
+        <img src="/unit.webp" alt="" width="640" height="640" />
+      </div>
+      <div className="heading list">
+        <h2>
+          Services <small>{services.length}</small>
+        </h2>
+        <a className="button primary" href={add}>
+          <Icon name="plus" size={17} />
+          Add service
+        </a>
+      </div>
+      {services.length ? (
+        <ul className="rack">
+          {services.map((s) => (
+            <ServiceRow key={s.name} service={s} {...actions} />
+          ))}
+        </ul>
+      ) : (
+        <a className="slot" href={add}>
+          <Icon name="plus" size={22} />
+          <strong>Install the first service on {machine.name}</strong>
+          <span>n8n, Uptime Kuma or Memos</span>
+        </a>
+      )}
+    </>
+  )
+}
+
+export function MachineSettings({
+  machine,
+  services,
+  ask,
+}: {
+  machine: Machine
+  services: Service[]
+  ask: Actions["ask"]
+}) {
+  return (
+    <>
+      <div className="heading">
+        <h1>Settings</h1>
+      </div>
+      <section>
+        <h2>Hardware</h2>
+        <dl className="facts">
+          <div>
+            <dt>Region</dt>
+            <dd>{machine.region}</dd>
+          </div>
+          <div>
+            <dt>Compute</dt>
+            <dd>{machine.vcpu} vCPU</dd>
+          </div>
+          <div>
+            <dt>Memory</dt>
+            <dd>{machine.vcpu * 4} GiB</dd>
+          </div>
+          <div>
+            <dt>Disk</dt>
+            <dd>100 GB</dd>
+          </div>
+          <div>
+            <dt>Access</dt>
+            <dd>Boxd sign-in required</dd>
+          </div>
+        </dl>
+      </section>
+      <section>
+        <h2>Delete machine</h2>
+        <div>
+          <p>
+            {services.length
+              ? `Remove ${count(services.length, "service")} from ${machine.name} before deleting it.`
+              : `${machine.name} is empty and can be deleted.`}
+          </p>
+          <div className="actions">
+            <button
+              className="danger"
+              disabled={!!services.length}
+              onClick={() => ask({ kind: "remove-machine", machine })}
+            >
+              Delete {machine.name}
+            </button>
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}

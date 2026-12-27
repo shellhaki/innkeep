@@ -1,0 +1,4 @@
+/dashboard /machines 301
+/activity /machines 200
+/settings /machines 200
+/machines/* /machines 200

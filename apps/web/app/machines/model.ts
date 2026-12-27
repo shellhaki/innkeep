@@ -28,12 +28,16 @@ export type Phase =
   | "Starting"
   | "Running"
   | "Sleeping"
+  | "Stopped"
   | "Rehearsing"
   | "Awaiting approval"
   | "Applying"
   | "Restored"
   | "Failed"
-export type Machine = { name: string; region: string }
+// Boxd pairs every vCPU with 4 GiB. See https://docs.boxd.sh/guides/resources.md
+export const sizes = [1, 2, 4, 8]
+export const regions = ["Frankfurt", "New York"]
+export type Machine = { name: string; region: string; vcpu: number }
 export type Service = {
   machine: string
   kind: Kind
@@ -46,7 +50,7 @@ export type Workspace = {
   machines: Machine[]
   connected: boolean
   services: Service[]
-  activity: { name: string; text: string; at: number }[]
+  activity: { name: string; machine: string; text: string; at: number }[]
 }
 
 export function example(now: number): Workspace {
@@ -79,15 +83,15 @@ export function example(now: number): Workspace {
   return {
     connected: true,
     machines: [
-      { name: "production", region: "Amsterdam" },
-      { name: "personal", region: "Frankfurt" },
-      { name: "staging", region: "Amsterdam" },
+      { name: "production", region: "Frankfurt", vcpu: 2 },
+      { name: "personal", region: "New York", vcpu: 1 },
+      { name: "staging", region: "Frankfurt", vcpu: 1 },
     ],
     services,
     activity: [
-      { name: "notebook", text: "Service went to sleep", at: now - 840000 },
-      { name: "automation", text: "Service started", at: now - 7200000 },
-      { name: "uptime-monitor", text: "Upgrade completed", at: now - 86400000 },
+      { name: "notebook", machine: "personal", text: "Service went to sleep", at: now - 840000 },
+      { name: "automation", machine: "production", text: "Service started", at: now - 7200000 },
+      { name: "uptime-monitor", machine: "production", text: "Upgrade completed", at: now - 86400000 },
     ],
   }
 }
@@ -106,7 +110,11 @@ export function record(
     : rest.length === work.services.length
       ? [service, ...rest]
       : work.services.map((s) => (s.name === service.name ? service : s))
-  return { ...work, services, activity: [{ name: service.name, text, at }, ...work.activity].slice(0, 60) }
+  return {
+    ...work,
+    services,
+    activity: [{ name: service.name, machine: service.machine, text, at }, ...work.activity].slice(0, 60),
+  }
 }
 
 export function advance(work: Workspace, now: number) {
@@ -155,7 +163,7 @@ export function changeMachine(work: Workspace, machine: Machine, at: number, rem
   if (
     !work.connected ||
     exists !== remove ||
-    !/^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$/.test(machine.name) ||
+    !validName(machine.name) ||
     work.services.some((s) => s.machine === machine.name)
   )
     return work
@@ -163,8 +171,46 @@ export function changeMachine(work: Workspace, machine: Machine, at: number, rem
     ...work,
     machines: remove ? work.machines.filter((m) => m.name !== machine.name) : [machine, ...work.machines],
     activity: [
-      { name: machine.name, text: remove ? "Machine deleted" : "Machine created", at },
+      { name: machine.name, machine: machine.name, text: remove ? "Machine deleted" : "Machine created", at },
       ...work.activity,
     ].slice(0, 60),
   }
+}
+
+export const namePattern = "[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]"
+export function validName(name: string) {
+  return /^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$/.test(name) && name !== "new"
+}
+
+export function outdated(s: Service) {
+  return s.version !== catalog[s.kind].version
+}
+
+export function awake(s: Service) {
+  return !["Sleeping", "Stopped", "Starting", "Failed"].includes(s.phase)
+}
+
+export function machineState(services: Service[]) {
+  if (!services.length) return "Empty"
+  if (services.some((s) => s.phase === "Failed")) return "Needs attention"
+  if (services.some((s) => busy(s) || awake(s))) return "Online"
+  return services.some((s) => s.phase === "Sleeping") ? "Sleeping" : "Idle"
+}
+
+export const tabs = ["services", "usage", "activity", "settings"] as const
+export type Tab = (typeof tabs)[number]
+export type Route =
+  | { page: "machines" | "activity" | "settings" | "missing" }
+  | { page: "machine"; machine: string; tab: Tab; service?: string }
+
+/** /machines, /machines/:machine/:tab and /machines/:machine/services/:service */
+export function parseRoute(path: string): Route {
+  const [root, machine, section = "services", service, extra] = path.split("/").filter(Boolean)
+  if (!machine) {
+    if (!root || root === "dashboard") return { page: "machines" }
+    return { page: root === "machines" || root === "activity" || root === "settings" ? root : "missing" }
+  }
+  const tab = tabs.find((t) => t === section)
+  if (root !== "machines" || !tab || extra || (service && tab !== "services")) return { page: "missing" }
+  return service ? { page: "machine", machine, tab, service } : { page: "machine", machine, tab }
 }

@@ -178,7 +178,7 @@ export default function Landing() {
           <a href="#templates">Templates</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <a href="/dashboard" className="button secondary">
+        <a href="/machines" className="button secondary">
           Dashboard <Arrow />
         </a>
       </header>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { changeMachine, advance, busy, catalog, example, record, type Phase } from "./model"
+import { changeMachine, machineState, parseRoute, advance, busy, catalog, example, record, type Phase } from "./model"
 
 function atPhase(phase: Phase) {
   const work = example(0)
@@ -43,7 +43,7 @@ describe("Dashboard sandbox", () => {
 
 it("keeps machines independent of service creation and deletion", () => {
   const work = example(0)
-  const machine = { name: "dev", region: "Amsterdam" }
+  const machine = { name: "dev", region: "Frankfurt", vcpu: 2 }
   expect(record(work, { ...work.services[0]!, machine: "missing" }, "Created", 1)).toBe(work)
   const created = changeMachine(work, machine, 1)
   expect(created.machines[0]).toEqual(machine)
@@ -53,4 +53,34 @@ it("keeps machines independent of service creation and deletion", () => {
   expect(remaining.machines).toEqual(created.machines)
   expect(remaining.services[0]?.machine).toBe("production")
   expect(changeMachine(remaining, machine, 4, true).machines).toEqual(work.machines)
+})
+
+it("opens services inside a machine and rejects unknown paths", () => {
+  expect(parseRoute("/dashboard")).toEqual({ page: "machines" })
+  expect(parseRoute("/machines/")).toEqual({ page: "machines" })
+  expect(parseRoute("/machines/dev")).toEqual({ page: "machine", machine: "dev", tab: "services" })
+  expect(parseRoute("/machines/dev/services/n8n")).toEqual({
+    page: "machine",
+    machine: "dev",
+    tab: "services",
+    service: "n8n",
+  })
+  expect(parseRoute("/machines/dev/usage/n8n").page).toBe("missing")
+  expect(parseRoute("/machines/dev/other").page).toBe("missing")
+  expect(parseRoute("/elsewhere").page).toBe("missing")
+})
+
+it("reports a machine by the state of its services", () => {
+  const { services } = example(0)
+  expect(machineState([])).toBe("Empty")
+  expect(machineState(services)).toBe("Online")
+  expect(machineState([services[2]!])).toBe("Sleeping")
+  expect(machineState([{ ...services[2]!, phase: "Stopped" }])).toBe("Idle")
+  expect(machineState([services[0]!, { ...services[1]!, phase: "Failed" }])).toBe("Needs attention")
+})
+
+it("leaves a stopped service stopped and attributes activity to its machine", () => {
+  const work = atPhase("Stopped")
+  expect(advance(work, 90000000).services[0]?.phase).toBe("Stopped")
+  expect(work.activity[0]).toMatchObject({ name: "automation", machine: "production" })
 })

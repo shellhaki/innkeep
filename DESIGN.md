@@ -1,6 +1,6 @@
 # Innkeep landing page
 
-The visitor should be able to name the product, understand who runs the machines and see the cost of starting before leaving the page. The header, hero, steps, templates, questions, signup and footer share the rules below. The dashboard is outside this spec.
+The visitor should be able to name the product, understand who runs the machines and see the cost of starting before leaving the page. The header, hero, steps, templates, questions, signup and footer share the rules below. The [workspace](#workspace) follows its own layout with the same tokens.
 
 ## Layout
 
@@ -42,10 +42,24 @@ Load Three.js only when the walkthrough enters view. Update its transform on scr
 
 Use a single compact hero and a stationary console at widths up to 1000px, without a fine hovering pointer, with reduced motion, with data saver or slower networks, or on devices reporting at most four logical cores or 4 GB of memory. Keep the keys working without scripts. Recheck with the browser network panel after each graphics change. A capability check cannot measure device temperature.
 
-## Dashboard
+## Workspace
 
-Open Machines first. Keep the machine list beside the selected machine’s usage and services. New machine belongs to the workspace. New service belongs to the selected machine. Show its name through template selection, confirmation and service details. Allow deletion only on empty machines.
+The workspace lives at `/machines` and shares the landing page's canvas, ink, ember, pill buttons and chassis metal. A person creates a Boxd machine, opens it and manages the services on it. Every address says where they are.
 
-Use graphite surfaces, Geist labels, Lucide icons and a 4px spacing unit. Use white for the primary workspace action and neutral borders for actions inside a machine. Keep navigation and resource charts monochrome. Pair indicators with text. Keep the sandbox label visible on every page.
+| Path | Shows |
+| --- | --- |
+| `/machines` | Every machine. Create one here. |
+| `/machines/:machine/services` | The services on that machine. Add, start, stop, open or remove them. `/new` opens the installer. |
+| `/machines/:machine/services/:service` | Usage, version and removal for one service. |
+| `/machines/:machine/usage`, `/activity`, `/settings` | The rest of that machine. |
+| `/activity`, `/settings` | Workspace history and the Boxd account. |
 
-At 900px and below use a dismissible menu. At 760px and below turn the machine list into a horizontally scrolling selector. Keep charts keyboard accessible, pause updates in hidden tabs and respect reduced motion.
+Opening a machine replaces the workspace navigation with the machine's own. Never list services outside their machine, except in search and activity.
+
+Draw a machine as the landing page's console. The chassis holds an ember display with live readings and a key for each service. Use the same keys to choose an app in the installer. Keep metal, scan lines and glow on the machine. Service rows, charts and settings use flat #151516 surfaces.
+
+A lit ember lamp means running, a grey lamp means asleep, stopped or empty, and red means failed. Always pair the lamp with text. Ember also marks focus, the current page, charts and available updates. Use one white button per view for the next step. Use Geist for text and the system mono face for the display, engraving, axes and times.
+
+Offer only the sizes and regions in the [Boxd limits](https://docs.boxd.sh/guides/resources.md). Delete a machine only when it is empty and after its name is typed. Keep the sandbox label visible.
+
+At 860px and below the sidebar becomes a header with tabs. At 600px and below hide the machine render and stack each service row. Keep charts keyboard accessible, pause updates in hidden tabs and respect reduced motion.

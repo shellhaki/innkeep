@@ -13,7 +13,7 @@ for (const file of files) bytes += gzipSync(await readFile(`out/art/${file}`)).l
 if (bytes > 100_000 || !landing.includes('src="/art/load.js"')) throw new Error("Check landing scripts")
 await writeFile(path, landing)
 
-const dashboardPath = "out/dashboard.html"
+const dashboardPath = "out/machines.html"
 const dashboard = (await readFile(dashboardPath, "utf8"))
   .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
   .replace(/<link\b[^>]*as="script"[^>]*>/g, "")
