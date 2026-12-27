@@ -62,9 +62,9 @@ browser.post("/code", async (c) => {
   if (!ok) return c.body(null, 429)
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(10000),
-    headers: { Authorization: "Bearer " + RESEND_API_KEY, "Content-Type": "application/json" },
+    headers: { Authorization: "Bearer " + RESEND_API_KEY, "Content-Type": "application/json", "User-Agent": "Innkeep/1.0" },
     body: JSON.stringify({
       from: EMAIL_FROM,
       to: [email],
@@ -74,8 +74,12 @@ browser.post("/code", async (c) => {
         otp +
         ". It expires in 10 minutes. If you did not request this, ignore this email.",
     }),
-  })
-  return c.body(null, response.ok ? 204 : 502)
+  }).catch(() => null)
+  if (response?.ok) return c.body(null, 204)
+  console.error("Sign-in email delivery failed", response?.status ?? "network")
+  const cleanup = await connect(c.env.DB.connectionString)
+  await cleanup.auth.cancel(email, hash).finally(cleanup.close)
+  return c.body(null, 502)
 })
 browser.post("/verify", async (c) => {
   const input = check.safeParse(await c.req.json().catch(() => null))

@@ -115,3 +115,22 @@ it.skipIf(!url)(
   },
   60000,
 )
+
+it.skipIf(!url)("allows immediate retry after failed delivery and rejects the unsent code", async () => {
+  const email = crypto.randomUUID() + "@example.test"
+  let code = ""
+  const deliver = vi.fn(async (_url: string, init: RequestInit) => {
+    expect(init.redirect).toBe("manual")
+    code = JSON.parse(String(init.body)).text.match(/\d{6}/)[0]
+    return new Response(null, { status: 307 })
+  })
+  vi.stubGlobal("fetch", deliver)
+  expect((await request("code", "", { email })).status).toBe(502)
+  expect(code).toMatch(/^\d{6}$/)
+  expect((await request("verify", "", { email, code })).status).toBe(401)
+  deliver.mockRejectedValueOnce(new Error("timeout"))
+  expect((await request("code", "", { email })).status).toBe(502)
+  deliver.mockResolvedValueOnce(new Response())
+  expect((await request("code", "", { email })).status).toBe(204)
+  expect((await request("code", "", { email })).status).toBe(429)
+}, 20000)

@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   rows.clear()
   vi.mocked(connect).mockResolvedValue({
-    auth: { issue: vi.fn(), verify: vi.fn(), session: vi.fn(), logout: vi.fn(), prune: vi.fn() },
+    auth: { cancel: vi.fn(), issue: vi.fn(), verify: vi.fn(), session: vi.fn(), logout: vi.fn(), prune: vi.fn() },
     link: vi.fn(),
     hosts: vi.fn(),
     services: vi.fn(),

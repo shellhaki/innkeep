@@ -129,8 +129,10 @@ export function SignIn() {
     } catch (e) {
       setError(
         e instanceof Error && e.message === "429"
-          ? "Please wait before requesting another code."
-          : "Couldn’t send a code. Check your email address and try again.",
+          ? "Wait a minute before trying again. If you’ve made several requests, the hourly limit may apply."
+          : e instanceof Error && e.message === "400"
+            ? "Enter a valid email address."
+            : "We couldn’t send your code. Please try again.",
       )
     } finally {
       setPending(false)

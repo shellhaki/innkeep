@@ -27,6 +27,9 @@ export function auth(client: Client) {
       if (cleanup.rowCount) await this.prune()
       return true
     },
+    async cancel(email: string, proof: string) {
+      await client.query("DELETE FROM login_codes WHERE email=$1 AND proof=$2", [email, proof])
+    },
     async verify(email: string, proof: string, hash: string) {
       const result = await client.query(
         `WITH attempt AS (
