@@ -1,0 +1,7 @@
+{
+  "onboard": "qwen",
+  "start": "qwen",
+  "health": "qwen --version",
+  "version": "qwen --version",
+  "background": null
+}

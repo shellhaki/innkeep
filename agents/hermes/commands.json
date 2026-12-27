@@ -1,0 +1,7 @@
+{
+  "onboard": "hermes setup",
+  "start": "hermes",
+  "health": "hermes --version",
+  "version": "hermes --version",
+  "background": "hermes gateway run"
+}

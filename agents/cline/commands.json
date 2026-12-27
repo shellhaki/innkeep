@@ -1,0 +1,7 @@
+{
+  "onboard": "cline auth",
+  "start": "cline",
+  "health": "cline --version",
+  "version": "cline --version",
+  "background": null
+}

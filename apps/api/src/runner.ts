@@ -192,6 +192,7 @@ export class Runner extends DurableObject<Bindings> {
       const driver=agentDriver(apiKey,id,machine(),a.kind)
       if(a.phase==="Running") await driver.health()
       else await driver.control("stop")
+      value = "ok"
     } else if (slot) {
       // Compose uses unless-stopped. Reassert intentional stops and probe each running project separately.
       if (service().phase === "Stopped") await control("stop")

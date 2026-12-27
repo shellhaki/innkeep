@@ -1,0 +1,24 @@
+name: innkeep
+services:
+  hermes:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "1.1.1"
+    image: ika-hermes:1.1.1
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    command: ["hermes", "gateway", "run"]
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

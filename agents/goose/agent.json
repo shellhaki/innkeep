@@ -1,0 +1,13 @@
+{
+  "title": "Goose",
+  "maker": "Agentic AI Foundation",
+  "icon": "🪿",
+  "description": "Automate work with tools and any model.",
+  "note": "Choose a provider and paste its API key.",
+  "terms": "https://github.com/aaif-goose/goose/blob/main/LICENSE",
+  "version": "1.64.0",
+  "runtime": "runsc",
+  "memory": null,
+  "minimum": 4096,
+  "enabled": true
+}

@@ -1,0 +1,23 @@
+name: innkeep
+services:
+  kilo-code:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "7.11.3"
+    image: ika-kilo-code:7.11.3
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

@@ -1,0 +1,23 @@
+name: innkeep
+services:
+  github-copilot-cli:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "1.0.129"
+    image: ika-github-copilot-cli:1.0.129
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

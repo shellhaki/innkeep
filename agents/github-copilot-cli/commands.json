@@ -1,0 +1,7 @@
+{
+  "onboard": "copilot login --device-code",
+  "start": "copilot --no-auto-update",
+  "health": "copilot --version",
+  "version": "copilot --version",
+  "background": null
+}

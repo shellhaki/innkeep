@@ -1,0 +1,26 @@
+name: innkeep
+services:
+  aider:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "0.86.2"
+    image: ika-aider:0.86.2
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    environment:
+      AIDER_CHECK_UPDATE: "false"
+      AIDER_ANALYTICS_DISABLE: "true"
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

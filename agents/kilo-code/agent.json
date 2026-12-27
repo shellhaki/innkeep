@@ -1,0 +1,13 @@
+{
+  "title": "Kilo Code",
+  "maker": "Kilo",
+  "icon": "K",
+  "description": "Code with hundreds of models or your own keys.",
+  "note": "Choose a provider and follow its sign-in steps.",
+  "terms": "https://github.com/Kilo-Org/kilocode/blob/main/LICENSE",
+  "version": "7.11.3",
+  "runtime": "runsc",
+  "memory": null,
+  "minimum": 4096,
+  "enabled": true
+}

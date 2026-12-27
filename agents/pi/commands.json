@@ -1,0 +1,7 @@
+{
+  "onboard": "pi",
+  "start": "pi",
+  "health": "pi --version",
+  "version": "pi --version",
+  "background": null
+}

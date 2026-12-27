@@ -1,0 +1,13 @@
+{
+  "title": "Pi",
+  "maker": "Earendil",
+  "icon": "π",
+  "description": "Code with a small, extensible agent.",
+  "note": "Type /login, pick a provider, then paste the final address back here.",
+  "terms": "https://github.com/earendil-works/pi/blob/main/LICENSE",
+  "version": "1.12.0",
+  "runtime": "runsc",
+  "memory": null,
+  "minimum": 4096,
+  "enabled": true
+}

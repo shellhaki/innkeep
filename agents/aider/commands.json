@@ -1,0 +1,7 @@
+{
+  "onboard": "aider",
+  "start": "aider",
+  "health": "aider --version",
+  "version": "aider --version",
+  "background": null
+}

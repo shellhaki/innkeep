@@ -1,0 +1,7 @@
+{
+  "onboard": "crush",
+  "start": "crush",
+  "health": "crush --version",
+  "version": "crush --version",
+  "background": null
+}

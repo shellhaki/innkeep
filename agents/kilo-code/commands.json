@@ -1,0 +1,7 @@
+{
+  "onboard": "kilo auth login",
+  "start": "kilo",
+  "health": "kilo --version",
+  "version": "kilo --version",
+  "background": null
+}

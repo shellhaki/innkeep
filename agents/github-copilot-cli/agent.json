@@ -1,0 +1,13 @@
+{
+  "title": "GitHub Copilot CLI",
+  "maker": "GitHub",
+  "icon": "GH",
+  "description": "Work on repositories with Copilot.",
+  "note": "You need a Copilot plan. Open the link and enter the code shown here.",
+  "terms": "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features",
+  "version": "1.0.129",
+  "runtime": "runsc",
+  "memory": null,
+  "minimum": 4096,
+  "enabled": true
+}

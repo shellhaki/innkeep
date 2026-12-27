@@ -1,0 +1,7 @@
+{
+  "onboard": "kimi",
+  "start": "kimi",
+  "health": "kimi --version",
+  "version": "kimi --version",
+  "background": null
+}

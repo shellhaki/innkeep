@@ -1,0 +1,13 @@
+{
+  "title": "Qwen Code",
+  "maker": "Alibaba",
+  "icon": "Q",
+  "description": "Explore and change code with Qwen.",
+  "note": "Type /auth, then sign in with Qwen or paste an API key.",
+  "terms": "https://github.com/QwenLM/qwen-code/blob/main/LICENSE",
+  "version": "0.32.0",
+  "runtime": "runsc",
+  "memory": null,
+  "minimum": 4096,
+  "enabled": true
+}

@@ -1,0 +1,25 @@
+name: innkeep
+services:
+  goose:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "1.64.0"
+    image: ika-goose:1.64.0
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    environment:
+      GOOSE_TELEMETRY_ENABLED: "false"
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

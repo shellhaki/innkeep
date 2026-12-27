@@ -1,0 +1,7 @@
+{
+  "onboard": "goose configure",
+  "start": "goose session",
+  "health": "goose --version",
+  "version": "goose --version",
+  "background": null
+}
