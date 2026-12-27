@@ -1,0 +1,31 @@
+# Innkeep landing page
+
+The visitor should be able to name the product, understand who runs the machines and see the cost of starting before leaving the page. The header, hero, steps, templates, questions, signup and footer share the rules below. The dashboard is outside this spec.
+
+## Layout
+
+Start with [Apple HIG layout](https://developer.apple.com/design/human-interface-guidelines/layout) and [accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility). Keep a single reading order, clear labels and a visible next action. [Fluent layout](https://fluent2.microsoft.design/layout) informs grouping. [Atlassian spacing](https://atlassian.design/foundations/spacing) informs the use of one spacing scale.
+
+Use a **4px unit** throughout. Allowed layout spaces in pixels are 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96, 104, 120, 128 and 144. Reserve 4–12 for related text and icons, 16–40 for local groups and 48+ for sections. Borders, type, optical alignment and illustration coordinates are independent of spacing.
+
+Use the alignment principles of [Ant Design](https://ant.design/docs/spec/layout) and [Carbon](https://carbondesignsystem.com/elements/2x-grid/overview/) with [Material’s adaptive layout classes](https://developer.android.com/codelabs/adaptive-material-guidance). Breakpoints follow the space required for the actual copy and callouts.
+
+| Viewport | Columns | Edge | Gap | Main section padding |
+| --- | ---: | ---: | ---: | ---: |
+| Up to 760px | 4 | 20px | 16px | 48px |
+| 761–1000px | 8 | 32px | 16px | 64px |
+| Above 1000px | 12 | 48px | 24px | 96px |
+
+Center content up to 1160px. Steps and FAQ split evenly until compact. Each template spans four columns, with the last filling the remaining row on medium screens. On compact screens move navigation to its own row, stack content and drop visual leaders while retaining machine details in the image description. On short desktops reduce hero spacing so the device stays visible.
+
+## Type and contrast
+
+Follow [Apple typography](https://developer.apple.com/design/human-interface-guidelines/typography) and [Fluent type roles](https://fluent2.microsoft.design/typography). Use locally hosted Geist Variable with a sans-serif fallback. Set type in rem with a 16px default. Use 13 for captions, 14 for labels, 16 for body, 16–18 for introductory text, 18–20 for subheads, 36–56 for section titles and 28–88 for the fluid headline. Body line height is 1.5–1.6 and display line height is 1.02–1.08. Use weight 400 for reading and 500–580 for hierarchy.
+
+Use #0A0A0B for the canvas, #FAFAFA for primary text, #B6B5B5 for supporting copy and #FFAB76 for focus and section labels. Keep normal text at 4.5:1 or better. Place diagram labels on dark backings. Limit the warm light effect to the hero and signup artwork. Use the [white lockup](apps/web/public/innkeep.svg) in the header and footer and the [framed symbol](apps/web/public/favicon.svg) in the tab. See [logo usage](.hstack/ui/logo/USAGE.md).
+
+## Interaction and review
+
+Use 44px minimum targets for standalone controls, 52px primary actions and visible focus rings. Use native links and disclosures. Preserve keyboard access, forced colors and reduced-motion comfort. No autoplay, canvas or JavaScript is needed. Check 320px through wide desktop, enlarged text, image decoding, anchor destinations, keyboard operation and contrast after changes. Keep the signup conditions next to the offer and identify the Boxd handoff.
+
+The [credit terms](https://boxd.sh/) and [usage pricing](https://boxd.sh/pricing) belong to Boxd. Recheck them before release. Brand assets come from [Boxd](https://boxd.sh/favicon.svg), [n8n via Simple Icons](https://cdn.simpleicons.org/n8n), [Uptime Kuma](https://github.com/louislam/uptime-kuma/blob/master/public/icon.svg) and [Memos](https://github.com/usememos/memos/blob/main/web/public/logo.webp). Geist is distributed under its [font license](apps/web/public/geist-license.txt).

@@ -2,6 +2,12 @@
 
 Innkeep manages isolated Boxd machines for n8n, Uptime Kuma and Memos. The [internal API](docs/api.md) provisions private services, streams machine metrics, rehearses upgrades on forks and requires owner confirmation for destructive operations. See the [verification notes](docs/boxd-notes.md) for live test results. Dashboard work is on hold.
 
+## Landing page
+
+Run `bun run dev:web` to open the landing site locally. The API has its own `bun run dev` command. The page uses local assets and native browser controls. It needs no credentials.
+
+`bun run --cwd apps/web build` writes the static site to `apps/web/out`. Only the landing document has Next’s hydration scripts removed. Keep its controls functional without JavaScript. The signup link opens Boxd, where visitors can claim credits. See the [design spec](DESIGN.md) for layout and identity rules.
+
 ## Local checks
 
 Use Bun 1.5 and Node.js 24 or newer.

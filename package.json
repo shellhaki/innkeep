@@ -8,13 +8,14 @@
   ],
   "scripts": {
     "dev": "bun run collector:build && wrangler dev --local --config apps/api/wrangler.jsonc",
-    "typecheck": "tsc",
-    "lint": "tsc --noUnusedLocals --noUnusedParameters --noImplicitReturns --noFallthroughCasesInSwitch --allowUnreachableCode false",
+    "typecheck": "tsc && tsc -p apps/web",
+    "lint": "tsc --noUnusedLocals --noUnusedParameters --noImplicitReturns --noFallthroughCasesInSwitch --allowUnreachableCode false && tsc --noUnusedLocals --noUnusedParameters --noImplicitReturns --noFallthroughCasesInSwitch --allowUnreachableCode false -p apps/web",
     "test": "vitest run",
-    "build": "bun run collector:build && wrangler deploy --dry-run --config apps/api/proof/wrangler.jsonc --outdir dist && wrangler deploy --dry-run --config apps/api/wrangler.jsonc --outdir dist",
+    "build": "bun run collector:build && wrangler deploy --dry-run --config apps/api/proof/wrangler.jsonc --outdir dist && wrangler deploy --dry-run --config apps/api/wrangler.jsonc --outdir dist && bun run --cwd apps/web build",
     "db:migrate": "bun run packages/db/src/migrate.ts",
     "proof:dev": "wrangler dev --local --config apps/api/proof/wrangler.jsonc",
-    "collector:build": "bun build apps/collector/src/main.ts --target=node --outfile apps/api/generated/collector.txt"
+    "collector:build": "bun build apps/collector/src/main.ts --target=node --outfile apps/api/generated/collector.txt",
+    "dev:web": "bun run --cwd apps/web dev"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261223.1",
