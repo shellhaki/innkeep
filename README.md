@@ -1,6 +1,8 @@
 # Innkeep
 
-Innkeep lets you create a Boxd machine and run multiple services on it. Sign in by email, link your Boxd account once, then install n8n, Uptime Kuma or Memos. The dashboard shows machine metrics and service activity. You can rehearse eligible upgrades on a fork before applying them. See the [API contract](docs/api.md) and [previous live checks](docs/boxd-notes.md).
+Innkeep lets you create a Boxd machine and run multiple services on it. Sign in by email, link your Boxd account once, then install n8n, Uptime Kuma, Memos, Gitea or Umami. The dashboard shows machine metrics and service activity. You can rehearse eligible upgrades on a fork before applying them. See the [API contract](docs/api.md) and [previous live checks](docs/boxd-notes.md).
+
+Use **Domains → Private address** to connect services on the same machine. Start or restart existing apps once to join the network. Gitea and Umami have setup instructions on the service page. Upgrades are available for the original three apps. See [Add a service](docs/templates.md) for the format, setup gates and local Docker checks.
 
 ## Landing page
 
@@ -42,7 +44,7 @@ The [Boxd proof runbook](docs/boxd-notes.md) covers the separate opt-in provider
 
 ## Public service addresses
 
-The hosted workspace gives each service a stable name such as `memos-42fc8e.innkeep.tech`. New names use n8n, kuma or memos and six random characters. Migration 009 changes existing Kuma and Memos addresses only when there are no custom domains, including pending ones. Let jobs finish first and update bookmarks afterwards. n8n webhook addresses and custom domain targets stay unchanged. Use **Set up admin account** to create its first administrator. The application controls sign-in after setup. Its named Boxd route also becomes publicly reachable, so put access controls in the application.
+The hosted workspace gives each service a stable name such as `memos-42fc8e.innkeep.tech`. New names use the app’s short label and six random characters. Migration 009 changes existing Kuma and Memos addresses only when there are no custom domains, including pending ones. Let jobs finish first and update bookmarks afterwards. n8n webhook addresses and custom domain targets stay unchanged. Use **Set up admin account** to create its first administrator. The application controls sign-in after setup. Its named Boxd route also becomes publicly reachable, so put access controls in the application.
 
 Before the first release with migration 008, let outstanding machine jobs finish. Keep the existing apex custom domain and API service binding.
 

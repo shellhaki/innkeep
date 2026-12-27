@@ -10,7 +10,7 @@ Innkeep is an open-source control plane for self-hosted machines and services. A
 - Innkeep is a hosted app. The code is open, so people can also deploy their own copy.
 - The full plan is in `docs/plan.md`. If it conflicts with this file, stop and ask.
 
-**Version 1 scope:** connect Boxd, list machines, create a service, live metrics, safe upgrade. The services are n8n, Uptime Kuma and Memos.
+**Version 1 scope:** connect Boxd, list machines, create a service, live metrics, safe upgrade. The workspace supports n8n, Uptime Kuma, Memos, Gitea and Umami. Only the original three support safe upgrades.
 
 **Not in version 1:** VPS machines, adopting existing services, teams, Postgres as a service, a public SDK or a CLI. Don't build or scaffold these.
 
@@ -155,8 +155,9 @@ We hold keys that can create and destroy other people's machines.
 
 ## Service templates
 
-Each folder in `templates/` has a `compose.yaml` and a `template.yaml`.
+Follow [Add a service](docs/templates.md). Each folder in `templates/` owns its Compose file, metadata, icon and setup fixture. Regenerate with `bun run apps/api/catalog.mts`. Run `make templates` separately on local Docker. Keep image references and probes out of the browser.
 
+- Keep only the web container on the shared network. Generate slot secrets on the machine and preserve them through address changes and retries.
 - Pin exact image versions. Never use `latest`.
 - Include a health check path, and say whether the service must stay awake.
 - Memory numbers must be measured on a real machine. If they haven't been, write `null`, never a guess.
