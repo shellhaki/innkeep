@@ -1,3 +1,4 @@
+import { slotInfo } from "./slot"
 import { Boxd } from "@boxd-sh/sdk/web"
 import { catalog, type ServiceKind } from "./catalog"
 
@@ -30,13 +31,15 @@ add chain inet innkeep_trial output { type filter hook output priority -100; pol
 add rule inet innkeep_trial output oifname "lo" accept
 add rule inet innkeep_trial output ct direction reply accept
 EOF`
-const wait = () => new Promise<void>(resolve => setTimeout(resolve, 1100))
+const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 1100))
 
-export type UpgradeTarget = { serviceId: string; machineId: string; upgradeId: string }
+export type UpgradeTarget = { serviceId: string; machineId: string; upgradeId: string; slot?: number }
 
 export function upgradeDriver(apiKey: string, target: UpgradeTarget, kind: ServiceKind = "n8n") {
   const { name: app, port, path, ready, previousImage, targetImage } = catalog[kind]
-  const container = "innkeep-" + app + "-1"
+  const slot = target.slot === undefined ? undefined : slotInfo(target.slot)
+  const directory = slot?.dir ?? "/home/boxd/innkeep"
+  const container = (slot?.project ?? "innkeep") + "-" + app + "-1"
   const probe = "curl -fsS --max-time 4 http://127.0.0.1:" + port + path
   const offline = `services:
   ${app}:
@@ -47,27 +50,44 @@ export function upgradeDriver(apiKey: string, target: UpgradeTarget, kind: Servi
 if docker inspect innkeep-metrics-collector-1 >/dev/null 2>&1; then
   docker rm -f innkeep-metrics-collector-1
 fi
-rm -f metrics/config/token
+rm -f /home/boxd/innkeep/metrics/config/token
 if test "$(docker inspect -f '{{.State.Paused}}' ${container})" = true; then
   docker unpause ${container}
 fi
 docker compose stop -t 30 ${app}
 docker update --restart=no ${container}
+${
+  slot
+    ? `for sibling in $(docker ps -aq --filter label=com.docker.compose.project); do
+  if test "$(docker inspect -f '{{.Name}}' "$sibling")" != "/${container}"; then
+    docker update --restart=no "$sibling"
+    docker rm -f "$sibling"
+  fi
+done`
+    : ""
+}
 sudo -n systemctl restart docker`
   const pull = `(flock -n 9 || exit 0
 docker compose -f candidate.yaml pull ${app} > pull.log 2>&1
 echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
   const { machines, orgs } = new Boxd({ apiKey })
   const { serviceId, machineId, upgradeId } = target
+  if (!/^[0-9a-f-]{36}$/.test(upgradeId)) throw new Error("Invalid upgrade")
   const suffix = upgradeId.replaceAll("-", "").slice(0, 20)
   const checkpoint = "before-" + suffix
   const forkName = "trial-" + suffix
 
   async function live() {
     const machine = await machines.get(machineId)
-    if (machine.networking.networks.length || machine.id !== machineId || machine.labels.innkeep !== serviceId ||
+    if (
+      machine.networking.networks.length ||
+      machine.id !== machineId ||
+      machine.labels.innkeep !== serviceId ||
       machine.name !== "ik-" + serviceId.replaceAll("-", "").slice(0, 16) ||
-      !machine.networking.isolated || machine.shared) throw new Error("Unexpected live machine")
+      !machine.networking.isolated ||
+      machine.shared
+    )
+      throw new Error("Unexpected live machine")
     return machineId
   }
 
@@ -75,8 +95,17 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
     const list = await machines.list({ region: "all", labels: { innkeep: upgradeId } })
     if (list.unavailable.length || list.elsewhere.length || list.length > 1) throw new Error("Ambiguous fork")
     const fork = list[0]
-    if (fork && (fork.networking.networks.length || fork.id === machineId || fork.name !== forkName || fork.labels.innkeep !== upgradeId ||
-      fork.labels.source !== serviceId || !fork.networking.isolated || fork.shared)) throw new Error("Unexpected fork")
+    if (
+      fork &&
+      (fork.networking.networks.length ||
+        fork.id === machineId ||
+        fork.name !== forkName ||
+        fork.labels.innkeep !== upgradeId ||
+        fork.labels.source !== serviceId ||
+        !fork.networking.isolated ||
+        fork.shared)
+    )
+      throw new Error("Unexpected fork")
     return fork?.id
   }
 
@@ -87,15 +116,17 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
   }
 
   async function run(id: string, command: string) {
-    const result = await machines.exec(id, { command: "cd /home/boxd/innkeep || exit 1\n" + command })
+    const result = await machines.exec(id, { command: "cd " + directory + " || exit 1\n" + command })
     if (!result.success) throw new Error("Machine operation failed")
     return result.stdout.trim()
   }
 
   async function check(id: string, image: string) {
     const actual = await run(id, `docker inspect -f '{{.Config.Image}}' ${container}`)
-    const command = id === machineId ? probe :
-      `sudo -n nsenter -t "$(docker inspect -f '{{.State.Pid}}' ${container})" -n ${probe}`
+    const command =
+      id === machineId
+        ? probe.replace(":" + port + "/", ":" + (slot?.port ?? port) + "/")
+        : `sudo -n nsenter -t "$(docker inspect -f '{{.State.Pid}}' ${container})" -n ${probe}`
     if (actual !== image || !ready(await run(id, command))) throw new Error("Not ready")
   }
 
@@ -103,7 +134,8 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
     await machines.setEgressAllow(id, allowed)
     await wait()
     const active = (await machines.get(id)).egressAllow
-    if (active.length !== allowed.length || !allowed.every(host => active.includes(host))) throw new Error("Unsafe egress")
+    if (active.length !== allowed.length || !allowed.every((host) => active.includes(host)))
+      throw new Error("Unsafe egress")
   }
 
   async function capacity() {
@@ -123,7 +155,10 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
     try {
       await run(id, pause)
       await machines.fork(id, {
-        name: forkName, shared: false, isolated: true, deleteAfter: 90000,
+        name: forkName,
+        shared: false,
+        isolated: true,
+        deleteAfter: 90000,
         labels: { innkeep: upgradeId, source: serviceId },
       })
     } finally {
@@ -136,6 +171,11 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
     await egress(id, registries)
     await machines.proxies.setAuth(id, "on")
     await machines.proxies.setPort(id, 65534)
+    if (slot) {
+      for (const route of await machines.proxies.list(id)) {
+        if (route.name) await machines.proxies.delete(id, route.name)
+      }
+    }
     const routes = await machines.proxies.list(id)
     if (routes.length !== 1 || !routes[0]?.isDefault || !routes[0].auth || routes[0].port !== 65534) {
       throw new Error("Unexpected fork route")
@@ -148,16 +188,21 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
   async function download(onFork: boolean, compose: string) {
     const id = onFork ? await trial() : await live()
     if (!compose.includes("image: " + targetImage)) throw new Error("Unexpected release")
-    await machines.files.upload(id, "/home/boxd/innkeep/candidate.yaml", compose)
+    await machines.files.upload(id, directory + "/candidate.yaml", compose)
     await run(id, pull)
   }
 
   async function start(onFork: boolean) {
     const id = onFork ? await trial() : await live()
-    await run(id, "test -f pull.result && test \"$(cat pull.result)\" = 0 && docker image inspect " + targetImage + " >/dev/null")
+    await run(
+      id,
+      'test -f pull.result && test "$(cat pull.result)" = 0 && docker image inspect ' +
+        targetImage +
+        " >/dev/null",
+    )
     if (onFork) {
       await egress(id, ["none"])
-      await machines.files.upload(id, "/home/boxd/innkeep/offline.yaml", offline)
+      await machines.files.upload(id, directory + "/offline.yaml", offline)
       await run(id, denyOutput)
       await run(id, "docker compose -f candidate.yaml -f offline.yaml up --pull never -d " + app)
       await run(id, `test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' ${container})" = none`)
@@ -168,21 +213,48 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
 
   async function save() {
     const id = await live()
+    if (slot) {
+      await run(
+        id,
+        `set -e
+test -f ${checkpoint}.tar && exit 0
+umask 077
+cp compose.yaml ${checkpoint}.yaml
+data=$(docker volume inspect -f '{{.Mountpoint}}' ${slot.project}_data)
+sudo -n tar -C "$data" -cpf - . > ${checkpoint}.tmp
+mv ${checkpoint}.tmp ${checkpoint}.tar`,
+      )
+      return
+    }
     const points = await machines.checkpoints.list(id)
-    if (!points.some(point => point.name === checkpoint)) await machines.checkpoints.create(id, checkpoint)
+    if (!points.some((point) => point.name === checkpoint)) await machines.checkpoints.create(id, checkpoint)
   }
 
   async function checkpointReady() {
+    if (slot) {
+      await run(await live(), `test -s ${checkpoint}.yaml && tar -tf ${checkpoint}.tar >/dev/null`)
+      return
+    }
     const points = await machines.checkpoints.list(await live())
-    if (!points.some(p => p.name === checkpoint && p.status === "ready" && p.available)) {
+    if (!points.some((p) => p.name === checkpoint && p.status === "ready" && p.available)) {
       throw new Error("Checkpoint unavailable")
     }
   }
 
   return {
-    capacity, fork, prepare, download, start, save, checkpointReady,
-    async resume() { await run(await live(), resume) },
-    async verify(onFork: boolean) { await check(onFork ? await trial() : await live(), targetImage) },
+    capacity,
+    fork,
+    prepare,
+    download,
+    start,
+    save,
+    checkpointReady,
+    async resume() {
+      await run(await live(), resume)
+    },
+    async verify(onFork: boolean) {
+      await check(onFork ? await trial() : await live(), targetImage)
+    },
     async stop() {
       const id = await live()
       await run(id, "docker compose stop -t 30 " + app + " && rm -f pull.result")
@@ -191,9 +263,27 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
       await trial()
       await check(await live(), previousImage)
     },
-    async restore() { await machines.checkpoints.restore(await live(), checkpoint) },
-    async restart() { await run(await live(), "docker compose up --pull never -d " + app) },
-    async verifyRecovery() { await check(await live(), previousImage) },
+    async restore(): Promise<void> {
+      const id = await live()
+      if (!slot) return void (await machines.checkpoints.restore(id, checkpoint))
+      await run(
+        id,
+        `set -e
+test -s ${checkpoint}.yaml
+tar -tf ${checkpoint}.tar >/dev/null
+docker compose down --volumes
+cp ${checkpoint}.yaml compose.yaml
+docker compose create --pull never
+data=$(docker volume inspect -f '{{.Mountpoint}}' ${slot.project}_data)
+sudo -n tar -C "$data" -xpf ${checkpoint}.tar`,
+      )
+    },
+    async restart() {
+      await run(await live(), "docker compose up --pull never -d " + app)
+    },
+    async verifyRecovery() {
+      await check(await live(), previousImage)
+    },
     async destroy() {
       const id = await findFork()
       if (id) await machines.delete(id)

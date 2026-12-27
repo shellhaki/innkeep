@@ -37,8 +37,18 @@ export type Phase =
 // Boxd pairs every vCPU with 4 GiB. See https://docs.boxd.sh/guides/resources.md
 export const sizes = [1, 2, 4, 8]
 export const regions = ["Frankfurt", "New York"]
-export type Machine = { name: string; region: string; vcpu: number }
+export type Machine = {
+  name: string
+  region: string
+  vcpu: number
+  status?: string
+  remote?: string
+  revision?: string
+  job?: { action: string; service?: string; failed?: boolean }
+}
 export type Service = {
+  locked?: boolean
+  url?: string
   machine: string
   kind: Kind
   name: string
@@ -47,6 +57,7 @@ export type Service = {
   changed: number
 }
 export type Workspace = {
+  email?: string
   machines: Machine[]
   connected: boolean
   services: Service[]
@@ -213,4 +224,12 @@ export function parseRoute(path: string): Route {
   const tab = tabs.find((t) => t === section)
   if (root !== "machines" || !tab || extra || (service && tab !== "services")) return { page: "missing" }
   return service ? { page: "machine", machine, tab, service } : { page: "machine", machine, tab }
+}
+
+export function hostState(machine: Machine, services: Service[]) {
+  if (machine.job) return machine.job.failed ? "Needs attention" : "Working"
+  if (!machine.status) return machineState(services)
+  if (machine.status === "hibernated" || machine.status === "suspended") return "Sleeping"
+  if (machine.status === "running") return "Online"
+  return machine.status[0]!.toUpperCase() + machine.status.slice(1)
 }

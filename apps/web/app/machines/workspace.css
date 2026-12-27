@@ -354,3 +354,14 @@ dialog .key { min-height: 112px; cursor: pointer }
   .chassis, .key, .unit, button, .button, figure, dialog { border: 1px solid ButtonText }
   .key:has(:checked), .options label:has(:checked) { outline: 2px solid Highlight }
 }
+
+#workspace > .login { width: min(400px, 100% - 32px); min-height: 92svh; background: none; padding-inline: 0 }
+.login > img { width: 116px; margin-bottom: 20px }
+.login p { overflow-wrap: anywhere }
+.login form { display:grid; width:100%; gap:16px; text-align:left; margin-top:12px }
+.login .actions { justify-content:center }
+.field input:not([type=checkbox]) { width:100%; min-width:0; height:48px; padding-inline:16px; font-size:1rem; font-weight:400; border-radius:12px; background:var(--canvas); border:1px solid #ffffff2b }
+.field input[name=code] { font: 1.25rem var(--mono); letter-spacing:.4em }
+[role=alert] { color:var(--alarm); overflow-wrap:anywhere }
+.sandbox span,.account-email { min-width:0; overflow-wrap:anywhere }
+.notice button { margin-left:12px }

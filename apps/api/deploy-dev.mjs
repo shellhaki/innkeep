@@ -6,10 +6,11 @@ process.chdir(fileURLToPath(new URL(".", import.meta.url)))
 const dry = process.argv[2] === "--dry-run"
 if (!dry && process.argv[2] !== "--deploy") throw new Error("Choose --dry-run or --deploy")
 
-const { DATABASE_URL, KEYRING, SERVICE_SECRET, ...env } = process.env
+const { DATABASE_URL, KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, ...env } = process.env
 const name = "innkeep-api-dev"
 const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"))
 config.name = name
+config.triggers = { crons: ["17 * * * *"] }
 for (const workflow of config.workflows) workflow.name += "-dev"
 
 function wrangler(args, input) {
@@ -23,14 +24,24 @@ function wrangler(args, input) {
 
 async function hyperdrive() {
   const db = new URL(DATABASE_URL)
-  if (!["postgresql:", "postgres:"].includes(db.protocol) || !db.password || !db.username || db.pathname.length < 2) {
+  if (
+    !["postgresql:", "postgres:"].includes(db.protocol) ||
+    !db.password ||
+    !db.username ||
+    db.pathname.length < 2
+  ) {
     throw new Error("Invalid database origin")
   }
   const { accounts } = JSON.parse(wrangler(["whoami", "--json"]))
   if (accounts.length !== 1) throw new Error("Expected one Cloudflare account")
   const { token } = JSON.parse(wrangler(["auth", "token", "--json"]))
-  const url = "https://api.cloudflare.com/client/v4/accounts/" + accounts[0].id + "/hyperdrive/configs"
+  const account = "https://api.cloudflare.com/client/v4/accounts/" + accounts[0].id
+  const url = account + "/hyperdrive/configs"
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" }
+  const zone = await fetch(account + "/workers/subdomain", { headers }).then((r) => r.json())
+  if (!zone.success || !/^[a-z0-9-]+$/.test(zone.result.subdomain))
+    throw new Error("No workers.dev subdomain")
+  config.vars = { METRICS_ORIGIN: "https://innkeep-dashboard-dev." + zone.result.subdomain + ".workers.dev" }
   const origin = {
     scheme: "postgresql",
     host: db.hostname,
@@ -38,11 +49,14 @@ async function hyperdrive() {
     database: decodeURIComponent(db.pathname.slice(1)),
     user: decodeURIComponent(db.username),
   }
-  const list = await fetch(url, { headers }).then(r => r.json())
+  const list = await fetch(url, { headers }).then((r) => r.json())
   if (!list.success) throw new Error("Cannot list Hyperdrive configurations")
-  const existing = list.result.find(item => item.name === name)
+  const existing = list.result.find((item) => item.name === name)
   if (existing) {
-    if (!existing.caching.disabled || Object.keys(origin).some(key => existing.origin[key] !== origin[key])) {
+    if (
+      !existing.caching.disabled ||
+      Object.keys(origin).some((key) => existing.origin[key] !== origin[key])
+    ) {
       throw new Error("Existing Hyperdrive configuration differs")
     }
     return existing.id
@@ -56,7 +70,7 @@ async function hyperdrive() {
       caching: { disabled: true },
       tls: { sslmode: "verify-full" },
     }),
-  }).then(r => r.json())
+  }).then((r) => r.json())
   if (!created.success || !created.result.id) throw new Error("Hyperdrive creation failed")
   return created.result.id
 }
@@ -65,7 +79,16 @@ const path = "generated/wrangler-dev-" + process.pid + ".json"
 let stage = 1
 try {
   if (!dry) {
-    if (!KEYRING || !SERVICE_SECRET || SERVICE_SECRET.length < 32 || !DATABASE_URL) throw new Error()
+    if (
+      !RESEND_API_KEY ||
+      !EMAIL_FROM ||
+      !/^[^@\s]+@[^@\s]+$/.test(EMAIL_FROM) ||
+      !KEYRING ||
+      !SERVICE_SECRET ||
+      SERVICE_SECRET.length < 32 ||
+      !DATABASE_URL
+    )
+      throw new Error()
     const ring = JSON.parse(KEYRING)
     if (Buffer.from(ring.keys[ring.active], "base64").length !== 32) throw new Error()
     stage = 2
@@ -77,7 +100,9 @@ try {
   try {
     const args = ["deploy", "--config", path, "--secrets-file", "/dev/stdin"]
     if (dry) args.push("--dry-run")
-    const secrets = dry ? { KEYRING: "sample", SERVICE_SECRET: "sample" } : { KEYRING, SERVICE_SECRET }
+    const secrets = dry
+      ? { KEYRING: "sample", SERVICE_SECRET: "sample" }
+      : { KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM }
     wrangler(args, JSON.stringify(secrets))
   } finally {
     unlinkSync(path)
@@ -85,9 +110,10 @@ try {
   if (!dry) {
     stage = 4
     const bindings = JSON.parse(wrangler(["secret", "list", "--name", name, "--format", "json"]))
-    for (const key of ["KEYRING", "SERVICE_SECRET"]) {
-      if (!bindings.some(binding => binding.name === key)) throw new Error()
+    for (const key of ["KEYRING", "SERVICE_SECRET", "RESEND_API_KEY", "EMAIL_FROM"]) {
+      if (!bindings.some((binding) => binding.name === key)) throw new Error()
     }
+    console.log("Development dashboard origin", config.vars.METRICS_ORIGIN)
   }
 } catch (error) {
   if (dry) console.error(error.stderr || error.message)

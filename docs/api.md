@@ -1,17 +1,28 @@
-# Internal API
+# Dashboard and internal API
 
-The Hono Worker is intended for a service binding. Public routes and preview URLs are disabled. A future dashboard server must authenticate its session before signing an internal request. Never forward a user-supplied identity or give signing credentials to a browser.
+The public dashboard Worker serves the static export in live mode and forwards allowed requests through a service binding to the private Hono Worker. The standalone export retains the sample workspace. The gateway rejects cross-origin mutations and WebSocket upgrades and does not expose the internal signed routes.
+
+## Dashboard sessions
+
+POST `/api/code` with an email address and POST `/api/verify` with the address and six-digit code. Codes expire after ten minutes and allow five attempts. Verification creates a seven-day Secure, HttpOnly, SameSite=Strict session. POST `/api/logout` revokes it. Send JSON with Content-Type application/json for mutations.
+
+PUT `/api/boxd` with apiKey and confirm set to true after explicit consent. The server verifies the Boxd account ID and encrypts the key. Each account can link to only one account on the other side. Replacing the key requires the same Boxd identity.
+
+GET `/api/inventory` returns provider status for the signed-in user’s managed machines. GET `/api/workspace` returns managed machines, services and activity. POST `/api/workspace` accepts [validated commands](../apps/api/src/hosts.ts). Use the latest machine revision for changes. Removal requires the exact service name and machine deletion requires an empty machine and exact machine name. Each service has its own Compose project, port and storage. Rehearsal uses a fork. Applying an upgrade requires confirmation and pauses the target service. Recovery restores that service’s files and volume. The whole-machine recovery instructions below apply only to the legacy signed API.
+
+Register a fresh ticket via POST `/api/metrics/:machineId/ticket` with X-Innkeep-Ticket before each WebSocket connection. Use the metrics protocol below.
 
 ## Local setup
 
 Use a disposable Postgres database. Set DATABASE_URL for migrations and CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB to the same URL for local Wrangler. Run `bun run db:migrate` and then `bun run dev`. The all-zero Hyperdrive ID is a local placeholder. Provision an actual Hyperdrive binding to Neon before deployment.
 
-Set two independent secrets in the ignored local file `apps/api/.dev.vars`.
+Set the following variables in the ignored local file `apps/api/.dev.vars`.
 
-- SERVICE_SECRET is a random signing secret of at least 32 characters shared with the trusted dashboard server.
+- SERVICE_SECRET is a random signing secret of at least 32 characters used for code verification and legacy internal requests.
+- RESEND_API_KEY and EMAIL_FROM enable email delivery. Use a verified sender address.
 - KEYRING is a JSON string with a positive integer `active` and a `keys` object mapping version numbers to standard base64-encoded 32-byte random keys. Only the API Worker receives it. Keep previous versions until all records have been re-encrypted.
 
-## Requests
+## Legacy signed requests
 
 All /users routes require an HS256 bearer JWT signed with SERVICE_SECRET. Set issuer to `innkeep-web`, audience to `innkeep-api`, subject to the authenticated user's UUID and expiration to at most 60 seconds from issue. Use lowercase UUIDs in paths.
 
@@ -66,8 +77,8 @@ The source containers pause briefly for the fork. A successful rehearsal opens a
 
 A failed rehearsal leaves the source version in place. A rolled_back result means the checkpoint was restored and the previous image passed readiness. A recovery_required result blocks further upgrades and key replacement. Inspect the last completed step and the labeled machines before intervening. Checkpoints are retained on the source. Never restore a checkpoint manually without accounting for data written since capture.
 
-## Private development deployment
+## Development deployment
 
-Run `bun run collector:build` and `node apps/api/deploy-dev.mjs --dry-run` from the repository root. Use Envi in the non-production environment to approve `node apps/api/deploy-dev.mjs --deploy` after migrating the development database. This requires one authenticated Wrangler account. The script creates or checks the innkeep-api-dev Hyperdrive configuration, deploys the private Worker with separate development workflows and checks for both secret bindings. It leaves public URLs disabled.
+Follow the [release instructions](../README.md#development-release). The API deploy script creates or validates the innkeep-api-dev Hyperdrive configuration using DATABASE_URL. It derives METRICS_ORIGIN from the account subdomain and checks all four Worker secrets. The innkeep-dashboard-dev gateway uses a service binding to the API. The API has no public Worker URL.
 
-Exit code 1 indicates a secret validation failure, 2 a Hyperdrive setup failure, 3 a deployment failure and 4 a post-deployment verification failure. Check the Cloudflare resources before retrying a failed or interrupted deployment.
+API deployment exit codes 1 through 4 indicate secret validation, Hyperdrive setup, deployment and binding verification failures respectively. Check existing resources before retrying. A failed deployment does not reverse database migrations.

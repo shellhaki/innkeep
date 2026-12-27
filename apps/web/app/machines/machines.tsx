@@ -1,6 +1,7 @@
+import { live } from "./live"
 import { Icon } from "./icons"
 import { Display } from "./metrics"
-import { machineState, outdated, type Machine, type Service, type Workspace } from "./model"
+import { hostState, outdated, type Machine, type Service, type Workspace } from "./model"
 import { ServiceRow, Status, servicePath, AppIcon, type Actions } from "./service"
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`
@@ -16,7 +17,7 @@ function MachineCard({ machine, services }: { machine: Machine; services: Servic
         <h2>
           <a href={path}>{machine.name}</a>
         </h2>
-        <Status value={machineState(services)} />
+        <Status value={hostState(machine, services)} />
       </div>
       <Display machine={machine} services={services} />
       <div className="keys">
@@ -27,7 +28,11 @@ function MachineCard({ machine, services }: { machine: Machine; services: Servic
             {outdated(s) && <b title="Update available" />}
           </a>
         ))}
-        {more > 0 ? (
+        {machine.job ? (
+          <a className="key" href={path}>
+            View job
+          </a>
+        ) : more > 0 ? (
           <a className="key" href={path}>
             <strong>+{more}</strong>
             <span>more</span>
@@ -59,11 +64,13 @@ export function Machines({ work, ask }: { work: Workspace; ask: Actions["ask"] }
         <p>
           {connected
             ? "A machine is a private computer in your Boxd account. Create one, then install the apps you want to host on it."
-            : "This sandbox uses a sample account. It needs no API key and spends no credit."}
+            : live
+              ? "Link your Boxd account to create private machines and run services."
+              : "This sandbox uses a sample account. It needs no API key and spends no credit."}
         </p>
         <button className="primary" onClick={() => ask({ kind: connected ? "machine" : "connect" })}>
           <Icon name="plus" size={17} />
-          {connected ? "New machine" : "Connect sample account"}
+          {connected ? "New machine" : live ? "Connect Boxd" : "Connect sample account"}
         </button>
       </div>
     )
@@ -105,7 +112,7 @@ export function MachineServices({
         <div className="front">
           <h1>{machine.name}</h1>
           <p className="meta">
-            <Status value={machineState(services)} />
+            <Status value={hostState(machine, services)} />
             <span>{machine.region}</span>
             <span>
               {machine.vcpu} vCPU / {machine.vcpu * 4} GiB
@@ -119,10 +126,12 @@ export function MachineServices({
         <h2>
           Services <small>{services.length}</small>
         </h2>
-        <a className="button primary" href={add}>
-          <Icon name="plus" size={17} />
-          Add service
-        </a>
+        {!machine.job && (
+          <a className="button primary" href={add}>
+            <Icon name="plus" size={17} />
+            Add service
+          </a>
+        )}
       </div>
       {services.length ? (
         <ul className="rack">
@@ -131,11 +140,13 @@ export function MachineServices({
           ))}
         </ul>
       ) : (
-        <a className="slot" href={add}>
-          <Icon name="plus" size={22} />
-          <strong>Install the first service on {machine.name}</strong>
-          <span>n8n, Uptime Kuma or Memos</span>
-        </a>
+        !machine.job && (
+          <a className="slot" href={add}>
+            <Icon name="plus" size={22} />
+            <strong>Install the first service on {machine.name}</strong>
+            <span>n8n, Uptime Kuma or Memos</span>
+          </a>
+        )
       )}
     </>
   )
@@ -191,7 +202,10 @@ export function MachineSettings({
           <div className="actions">
             <button
               className="danger"
-              disabled={!!services.length}
+              disabled={
+                !!services.length ||
+                (!!machine.job && !(machine.job.failed && machine.job.action === "create"))
+              }
               onClick={() => ask({ kind: "remove-machine", machine })}
             >
               Delete {machine.name}

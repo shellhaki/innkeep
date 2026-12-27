@@ -1,3 +1,4 @@
+import { browser } from "./hosts"
 import { upgradeRoutes } from "./upgrade-routes"
 import { connect } from "@innkeep/db"
 import { serviceKind } from "./catalog"
@@ -10,6 +11,7 @@ import { machineId } from "./metrics"
 import { openKey, seal } from "./keys"
 
 export type Bindings = {
+  HOSTS: Workflow<import("./hosts").Operation>
   METRICS: DurableObjectNamespace
   METRICS_ORIGIN?: string
   PROVISION: Workflow<import("./workflow").Provision>
@@ -17,6 +19,8 @@ export type Bindings = {
   DB: { connectionString: string }
   KEYRING: string
   SERVICE_SECRET: string
+  EMAIL_FROM?: string
+  RESEND_API_KEY?: string
 }
 
 const identity = z.object({ sub: z.uuid(), exp: z.number().int() })
@@ -173,6 +177,7 @@ app.get("/metrics/:machine/live", c => {
   return c.env.METRICS.getByName(machine.data).fetch(new Request("https://metrics/live", c.req.raw))
 })
 
+app.route("/browser", browser)
 app.route("/users/:id/services/:service/upgrades", upgradeRoutes)
 
 export default app

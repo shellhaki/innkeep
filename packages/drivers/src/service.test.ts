@@ -163,3 +163,51 @@ it("deletes only the recorded machine and tolerates redelivery", async () => {
   await driver.destroy(id)
   expect(client.machines.delete).toHaveBeenCalledExactlyOnceWith(id)
 })
+
+it("creates a private named proxy before launching each project and deletes only its own volume", async () => {
+  const { machines } = client
+  const driver = serviceDriver("fake", service)
+  const base = { ...route, port: 65534 }
+  const app = {
+    ...route,
+    port: 10001,
+    isDefault: false,
+    name: "ikapp1",
+    machineId: id,
+    domain: "ikapp1.example.boxd.sh",
+  }
+  const sibling = { ...app, name: "ikapp2", port: 10002 }
+  const create = vi.fn(async () => machines.proxies.list.mockResolvedValue([base, app, sibling]))
+  const remove = vi.fn()
+  Object.assign(machines.proxies, { create, delete: remove })
+  await driver.allocate({ region: "New York", vcpu: 4 })
+  expect(machines.create).toHaveBeenCalledWith(
+    expect.objectContaining({ region: "nyc", config: expect.objectContaining({ vcpu: 4 }) }),
+  )
+  machines.proxies.list.mockResolvedValue([base, sibling])
+  await driver.install(id, 1, 'name: innkeep\nports: "5678:5678"')
+  expect(create).toHaveBeenCalledExactlyOnceWith(id, "ikapp1", 10001, { auth: "on" })
+  expect(machines.files.upload).toHaveBeenCalledWith(
+    id,
+    "/home/boxd/innkeep/ikapp1/compose.yaml",
+    'name: ikapp1\nports: "10001:5678"',
+  )
+  expect(await driver.checkSlot(id, 1)).toBe("https://ikapp1.example.boxd.sh")
+  await driver.control(id, 1, "stop")
+  await driver.control(id, 1, "start")
+  await driver.control(id, 1, "remove")
+  expect(remove).toHaveBeenCalledExactlyOnceWith(id, "ikapp1")
+  expect(JSON.stringify(machines.exec.mock.calls)).not.toContain("ikapp2")
+  expect(machines.delete).not.toHaveBeenCalled()
+})
+
+it("refuses unprotected sibling routes before launching a service", async () => {
+  const driver = serviceDriver("fake", service)
+  await driver.allocate()
+  client.machines.proxies.list.mockResolvedValue([
+    { ...route, port: 65534 },
+    { ...route, isDefault: false, auth: false },
+  ])
+  await expect(driver.install(id, 1, "invalid")).rejects.toThrow("Unsafe route")
+  expect(client.machines.exec).not.toHaveBeenCalled()
+})

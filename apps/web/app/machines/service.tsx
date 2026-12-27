@@ -1,3 +1,4 @@
+import { live } from "./live"
 import { Icon } from "./icons"
 import { awake, busy, catalog, outdated, policy, type Kind, type Machine, type Service } from "./model"
 import { Charts, RowUsage } from "./metrics"
@@ -35,7 +36,7 @@ export function Status({ value }: { value: string }) {
 export const servicePath = (s: Service) => `/machines/${s.machine}/services/${s.name}`
 
 export function ServiceRow({ service: s, ask, start, stop }: { service: Service } & Actions) {
-  const working = busy(s)
+  const working = busy(s) || s.locked
   return (
     <li className="unit">
       <AppIcon kind={s.kind} />
@@ -55,7 +56,7 @@ export function ServiceRow({ service: s, ask, start, stop }: { service: Service 
             <span className="sr-only">Stop {s.name}</span>
           </button>
         ) : (
-          <button className="icon" title="Start" onClick={() => start(s)}>
+          <button className="icon" disabled={s.phase === "Failed"} title="Start" onClick={() => start(s)}>
             <Icon name="play" size={15} />
             <span className="sr-only">Start {s.name}</span>
           </button>
@@ -88,7 +89,7 @@ function Upgrade({ service: s, ask }: { service: Service; ask: Actions["ask"] })
           <button className="primary" onClick={() => ask({ kind: "apply", service: s })}>
             Apply upgrade
           </button>
-          <button onClick={() => ask({ kind: "restore", service: s })}>Simulate a failure</button>
+          {!live && <button onClick={() => ask({ kind: "restore", service: s })}>Simulate a failure</button>}
         </div>
       </>
     )
@@ -100,7 +101,10 @@ function Upgrade({ service: s, ask }: { service: Service; ask: Actions["ask"] })
       )}
       <p>{version} is available. Test it on a copy first. The live service stays on its current version.</p>
       <div className="actions">
-        <button disabled={busy(s) || !awake(s)} onClick={() => ask({ kind: "rehearse", service: s })}>
+        <button
+          disabled={s.locked || busy(s) || !awake(s)}
+          onClick={() => ask({ kind: "rehearse", service: s })}
+        >
           <Icon name="upgrade" size={16} />
           Test {version}
         </button>
@@ -116,7 +120,7 @@ export function ServiceDetail({
   start,
   stop,
 }: { service: Service; machine: Machine } & Actions) {
-  const working = busy(s)
+  const working = busy(s) || s.locked
   return (
     <>
       <div className="heading">
@@ -134,6 +138,11 @@ export function ServiceDetail({
           </div>
         </div>
         <div className="actions">
+          {s.url && (
+            <a href={s.url} target="_blank" rel="noopener noreferrer" className="button">
+              Open app
+            </a>
+          )}
           {awake(s) || working ? (
             <>
               <button disabled={working} onClick={() => start(s)}>
@@ -146,14 +155,20 @@ export function ServiceDetail({
               </button>
             </>
           ) : (
-            <button className="primary" onClick={() => start(s)}>
+            <button className="primary" disabled={s.phase === "Failed"} onClick={() => start(s)}>
               <Icon name="play" size={15} />
               Start
             </button>
           )}
         </div>
       </div>
-      <Charts services={[s]} vcpu={machine.vcpu} />
+      {live ? (
+        <a className="button" href={"/machines/" + machine.name + "/usage"}>
+          View machine usage
+        </a>
+      ) : (
+        <Charts services={[s]} vcpu={machine.vcpu} />
+      )}
       <section>
         <h2>Version</h2>
         <div>
@@ -165,11 +180,7 @@ export function ServiceDetail({
         <div>
           <p>Deletes this service and its data. {machine.name} and its other services keep running.</p>
           <div className="actions">
-            <button
-              className="danger"
-              disabled={working}
-              onClick={() => ask({ kind: "remove", service: s })}
-            >
+            <button className="danger" disabled={working} onClick={() => ask({ kind: "remove", service: s })}>
               Remove {s.name}
             </button>
           </div>

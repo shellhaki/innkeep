@@ -1,0 +1,76 @@
+type Gateway = {
+  API: Fetcher
+  ASSETS: Fetcher
+}
+
+const routes = new Set([
+  "GET /inventory",
+  "POST /code",
+  "POST /verify",
+  "POST /logout",
+  "GET /workspace",
+  "POST /workspace",
+  "PUT /boxd",
+])
+const deny = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } })
+
+export default {
+  async fetch(request: Request, env: Gateway): Promise<Response> {
+    const { pathname, origin } = new URL(request.url)
+    const method = request.method
+    if (/^\/metrics\/[a-zA-Z0-9_-]{1,128}\/samples$/.test(pathname) && method === "POST") {
+      return env.API.fetch("https://internal" + pathname, {
+        method,
+        headers: { Authorization: request.headers.get("Authorization") ?? "" },
+        body: request.body,
+      })
+    }
+    if (method !== "GET" || request.headers.has("Upgrade")) {
+      if (request.headers.get("Origin") !== origin) return deny(403)
+    }
+    if (
+      /^\/metrics\/[a-zA-Z0-9_-]{1,128}\/live$/.test(pathname) &&
+      method === "GET" &&
+      request.headers.get("Upgrade")?.toLowerCase() === "websocket"
+    ) {
+      return env.API.fetch("https://internal" + pathname, {
+        headers: {
+          Upgrade: "websocket",
+          "Sec-WebSocket-Protocol": request.headers.get("Sec-WebSocket-Protocol") ?? "",
+        },
+      })
+    }
+    if (!pathname.startsWith("/api/")) {
+      if (method !== "GET") return deny(405)
+      const target = /^\/(machines(\/.*)?|settings|activity|dashboard)?$/.test(pathname)
+        ? "/machines"
+        : pathname
+      const asset = await env.ASSETS.fetch(origin + target)
+      if (target !== "/machines" || !asset.ok) return asset
+      return new Response((await asset.text()).replace('id="workspace"', 'id="workspace" data-live="true"'), {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "private, no-store",
+          "Referrer-Policy": "no-referrer",
+          "X-Frame-Options": "DENY",
+        },
+      })
+    }
+    const path = pathname.slice(4)
+    const ticket = method === "POST" && /^\/metrics\/[a-zA-Z0-9_-]{1,128}\/ticket$/.test(path)
+    if (!routes.has(method + " " + path) && !ticket) return deny(404)
+    if (method !== "GET" && !ticket && request.headers.get("Content-Type") !== "application/json")
+      return deny(415)
+    const headers = new Headers({
+      "Content-Type": "application/json",
+      Cookie: request.headers.get("Cookie") ?? "",
+      "X-Client-IP": request.headers.get("CF-Connecting-IP") ?? "unknown",
+    })
+    if (ticket) headers.set("X-Innkeep-Ticket", request.headers.get("X-Innkeep-Ticket") ?? "")
+    return env.API.fetch("https://internal/browser" + path, {
+      method,
+      headers,
+      body: ticket ? null : request.body,
+    })
+  },
+}

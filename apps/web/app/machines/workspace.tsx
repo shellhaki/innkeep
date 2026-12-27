@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { AddService, Confirm, NewMachine, Search } from "./dialogs"
+import { live, SignIn, useRemote, Connect } from "./live"
+import { Dialog, AddService, Confirm, NewMachine, Search } from "./dialogs"
 import { Icon, type IconName } from "./icons"
 import { MachineServices, MachineSettings, Machines } from "./machines"
 import { Charts } from "./metrics"
@@ -12,7 +13,7 @@ import {
   changeMachine,
   example,
   kinds,
-  machineState,
+  hostState,
   parseRoute,
   record,
   tabs,
@@ -41,7 +42,9 @@ function load(): Work {
     work.machines.every((m) => typeof m.name === "string" && Number.isFinite(m.vcpu)) &&
     work.services.every(
       (s) =>
-        work.machines.some((m) => m.name === s.machine) && kinds.includes(s.kind) && Number.isFinite(s.changed),
+        work.machines.some((m) => m.name === s.machine) &&
+        kinds.includes(s.kind) &&
+        Number.isFinite(s.changed),
     )
   if (!valid) throw new Error("Invalid sandbox")
   return work
@@ -112,7 +115,9 @@ function Settings({ work, ask }: { work: Work; ask: Actions["ask"] }) {
 }
 
 export default function Workspace() {
-  const [work, setWork] = useState<Work>()
+  const [sandbox, setWork] = useState<Work>()
+  const remote = useRemote()
+  const work = live ? remote.workspace : sandbox
   const [path, setPath] = useState("/machines")
   const [ask, setAsk] = useState<Ask>()
   const [error, setError] = useState(false)
@@ -141,7 +146,7 @@ export default function Workspace() {
     }
     navigate()
     try {
-      setWork(advance(load(), Date.now()))
+      if (!live) setWork(advance(load(), Date.now()))
     } catch {
       setError(true)
     }
@@ -156,7 +161,7 @@ export default function Workspace() {
   }, [])
 
   useEffect(() => {
-    if (!work) return
+    if (live || !work) return
     try {
       sessionStorage.setItem(storage, JSON.stringify(work))
     } catch {
@@ -186,6 +191,14 @@ export default function Workspace() {
     document.title = title + " · Innkeep"
   }, [title])
 
+  if (live && work === null) return <SignIn />
+  if (live && !work && remote.error)
+    return (
+      <main className="welcome">
+        <p role="alert">{remote.error}</p>
+        <button onClick={remote.refresh}>Retry</button>
+      </main>
+    )
   if (error)
     return (
       <main className="welcome">
@@ -210,7 +223,16 @@ export default function Workspace() {
     )
 
   const machine = inside && work.machines.find((m) => m.name === inside.machine)
-  const hosted = machine ? work.services.filter((s) => s.machine === machine.name) : []
+  const hosted = machine
+    ? work.services
+        .filter((s) => s.machine === machine.name)
+        .map((s) => ({
+          ...s,
+          locked:
+            !!machine.job &&
+            !(machine.job.failed && machine.job.action === "install" && machine.job.service === s.name),
+        }))
+    : []
   const adding = inside?.service === "new"
   const service = adding ? undefined : hosted.find((s) => s.name === inside?.service)
   const missing =
@@ -218,27 +240,55 @@ export default function Workspace() {
   const base = machine && `/machines/${machine.name}`
 
   const close = () => setAsk(undefined)
+  function mutate(action: string, service?: string, confirm?: string, kind?: Kind) {
+    if (!machine || !base) return
+    if (
+      machine.job &&
+      action !== "apply" &&
+      action !== "retry" &&
+      !(machine.job.failed && (action === "remove" || action === "delete"))
+    )
+      return
+    close()
+    void remote.submit(
+      { action, machine: machine.name, revision: machine.revision, service, confirm, kind },
+      () => {
+        if (action === "delete") go("/machines")
+        if (action === "remove" || action === "install") go(base + "/services")
+      },
+    )
+  }
   const update = (s: Service, phase: Service["phase"], text: string) =>
     setWork((w) => w && record(w, { ...s, phase, changed: Date.now() }, text, Date.now()))
   const actions: Actions = {
     ask: setAsk,
-    start: (s) => update(s, "Starting", s.phase === "Running" ? "Restarting" : "Starting"),
-    stop: (s) => update(s, "Stopped", "Stopped"),
+    start: (s) =>
+      live
+        ? mutate(s.phase === "Stopped" ? "start" : "restart", s.name)
+        : update(s, "Starting", s.phase === "Running" ? "Restarting" : "Starting"),
+    stop: (s) => (live ? mutate("stop", s.name) : update(s, "Stopped", "Stopped")),
   }
 
   function install(kind: Kind, name: string) {
     if (!work || !machine) return
     const now = Date.now()
+    if (live) return mutate("install", name, undefined, kind)
     const { version } = catalog[kind]
     const created: Service = { machine: machine.name, kind, name, version, phase: "Starting", changed: now }
     setWork(record(work, created, "Installing", now))
     go(`/machines/${machine.name}/services`)
   }
 
-  function confirm() {
+  function confirm(input: string) {
     if (!work || !ask) return
     const now = Date.now()
     close()
+    if (live) {
+      if (ask.kind === "remove-machine") return mutate("delete", undefined, input)
+      if (ask.kind === "remove") return mutate("remove", ask.service.name, input)
+      if (ask.kind === "rehearse" || ask.kind === "apply") return mutate(ask.kind, ask.service.name)
+      return
+    }
     switch (ask.kind) {
       case "reset":
       case "empty":
@@ -298,7 +348,7 @@ export default function Workspace() {
         <a className="wordmark" href="/">
           <img alt="Innkeep" src="/innkeep.svg" width="112" height="28" />
         </a>
-        <button className="search" onClick={() => setAsk({ kind: "search" })}>
+        <button aria-label="Search workspace" className="search" onClick={() => setAsk({ kind: "search" })}>
           <Icon name="search" size={16} />
           <span>Search</span>
           <kbd>⌘K</kbd>
@@ -320,7 +370,7 @@ export default function Workspace() {
                     <option key={m.name}>{m.name}</option>
                   ))}
                 </select>
-                <Status value={machineState(hosted)} />
+                <Status value={hostState(machine, hosted)} />
               </label>
             </>
           )}
@@ -333,14 +383,41 @@ export default function Workspace() {
           ))}
         </nav>
         <a className="sandbox" href="/settings">
-          <Icon name="sandbox" />
+          <Icon name={live ? "settings" : "sandbox"} />
           <span>
-            Sandbox
-            <small>{work.connected ? "Sample data, no charges" : "No account connected"}</small>
+            {live ? "Account" : "Sandbox"}
+            <small>
+              {live ? work.email : work.connected ? "Sample data, no charges" : "No account connected"}
+            </small>
           </span>
         </a>
       </aside>
       <main id="content" tabIndex={-1}>
+        {remote.error && (
+          <div className="notice" role="alert">
+            {remote.error}
+            <button onClick={remote.refresh}>Refresh</button>
+          </div>
+        )}
+        {remote.pending && (
+          <p className="notice" role="status">
+            Submitting…
+          </p>
+        )}
+        {machine && machine.job && (
+          <div className="notice" role="status">
+            {machine.job.failed
+              ? machine.job.action === "rehearse"
+                ? "Upgrade recovery requires attention. Further changes are locked."
+                : "The last action failed. Check your Boxd account before retrying."
+              : hosted.some((s) => s.phase === "Awaiting approval")
+                ? "Review the upgrade on the service page."
+                : "Machine job in progress · " + machine.job.action}
+            {machine.job.action !== "rehearse" && (
+              <button onClick={() => mutate("retry")}>{machine.job.failed ? "Retry" : "Check job"}</button>
+            )}
+          </div>
+        )}
         {unavailable && <p className="notice">Storage is unavailable. Refreshing clears your changes.</p>}
         {machine && service && (
           <a className="crumb" href={`${base}/services`}>
@@ -369,7 +446,7 @@ export default function Workspace() {
                 <h1>{capital(inside.tab)}</h1>
               </div>
               {inside.tab === "usage" ? (
-                <Charts services={hosted} vcpu={machine.vcpu} />
+                <Charts remote={machine.remote} services={hosted} vcpu={machine.vcpu} />
               ) : (
                 <Events scoped events={work.activity.filter((e) => e.machine === machine.name)} />
               )}
@@ -383,7 +460,41 @@ export default function Workspace() {
             <Events events={work.activity} />
           </>
         ) : route.page === "settings" ? (
-          <Settings work={work} ask={setAsk} />
+          live ? (
+            <>
+              <div className="heading">
+                <h1>Settings</h1>
+              </div>
+              <section>
+                <h2>Account</h2>
+                <div>
+                  <p className="account-email">{work.email}</p>
+                  <div className="actions">
+                    <button onClick={() => remote.submit({}, () => location.replace("/machines"), "logout")}>
+                      Sign out
+                    </button>
+                  </div>
+                </div>
+              </section>
+              <section>
+                <h2>Boxd</h2>
+                <div>
+                  <p>
+                    {work.connected
+                      ? "Permanently linked. You can replace the key for this account."
+                      : "Connect Boxd before creating a machine."}
+                  </p>
+                  <div className="actions">
+                    <button onClick={() => setAsk({ kind: "connect" })}>
+                      {work.connected ? "Replace key" : "Connect Boxd"}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </>
+          ) : (
+            <Settings work={work} ask={setAsk} />
+          )
         ) : (
           <Machines work={work} ask={setAsk} />
         )}
@@ -395,18 +506,28 @@ export default function Workspace() {
           machines={work.machines}
           close={close}
           save={(m) => {
+            if (live) {
+              close()
+              void remote.submit({ action: "create", ...m }, () => go("/machines/" + m.name + "/services"))
+              return
+            }
             setWork(changeMachine(work, m, Date.now()))
             go(`/machines/${m.name}/services`)
           }}
         />
+      ) : live && ask?.kind === "connect" ? (
+        <Dialog title={work.connected ? "Replace Boxd key" : "Connect Boxd"} close={close}>
+          <Connect connected={work.connected} close={close} />
+        </Dialog>
       ) : ask ? (
         <Confirm ask={ask} close={close} confirm={confirm} />
       ) : (
         adding &&
-        machine && (
+        machine &&
+        !machine.job && (
           <AddService
             machine={machine}
-            names={work.services.map((s) => s.name)}
+            names={(live ? hosted : work.services).map((s) => s.name)}
             close={() => go(`${base}/services`)}
             save={install}
           />

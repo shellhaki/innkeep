@@ -1,0 +1,203 @@
+import { openKey } from "./keys"
+import { catalog, listMachines } from "@innkeep/drivers"
+import { connect, type Host, type App } from "@innkeep/db"
+import { z } from "zod"
+import { browser } from "./login"
+import { serviceKind } from "./catalog"
+
+const name = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$/)
+  .refine((x) => x !== "new")
+const target = { machine: name, revision: z.uuid() }
+export const command = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("create"),
+    name,
+    vcpu: z.literal([1, 2, 4, 8]),
+    region: z.enum(["Frankfurt", "New York"]),
+  }),
+  z.strictObject({ ...target, action: z.literal("install"), service: name, kind: serviceKind }),
+  z.strictObject({
+    ...target,
+    action: z.enum(["start", "stop", "restart", "rehearse", "apply"]),
+    service: name,
+  }),
+  z.strictObject({ ...target, action: z.literal("delete"), confirm: name }),
+  z.strictObject({ ...target, action: z.literal("remove"), service: name, confirm: name }),
+  z.strictObject({ ...target, action: z.literal("retry") }),
+])
+export type Operation = { user: string; id: string; revision: string }
+export const version = (image: string) => image.split("@")[0]!.split(":").at(-1)!
+
+export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { action: "create" }>) {
+  if (input.machine !== h.name || h.revision !== input.revision) return false
+  const { action } = input
+  if (action === "retry") {
+    if (!h.job || (h.job.action === "rehearse" && h.job.failed)) return false
+    if (!h.job.failed) return true
+    delete h.job.failed
+  } else if (
+    h.job?.failed &&
+    h.job.action === "create" &&
+    action === "delete" &&
+    !h.services.length &&
+    input.confirm === h.name
+  ) {
+    h.job = { action }
+  } else if (
+    h.job?.failed &&
+    h.job.action === "install" &&
+    action === "remove" &&
+    input.service === h.job.service &&
+    input.confirm === input.service
+  ) {
+    h.job = { action, service: input.service }
+  } else if (h.job || !h.remote || action === "apply") return false
+  else if (action === "delete") {
+    if (h.services.length || input.confirm !== h.name) return false
+    h.job = { action }
+  } else {
+    const service = input.service
+    const current = h.services.find((s) => s.name === service)
+    if (action === "install") {
+      if (current) return false
+      const used = new Set(h.services.map((s) => s.slot))
+      let slot = 1
+      while (used.has(slot)) slot++
+      if (slot > 9999) return false
+      h.services.push({
+        name: service,
+        kind: input.kind,
+        slot,
+        phase: "Starting",
+        version: version(catalog[input.kind].targetImage),
+        changed: Date.now(),
+      })
+    } else {
+      if (!current) return false
+      if (action === "remove" && input.confirm !== service) return false
+      if (action === "rehearse") {
+        if (
+          !["Running", "Restored"].includes(current.phase) ||
+          current.version !== version(catalog[current.kind].previousImage)
+        )
+          return false
+        current.phase = "Rehearsing"
+      }
+      if (action === "start" && current.phase !== "Stopped") return false
+      if (action === "restart" && !["Running", "Restored"].includes(current.phase)) return false
+    }
+    h.job = { action, service }
+  }
+  h.revision = crypto.randomUUID()
+  return true
+}
+
+function visible(s: App, machine: string) {
+  const { slot, url, ...app } = s
+  return { ...app, machine, ...(url && ["Running", "Restored"].includes(s.phase) ? { url } : {}) }
+}
+browser.get("/workspace", async (c) => {
+  const user = c.get("userId")
+  const db = await connect(c.env.DB.connectionString)
+  try {
+    const connected = !!(await db.read(user))
+    const hosts = await db.hosts(user).list()
+    return c.json({
+      connected,
+      email: c.get("email"),
+      machines: hosts.map(({ name, region, vcpu, revision, job, remote }) => ({
+        name,
+        region,
+        vcpu,
+        revision,
+        job,
+        remote,
+      })),
+      services: hosts.flatMap((h) => h.services.map((s) => visible(s, h.name))),
+      activity: await db.hosts(user).events(),
+    })
+  } finally {
+    await db.close()
+  }
+})
+
+browser.get("/inventory", async (c) => {
+  const user = c.get("userId")
+  const db = await connect(c.env.DB.connectionString)
+  const { key, hosts } = await (async () => ({
+    key: await db.read(user),
+    hosts: await db.hosts(user).list(),
+  }))().finally(db.close)
+  if (!key || !hosts.length) return c.json({})
+  const machines = await listMachines(await openKey(c.env.KEYRING, user, key)).catch(() => null)
+  if (!machines) return c.body(null, 502)
+  return c.json(
+    Object.fromEntries(
+      hosts
+        .filter((h) => h.remote)
+        .map((h) => [h.remote, machines.find((m) => m.id === h.remote)?.status ?? "missing"]),
+    ),
+  )
+})
+
+browser.post("/workspace", async (c) => {
+  const parsed = command.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return c.body(null, 400)
+  const input = parsed.data
+  const user = c.get("userId")
+  const db = await connect(c.env.DB.connectionString)
+  let h: Host | undefined
+  try {
+    const hosts = db.hosts(user)
+    if (input.action === "create") {
+      h = await hosts.create(input)
+      if (!h) return c.body(null, 409)
+    } else {
+      h = (await hosts.list()).find((m) => m.name === input.machine)
+      if (!h) return c.body(null, 404)
+      if (input.action === "apply") {
+        const s = h.services.find((app) => app.name === input.service)
+        if (
+          h.revision !== input.revision ||
+          h.job?.action !== "rehearse" ||
+          h.job.service !== input.service ||
+          s?.phase !== "Awaiting approval" ||
+          Date.now() >= s.changed + 86400000
+        )
+          return c.body(null, 409)
+        const job = await c.env.HOSTS.get(h.revision)
+        await job.sendEvent({ type: "confirm", payload: { revision: h.revision } })
+        return c.body(null, 202)
+      }
+      if (!reserve(h, input)) return c.body(null, 409)
+      if (h.revision !== input.revision && !(await hosts.write(h, input.revision))) return c.body(null, 409)
+    }
+  } finally {
+    await db.close()
+  }
+  const { id, revision } = h
+  try {
+    await c.env.HOSTS.create({ id: revision, params: { user, id, revision } })
+  } catch {
+    const existing = await c.env.HOSTS.get(revision)
+      .then((x) => x.status())
+      .catch(() => null)
+    if (!existing || ["errored", "terminated"].includes(existing.status)) return c.body(null, 503)
+  }
+  return c.body(null, 202)
+})
+
+browser.post("/metrics/:machine/ticket", async (c) => {
+  const machine = c.req.param("machine")
+  const db = await connect(c.env.DB.connectionString)
+  const hosts = await db.hosts(c.get("userId")).list().finally(db.close)
+  if (!hosts.some((h) => h.remote === machine)) return c.body(null, 404)
+  return c.env.METRICS.getByName(machine).fetch("https://metrics/ticket", {
+    method: "POST",
+    headers: { "X-Innkeep-Ticket": c.req.header("X-Innkeep-Ticket") ?? "" },
+  })
+})
+
+export { browser }

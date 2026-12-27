@@ -1,3 +1,4 @@
+import { slotInfo, scopedCompose } from "./slot"
 import { catalog, type ServiceKind } from "./catalog"
 import { Boxd } from "@boxd-sh/sdk/web"
 
@@ -14,12 +15,17 @@ export function serviceDriver(apiKey: string, serviceId: string, app: ServiceKin
 
   async function find() {
     const list = await machines.list({ region: "all", labels: { innkeep: serviceId } })
-    if (list.unavailable.length || list.elsewhere.length || list.length > 1) throw new Error("Ambiguous inventory")
+    if (list.unavailable.length || list.elsewhere.length || list.length > 1)
+      throw new Error("Ambiguous inventory")
     const machine = list[0]
-    if (machine && (
-      machine.labels.innkeep !== serviceId || machine.name !== name ||
-      machine.shared || !machine.networking.isolated
-    )) throw new Error("Unexpected service machine")
+    if (
+      machine &&
+      (machine.labels.innkeep !== serviceId ||
+        machine.name !== name ||
+        machine.shared ||
+        !machine.networking.isolated)
+    )
+      throw new Error("Unexpected service machine")
     return machine
   }
 
@@ -31,35 +37,124 @@ export function serviceDriver(apiKey: string, serviceId: string, app: ServiceKin
 
   async function privateProxy(id: string) {
     const routes = await machines.proxies.list(id)
-    if (routes.length !== 1 || !routes[0]?.isDefault || !routes[0].auth ||
-      routes[0].authSetting !== "on" || routes[0].port !== port) throw new Error("Unsafe proxy")
+    if (
+      routes.length !== 1 ||
+      !routes[0]?.isDefault ||
+      !routes[0].auth ||
+      routes[0].authSetting !== "on" ||
+      routes[0].port !== port
+    )
+      throw new Error("Unsafe proxy")
+  }
+
+  async function routes(id: string) {
+    const all = await machines.proxies.list(id)
+    if (
+      !all.some((r) => r.isDefault && r.port === 65534) ||
+      all.some((r) => !r.auth || r.authSetting !== "on")
+    )
+      throw new Error("Unsafe route")
+    return all
+  }
+
+  async function endpoint(id: string, slot: number) {
+    const { project, port } = slotInfo(slot)
+    const route = (await routes(id)).find((r) => r.name === project)
+    if (
+      !route ||
+      route.port !== port ||
+      route.machineId !== id ||
+      !/^[-a-z0-9.]+\.boxd\.sh$/.test(route.domain)
+    )
+      throw new Error("Missing private proxy")
+    return "https://" + route.domain
   }
 
   return {
-    async allocate() {
+    async policy(id: string, always: boolean) {
+      await owned(id)
+      if (!always) await machines.setIdleIgnoreOutbound(id, true)
+      await machines.setAutoHibernateTimeout(id, always ? 0 : 900)
+    },
+    async install(id: string, slot: number, compose: string) {
+      const { dir, project, port } = slotInfo(slot)
+      await owned(id)
+      const all = await routes(id)
+      if (!all.some((r) => r.name === project))
+        await machines.proxies.create(id, project, port, { auth: "on" })
+      const origin = await endpoint(id, slot)
+      if (!(await machines.exec(id, { command: ["mkdir", "-p", dir] })).success)
+        throw new Error("Setup failed")
+      await machines.files.upload(id, dir + "/compose.yaml", scopedCompose(app, slot, compose))
+      await machines.files.upload(id, dir + "/.env", "ORIGIN=" + origin + "\n")
+      if (!(await machines.exec(id, { command: launch.replace("/home/boxd/innkeep", dir) })).success)
+        throw new Error("Launch failed")
+    },
+    async control(id: string, slot: number, action: "start" | "stop" | "restart" | "remove") {
+      await owned(id)
+      const { dir, project } = slotInfo(slot)
+      if (action === "remove") {
+        const proxy = (await machines.proxies.list(id)).find((r) => r.name === project)
+        if (proxy) await machines.proxies.delete(id, project)
+        const command = `set -e
+if test -f ${dir}/compose.yaml; then
+ cd ${dir}
+ flock -w 3 launch.lock docker compose down --volumes
+fi
+rm -rf -- ${dir}`
+        if (!(await machines.exec(id, { command })).success) throw new Error("Removal failed")
+        return
+      }
+      if (action !== "stop") await endpoint(id, slot)
+      const args = ["docker", "compose", "--project-directory", dir, action]
+      if (!(await machines.exec(id, { command: args })).success) throw new Error("Service command failed")
+    },
+    async checkSlot(id: string, slot: number) {
+      await owned(id)
+      const origin = await endpoint(id, slot)
+      const url = "http://127.0.0.1:" + slotInfo(slot).port + path
+      const result = await machines.exec(id, { command: ["curl", "-fsS", "--max-time", "3", url] })
+      if (!result.success || !ready(result.stdout)) throw new Error("Not ready")
+      return origin
+    },
+    async allocate(size?: { vcpu: number; region: string }) {
       const existing = await find()
       if (existing) return existing.id
       const limit = await orgs.getMachineLimit()
       if (limit.vmCount >= limit.maxVms) throw new Error("Machine limit reached")
       const machine = await machines.create({
-        name, isolated: true, shared: false, labels: { innkeep: serviceId },
-        config: { autoSuspendTimeout: 0, idleIgnoreOutbound: !keepAwake }, deleteAfter: 3600,
+        name,
+        isolated: true,
+        shared: false,
+        labels: { innkeep: serviceId },
+        ...(size ? { region: size.region === "New York" ? "nyc" : "fra" } : {}),
+        config: {
+          ...(size ? { vcpu: size.vcpu } : {}),
+          autoSuspendTimeout: 0,
+          idleIgnoreOutbound: !keepAwake,
+        },
+        deleteAfter: 3600,
       })
       return machine.id
     },
-    async secure(id: string) {
+    async secure(id: string, empty = false) {
       await owned(id)
       await machines.waitUntilReady(id)
       await machines.setAutoHibernateTimeout(id, 0)
       await machines.proxies.setAuth(id, "on")
-      await machines.proxies.setPort(id, port)
+      await machines.proxies.setPort(id, empty ? 65534 : port)
+      if (empty) {
+        await routes(id)
+        return
+      }
       await privateProxy(id)
     },
     async start(id: string, compose: string) {
       const machine = await owned(id)
       await privateProxy(id)
       const origin = new URL(machine.access.url)
-      if (origin.protocol !== "https:" || !origin.hostname.endsWith(".boxd.sh")) throw new Error("Unexpected origin")
+      if (origin.protocol !== "https:" || !origin.hostname.endsWith(".boxd.sh"))
+        throw new Error("Unexpected origin")
       const dir = await machines.exec(id, { command: ["mkdir", "-p", "/home/boxd/innkeep"] })
       if (!dir.success) throw new Error("Setup failed")
       await machines.files.upload(id, "/home/boxd/innkeep/compose.yaml", compose)
@@ -91,7 +186,8 @@ tr -d '\n' < token | sha256sum`,
       await machines.files.upload(id, path + "/config/main.mjs", source)
       await machines.files.upload(id, path + "/compose.yaml", compose)
       const result = await machines.exec(id, {
-        command: "cd /home/boxd/innkeep/metrics && (flock -n 9 && docker compose up -d) 9>launch.lock </dev/null >launch.log 2>&1 &",
+        command:
+          "cd /home/boxd/innkeep/metrics && (flock -n 9 && docker compose up -d) 9>launch.lock </dev/null >launch.log 2>&1 &",
       })
       if (!result.success) throw new Error("Collector launch failed")
       return hash
@@ -107,7 +203,7 @@ tr -d '\n' < token | sha256sum`,
     async destroy(id: string) {
       const list = await machines.list({ region: "all" })
       if (list.unavailable.length || list.elsewhere.length) throw new Error("Incomplete inventory")
-      if (!list.some(item => item.id === id)) return
+      if (!list.some((item) => item.id === id)) return
       await owned(id)
       await machines.delete(id)
       if (await find()) throw new Error("Deletion pending")

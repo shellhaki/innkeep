@@ -1,3 +1,4 @@
+import { live } from "./live"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Icon } from "./icons"
 import {
@@ -14,7 +15,15 @@ import {
 } from "./model"
 import { AppIcon, servicePath, type Ask } from "./service"
 
-function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function Dialog({
+  title,
+  children,
+  close,
+}: {
+  title: string
+  children: ReactNode
+  close: () => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current!
@@ -100,6 +109,7 @@ export function NewMachine({
           if (!taken && validName(name)) save({ name, region, vcpu })
         }}
       >
+        {live && <p>This creates a real machine billed to your linked Boxd account.</p>}
         <NameField label="Name" value={name} change={setName} taken={taken} />
         <fieldset className="options">
           <legend>Size</legend>
@@ -232,7 +242,7 @@ export function Search({ work, close }: { work: Workspace; close: () => void }) 
             </li>
           ))}
           {services.map((s) => (
-            <li key={s.name}>
+            <li key={servicePath(s)}>
               <a href={servicePath(s)} onClick={close}>
                 <img src={"/" + catalog[s.kind].icon} alt="" width="18" height="18" />
                 {s.name}
@@ -281,7 +291,7 @@ function copy(ask: Confirmable): { title: string; text: string; button: string; 
     case "rehearse":
       return {
         title: `Test ${catalog[ask.service.kind].version} on a copy`,
-        text: "The service pauses briefly while it’s copied. You’ll have 24 hours to approve the upgrade once it passes.",
+        text: "All services on this machine pause briefly while the test copy is created. The copy uses a machine slot and may cost credits. You’ll have 24 hours to approve the upgrade once it passes.",
         button: "Start test",
       }
     case "apply":
@@ -306,7 +316,7 @@ export function Confirm({
 }: {
   ask: Confirmable
   close: () => void
-  confirm: () => void
+  confirm: (input: string) => void
 }) {
   const [input, setInput] = useState("")
   const { title, text, button, type } = copy(ask)
@@ -315,7 +325,7 @@ export function Confirm({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (!type || input === type) confirm()
+          if (!type || input === type) confirm(input)
         }}
       >
         <p>{text}</p>

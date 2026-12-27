@@ -1,0 +1,116 @@
+import { expect, it, vi, afterEach } from "vitest"
+import { connect } from "@innkeep/db"
+import { boxdIdentity } from "@innkeep/drivers"
+import api from "./index"
+
+vi.mock("@innkeep/drivers", async (original) => ({
+  ...(await original<typeof import("@innkeep/drivers")>()),
+  boxdIdentity: vi.fn(),
+}))
+
+const url = process.env.INNKEEP_TEST_DATABASE_URL
+const create = vi.fn()
+const env = {
+  DB: { connectionString: url! },
+  SERVICE_SECRET: "s".repeat(32),
+  KEYRING: JSON.stringify({ active: 1, keys: { 1: btoa("a".repeat(32)) } }),
+  RESEND_API_KEY: "mail-test",
+  EMAIL_FROM: "test@example.test",
+  HOSTS: { create },
+  METRICS: { getByName: vi.fn(() => ({ fetch: async () => new Response(null, { status: 204 }) })) },
+}
+const request = (path: string, cookie = "", body?: object, method = body ? "POST" : "GET") =>
+  api.request(
+    "/browser/" + path,
+    {
+      method,
+      headers: { Cookie: cookie, "Content-Type": "application/json", "X-Client-IP": crypto.randomUUID() },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    },
+    env,
+  )
+async function login() {
+  const email = crypto.randomUUID() + "@example.test"
+  let code = ""
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (address: string, init: RequestInit) => {
+      expect(address).toBe("https://api.resend.com/emails")
+      const message = JSON.parse(String(init.body))
+      expect(message.to).toEqual([email])
+      code = message.text.match(/\d{6}/)[0]
+      return new Response()
+    }),
+  )
+  const sent = await request("code", "", { email })
+  expect(sent.status).toBe(204)
+  expect(await sent.text()).toBe("")
+  const result = await request("verify", "", { email, code })
+  expect(result.status).toBe(204)
+  const header = result.headers.get("Set-Cookie")!
+  expect(header).toContain("HttpOnly")
+  expect(header).toContain("Secure")
+  expect(header).toMatch(/SameSite=Strict/i)
+  expect((await request("verify", "", { email, code })).status).toBe(401)
+  return header.split(";")[0]!
+}
+afterEach(() => vi.unstubAllGlobals())
+it.skipIf(!url)(
+  "signs in before linking, isolates two users, protects every command and invalidates sign-out",
+  async () => {
+    const owner = await login()
+    const other = await login()
+    const link = { apiKey: "bxd_fake", confirm: true }
+    expect((await request("workspace")).status).toBe(401)
+    expect((await request("boxd", "", link, "PUT")).status).toBe(401)
+    expect((await request("workspace", owner)).status).toBe(200)
+    expect(await (await request("workspace", owner)).json()).toMatchObject({ connected: false, machines: [] })
+    const machine = { action: "create", name: "server", region: "Frankfurt", vcpu: 1 }
+    expect((await request("workspace", owner, machine)).status).toBe(409)
+    vi.mocked(boxdIdentity).mockResolvedValue(crypto.randomUUID())
+    expect((await request("boxd", owner, { ...link, confirm: false }, "PUT")).status).toBe(400)
+    expect((await request("boxd", owner, link, "PUT")).status).toBe(204)
+    expect((await request("boxd", other, link, "PUT")).status).toBe(409)
+    vi.mocked(boxdIdentity).mockResolvedValue(crypto.randomUUID())
+    expect((await request("boxd", owner, link, "PUT")).status).toBe(409)
+    expect((await request("workspace", owner, { ...machine, vcpu: 1.5 })).status).toBe(400)
+    expect((await request("workspace", owner, machine)).status).toBe(202)
+    expect((await request("workspace", owner, machine)).status).toBe(409)
+    expect(create).toHaveBeenCalledTimes(1)
+    const { user } = create.mock.calls[0]![0].params
+    const db = await connect(url!)
+    const hosts = db.hosts(user)
+    const host = (await hosts.list())[0]!
+    host.remote = crypto.randomUUID()
+    host.job = null
+    await hosts.write(host, host.revision)
+    const target = { machine: "server", revision: host.revision }
+    const install = { ...target, action: "install", service: "notes", kind: "memos" }
+    for (const body of [
+      install,
+      { ...target, action: "delete", confirm: "server" },
+      { ...target, action: "remove", service: "notes", confirm: "notes" },
+      ...["start", "stop", "restart", "rehearse", "apply"].map((action) => ({
+        ...target,
+        action,
+        service: "notes",
+      })),
+      { ...target, action: "retry" },
+    ]) {
+      expect((await request("workspace", other, body)).status).toBe(404)
+    }
+    expect((await request("metrics/" + host.remote + "/ticket", other, {})).status).toBe(404)
+    expect(env.METRICS.getByName).not.toHaveBeenCalled()
+    expect((await request("metrics/" + host.remote + "/ticket", owner, {})).status).toBe(204)
+    const race = await Promise.all([
+      request("workspace", owner, install),
+      request("workspace", owner, install),
+    ])
+    expect(race.map((r) => r.status).sort()).toEqual([202, 409])
+    expect((await hosts.list())[0]!.services).toHaveLength(1)
+    expect(JSON.stringify(await db.read(user))).not.toContain(link.apiKey)
+    await db.close()
+    expect((await request("logout", owner, {})).status).toBe(204)
+    expect((await request("workspace", owner)).status).toBe(401)
+  },
+)

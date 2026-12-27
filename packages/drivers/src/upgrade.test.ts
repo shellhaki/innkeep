@@ -74,3 +74,15 @@ it("refuses a copy whose ownership label changed", async () => {
   await expect(driver().destroy()).rejects.toThrow()
   expect(client.machines.delete).not.toHaveBeenCalled()
 })
+
+it("uses only the selected service volume for shared-machine recovery", async () => {
+  const driver = upgradeDriver("fake", { serviceId, machineId, upgradeId, slot: 2 })
+  await driver.save()
+  await driver.checkpointReady()
+  await driver.restore()
+  const commands = client.machines.exec.mock.calls.map(([, input]) => input.command).join("\n")
+  expect(commands).toContain("ikapp2_data")
+  expect(commands).toContain("cd /home/boxd/innkeep/ikapp2 ")
+  expect(commands).not.toContain("ikapp1")
+  expect(commands).toContain("docker compose down --volumes")
+})

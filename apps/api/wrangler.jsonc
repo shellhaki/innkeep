@@ -3,6 +3,7 @@
   "main": "src/worker.ts",
   "rules": [{ "type": "Text", "globs": ["**/*.yaml", "**/*.txt"], "fallthrough": true }],
   "workflows": [
+    { "name": "innkeep-hosts", "binding": "HOSTS", "class_name": "ManageHost" },
     { "name": "innkeep-provision", "binding": "PROVISION", "class_name": "ProvisionService" },
     { "name": "innkeep-upgrade", "binding": "UPGRADE", "class_name": "UpgradeService" }
   ],
