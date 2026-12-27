@@ -1,0 +1,144 @@
+import { DurableObject } from "cloudflare:workers"
+import { connect } from "@innkeep/db"
+import {
+  classify,
+  scopedCompose,
+  serviceDriver,
+  terminal,
+  upgradeDriver,
+  catalog,
+  type Failure,
+} from "@innkeep/drivers"
+import type { Operation } from "./hosts"
+import type { Bindings } from "./index"
+import { openKey } from "./keys"
+import { templates } from "./templates"
+import { upgradeTasks, type UpgradeTask } from "./upgrade-plan"
+import collector from "../generated/collector.txt"
+import collectorCompose from "../../collector/compose.yaml"
+
+export type HostTask =
+  | "allocate"
+  | "secure"
+  | "collector"
+  | "wait for sample"
+  | "retain"
+  | "idle"
+  | "delete empty host"
+  | "forget metrics"
+  | "launch"
+  | "start"
+  | "stop"
+  | "restart"
+  | "remove"
+  | "health"
+  | "sleep policy"
+export type Result = { ok: true; value: string } | { ok: false; failure: Failure; terminal: boolean }
+
+/**
+ * Runs one attempt of one workflow step.
+ *
+ * Every attempt of a Workflow instance shares a single allowance of 50 external requests on Workers Free.
+ * One call to this object is its own invocation, so a long job never runs out part-way through.
+ */
+export class Runner extends DurableObject<Bindings> {
+  async run(operation: Operation, task: HostTask | UpgradeTask): Promise<Result> {
+    try {
+      return { ok: true, value: (await this.attempt(operation, task)) ?? "ok" }
+    } catch (error) {
+      const failure = task === "wait for sample" ? "sample" : classify(error)
+      console.error("Step failed", task, failure, error instanceof Error ? error.name : "")
+      return { ok: false, failure, terminal: terminal(failure) }
+    }
+  }
+
+  private async attempt({ user, id, revision }: Operation, task: HostTask | UpgradeTask) {
+    const db = await connect(this.env.DB.connectionString)
+    const { host, key } = await (async () => ({
+      host: (await db.hosts(user).list()).find((h) => h.id === id && h.revision === revision),
+      key: await db.read(user),
+    }))().finally(db.close)
+    if (!host?.job || !key) throw new Error("Inactive operation")
+    const { remote, job } = host
+    const app = host.services.find((s) => s.name === job.service)
+    const apiKey = await openKey(this.env.KEYRING, user, key)
+    const driver = serviceDriver(apiKey, id, app?.kind)
+    const machine = () => {
+      if (!remote) throw new Error("Service machine missing")
+      return remote
+    }
+    const service = () => {
+      if (!app) throw new Error("Missing service")
+      return app
+    }
+    const metrics = async (path: string, init?: RequestInit) => {
+      const result = await this.env.METRICS.getByName(machine()).fetch("https://metrics/" + path, init)
+      if (!result.ok) throw new Error("Metrics unavailable")
+    }
+    const control = (action: "start" | "stop" | "restart") =>
+      driver.control(machine(), service().slot, action)
+
+    const tasks: Record<HostTask, () => Promise<string | void>> = {
+      allocate: async () => (host.remote = await driver.allocate(host)),
+      secure: () => driver.secure(machine(), true),
+      collector: async () => {
+        const endpoint = new URL(
+          "/metrics/" + encodeURIComponent(machine()) + "/samples",
+          this.env.METRICS_ORIGIN,
+        )
+        if (endpoint.protocol !== "https:") throw new Error("Invalid collector endpoint")
+        const hash = await driver.collector(machine(), endpoint.href, collectorCompose, collector)
+        await metrics("collector", { method: "PUT", body: hash })
+      },
+      "wait for sample": () => metrics("ready"),
+      retain: () => driver.retain(machine()),
+      idle: () => driver.policy(machine(), false),
+      "delete empty host": async () => {
+        if (host.services.length) throw new Error("Occupied host")
+        await (remote ? driver.destroy(remote) : driver.cleanup())
+      },
+      "forget metrics": async () => {
+        if (remote) await metrics("reset", { method: "DELETE" })
+      },
+      launch: () => driver.install(machine(), service().slot, templates[service().kind]),
+      start: () => control("start"),
+      stop: () => control("stop"),
+      restart: () => control("restart"),
+      remove: async () => {
+        // The machine may have been deleted on Boxd, which already removed the service.
+        if (!(await driver.gone(machine()))) await driver.control(machine(), service().slot, "remove")
+      },
+      health: () => driver.checkSlot(machine(), service().slot),
+      "sleep policy": async () => {
+        if (job.action === "remove" && (await driver.gone(machine()))) return
+        const awake = host.services.some((s) => {
+          if (s.name !== job.service) return s.phase !== "Stopped" && catalog[s.kind].keepAwake
+          return job.action !== "stop" && job.action !== "remove" && catalog[s.kind].keepAwake
+        })
+        await driver.policy(machine(), awake)
+      },
+    }
+
+    let value: string | void
+    if (Object.hasOwn(tasks, task)) value = await tasks[task as HostTask]()
+    else {
+      const { kind, slot } = service()
+      const target = { serviceId: id, machineId: machine(), upgradeId: revision, slot }
+      value = await upgradeTasks[task as UpgradeTask](
+        upgradeDriver(apiKey, target, kind),
+        scopedCompose(kind, slot, templates[kind]),
+      )
+    }
+
+    const log = await connect(this.env.DB.connectionString)
+    try {
+      // Keep the machine id at once, so a later failure never hides a running machine.
+      if (task === "allocate" && !(await log.hosts(user).write(host, revision)))
+        throw new Error("Stale operation")
+      await log.hosts(user).log(host, "Completed · " + task)
+    } finally {
+      await log.close()
+    }
+    return value
+  }
+}

@@ -23,4 +23,5 @@ export async function boxdIdentity(apiKey: string) {
   if (!userId) throw new Error("Boxd account unavailable")
   return userId
 }
+export { classify, failures, terminal, type Failure } from "./errors"
 export { scopedCompose } from "./slot"

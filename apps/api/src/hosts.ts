@@ -1,7 +1,8 @@
 import { openKey } from "./keys"
-import { catalog, listMachines } from "@innkeep/drivers"
+import { catalog, failures, listMachines } from "@innkeep/drivers"
 import { connect, type Host, type App } from "@innkeep/db"
 import { z } from "zod"
+import type { Bindings } from "./index"
 import { browser } from "./login"
 import { serviceKind } from "./catalog"
 
@@ -37,6 +38,7 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
     if (!h.job || (h.job.action === "rehearse" && h.job.failed)) return false
     if (!h.job.failed) return true
     delete h.job.failed
+    delete h.job.reason
   } else if (
     h.job?.failed &&
     h.job.action === "create" &&
@@ -98,12 +100,33 @@ function visible(s: App, machine: string) {
   const { slot, url, ...app } = s
   return { ...app, machine, ...(url && ["Running", "Restored"].includes(s.phase) ? { url } : {}) }
 }
+type Hosts = ReturnType<Awaited<ReturnType<typeof connect>>["hosts"]>
+
+/** A job whose workflow died without recording a result would otherwise stay locked forever. */
+async function settled(env: Bindings, hosts: Hosts) {
+  const list = await hosts.list()
+  let changed = false
+  await Promise.all(
+    list
+      .filter((h) => h.job && !h.job.failed)
+      .map(async (h) => {
+        // An unknown instance may still be on its way, so only a confirmed end counts.
+        const status = await env.HOSTS.get(h.revision)
+          .then((job) => job.status())
+          .catch(() => null)
+        if (!status || !["errored", "terminated"].includes(status.status)) return
+        if (await hosts.fail(h.id, h.revision, failures.interrupted)) changed = true
+      }),
+  )
+  return changed ? hosts.list() : list
+}
+
 browser.get("/workspace", async (c) => {
   const user = c.get("userId")
   const db = await connect(c.env.DB.connectionString)
   try {
     const connected = !!(await db.read(user))
-    const hosts = await db.hosts(user).list()
+    const hosts = await settled(c.env, db.hosts(user))
     return c.json({
       connected,
       email: c.get("email"),
@@ -155,7 +178,7 @@ browser.post("/workspace", async (c) => {
       h = await hosts.create(input)
       if (!h) return c.body(null, 409)
     } else {
-      h = (await hosts.list()).find((m) => m.name === input.machine)
+      h = (await settled(c.env, hosts)).find((m) => m.name === input.machine)
       if (!h) return c.body(null, 404)
       if (input.action === "apply") {
         const s = h.services.find((app) => app.name === input.service)
@@ -184,7 +207,11 @@ browser.post("/workspace", async (c) => {
     const existing = await c.env.HOSTS.get(revision)
       .then((x) => x.status())
       .catch(() => null)
-    if (!existing || ["errored", "terminated"].includes(existing.status)) return c.body(null, 503)
+    if (!existing || ["errored", "terminated"].includes(existing.status)) {
+      const failed = await connect(c.env.DB.connectionString)
+      await failed.hosts(user).fail(id, revision, failures.interrupted).finally(failed.close)
+      return c.body(null, 503)
+    }
   }
   return c.body(null, 202)
 })

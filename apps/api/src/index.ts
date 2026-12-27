@@ -12,6 +12,7 @@ import { openKey, seal } from "./keys"
 
 export type Bindings = {
   HOSTS: Workflow<import("./hosts").Operation>
+  RUNNER: DurableObjectNamespace<import("./runner").Runner>
   METRICS: DurableObjectNamespace
   METRICS_ORIGIN?: string
   PROVISION: Workflow<import("./workflow").Provision>

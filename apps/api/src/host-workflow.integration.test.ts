@@ -1,12 +1,21 @@
 import { expect, it, vi } from "vitest"
 import { connect } from "@innkeep/db"
-import { serviceDriver, upgradeDriver } from "@innkeep/drivers"
+import { failures, serviceDriver, upgradeDriver } from "@innkeep/drivers"
 import { ManageHost } from "./host-workflow"
+import { Runner } from "./runner"
 import { reserve, type Operation } from "./hosts"
 import { seal } from "./keys"
+import { NonRetryableError } from "cloudflare:workflows"
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers"
 
+vi.mock("cloudflare:workflows", () => ({ NonRetryableError: class extends Error {} }))
 vi.mock("cloudflare:workers", () => ({
+  DurableObject: class {
+    constructor(
+      public ctx: unknown,
+      public env: unknown,
+    ) {}
+  },
   WorkflowEntrypoint: class {
     constructor(
       public ctx: unknown,
@@ -32,11 +41,29 @@ it.skipIf(!url)(
     const remote = crypto.randomUUID()
     const KEYRING = JSON.stringify({ active: 1, keys: { 1: btoa("a".repeat(32)) } })
     const metrics = vi.fn(async () => new Response(null, { status: 204 }))
+    let connections = 0
     const env = {
-      DB: { connectionString: url! },
+      DB: {
+        get connectionString() {
+          connections++
+          return url!
+        },
+      },
       KEYRING,
       METRICS_ORIGIN: "https://example.test",
       METRICS: { getByName: () => ({ fetch: metrics }) },
+      RUNNER: {
+        getByName: () => ({
+          async run(...args: Parameters<Runner["run"]>) {
+            // Each call is a separate Worker invocation with its own request allowance.
+            const before = connections
+            const runner = new Runner({} as DurableObjectState, env as unknown as import("./index").Bindings)
+            const result = await runner.run(...args)
+            connections = before
+            return result
+          },
+        }),
+      },
     }
     const workflow = new ManageHost({} as ExecutionContext, env as unknown as import("./index").Bindings)
     const driver = {
@@ -49,15 +76,27 @@ it.skipIf(!url)(
       checkSlot: vi.fn(async () => "https://example.boxd.sh"),
       control: vi.fn(),
       destroy: vi.fn(),
+      gone: vi.fn(async () => false),
     }
     vi.mocked(serviceDriver).mockReturnValue(driver as unknown as ReturnType<typeof serviceDriver>)
     const step = {
-      do: async (_name: string, ...args: Array<unknown>) => (args.at(-1) as () => Promise<unknown>)(),
+      async do(_name: string, ...args: Array<unknown>) {
+        const task = args.at(-1) as () => Promise<unknown>
+        const { retries } = (args.length > 1 ? args[0] : {}) as { retries?: { limit: number } }
+        for (let left = retries?.limit ?? 0; ; left--) {
+          try {
+            return await task()
+          } catch (error) {
+            if (!left || error instanceof NonRetryableError) throw error
+          }
+        }
+      },
     } as unknown as WorkflowStep
     const hosts = db.hosts(user)
     const read = async () => (await hosts.list())[0]!
     async function execute() {
       const { id, revision } = await read()
+      connections = 0
       await workflow.run({ payload: { id, user, revision } } as WorkflowEvent<Operation>, step)
     }
     async function submit(change: object) {
@@ -72,13 +111,31 @@ it.skipIf(!url)(
     try {
       await db.save(user, await seal(KEYRING, user, "fake"))
       await hosts.create({ name: "dev", region: "Frankfurt", vcpu: 2 })
-      await execute()
+      driver.allocate.mockRejectedValueOnce(new Error("Machine limit reached"))
+      await expect(execute()).rejects.toThrow()
+      expect((await read()).job).toMatchObject({ failed: true, reason: failures.limit })
+      expect(driver.allocate).toHaveBeenCalledTimes(1)
+      driver.retain.mockRejectedValue(new Error("bxd_secret"))
+      await expect(submit({ action: "retry" })).rejects.toThrow()
+      expect(await read()).toMatchObject({ remote, job: { failed: true, reason: failures.unknown } })
+      driver.retain.mockReset()
+      driver.allocate.mockClear()
+      metrics.mockClear()
+      expect(await submit({ action: "retry" })).toBe(true)
+      expect((await read()).job).toBeNull()
       expect((await read()).remote).toBe(remote)
       expect(metrics).toHaveBeenCalledTimes(2)
       expect(await submit({ action: "install", kind: "n8n", service: "flow" })).toBe(true)
-      driver.checkSlot.mockRejectedValueOnce(new Error("unhealthy"))
+      driver.checkSlot.mockRejectedValue(new Error("Not ready"))
       await expect(submit({ action: "install", kind: "memos", service: "notes" })).rejects.toThrow()
-      expect((await read()).job?.failed).toBe(true)
+      expect(driver.checkSlot.mock.calls.length).toBeGreaterThan(40)
+      expect(connections).toBeLessThan(5)
+      expect(await read()).toMatchObject({
+        services: [{ phase: "Running" }, { phase: "Failed" }],
+        job: { failed: true, reason: failures.health },
+      })
+      driver.checkSlot.mockReset()
+      driver.checkSlot.mockResolvedValue("https://example.boxd.sh")
       expect(await submit({ action: "retry" })).toBe(true)
       expect((await read()).services.map((s) => s.slot)).toEqual([1, 2])
       const before = await read()
@@ -131,7 +188,10 @@ it.skipIf(!url)(
       expect(driver.policy).toHaveBeenLastCalledWith(remote, false)
       expect((await read()).services[0]?.name).toBe("notes")
       expect(driver.destroy).not.toHaveBeenCalled()
+      driver.gone.mockResolvedValue(true)
+      driver.control.mockClear()
       expect(await submit({ action: "remove", service: "notes", confirm: "notes" })).toBe(true)
+      expect(driver.control).not.toHaveBeenCalled()
       expect(await submit({ action: "delete", confirm: "dev" })).toBe(true)
       expect(driver.destroy).toHaveBeenCalledExactlyOnceWith(remote)
       expect(driver.allocate).toHaveBeenCalledTimes(1)

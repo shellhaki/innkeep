@@ -1,6 +1,6 @@
 import { expect, it, vi, afterEach } from "vitest"
-import { connect } from "@innkeep/db"
-import { boxdIdentity } from "@innkeep/drivers"
+import { connect, type Host } from "@innkeep/db"
+import { boxdIdentity, failures } from "@innkeep/drivers"
 import api from "./index"
 
 vi.mock("@innkeep/drivers", async (original) => ({
@@ -10,13 +10,14 @@ vi.mock("@innkeep/drivers", async (original) => ({
 
 const url = process.env.INNKEEP_TEST_DATABASE_URL
 const create = vi.fn()
+const status = vi.fn(async () => ({ status: "running" }))
 const env = {
   DB: { connectionString: url! },
   SERVICE_SECRET: "s".repeat(32),
   KEYRING: JSON.stringify({ active: 1, keys: { 1: btoa("a".repeat(32)) } }),
   RESEND_API_KEY: "mail-test",
   EMAIL_FROM: "test@example.test",
-  HOSTS: { create },
+  HOSTS: { create, get: async () => ({ status }) },
   METRICS: { getByName: vi.fn(() => ({ fetch: async () => new Response(null, { status: 204 }) })) },
 }
 const request = (path: string, cookie = "", body?: object, method = body ? "POST" : "GET") =>
@@ -77,6 +78,29 @@ it.skipIf(!url)(
     expect((await request("workspace", owner, machine)).status).toBe(202)
     expect((await request("workspace", owner, machine)).status).toBe(409)
     expect(create).toHaveBeenCalledTimes(1)
+    const first = async () => {
+      const body = (await (await request("workspace", owner)).json()) as { machines: Host[] }
+      return body.machines[0]!
+    }
+    const job = async () => (await first()).job
+    expect(await job()).toEqual({ action: "create" })
+    status.mockRejectedValueOnce(new Error("not found"))
+    expect(await job()).toEqual({ action: "create" })
+    status.mockResolvedValueOnce({ status: "errored" })
+    expect(await job()).toMatchObject({ failed: true, reason: failures.interrupted })
+    const dead = await first()
+    const retry = { action: "retry", machine: "server", revision: dead.revision }
+    expect((await request("workspace", other, retry)).status).toBe(404)
+    expect((await request("workspace", owner, retry)).status).toBe(202)
+    expect(create.mock.calls[1]![0].id).not.toBe(dead.revision)
+    status.mockRejectedValueOnce(new Error("not found"))
+    create.mockRejectedValueOnce(new Error("unavailable"))
+    expect((await request("workspace", other, { ...machine, name: "none" })).status).toBe(409)
+    status.mockResolvedValueOnce({ status: "errored" })
+    const again = await first()
+    status.mockRejectedValueOnce(new Error("not found"))
+    expect((await request("workspace", owner, { ...retry, revision: again.revision })).status).toBe(503)
+    expect(await job()).toMatchObject({ failed: true })
     const { user } = create.mock.calls[0]![0].params
     const db = await connect(url!)
     const hosts = db.hosts(user)

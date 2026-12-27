@@ -41,8 +41,34 @@ it("rejects unregistered senders, validates samples and fans out the same stored
   expect((await a.send({ ...sample, memoryBytes: 100 })).status).toBe(400)
   expect((await a.send()).status).toBe(204)
   expect((await a.ready()).status).toBe(204)
-  for (const socket of a.sockets) expect(socket.send).toHaveBeenCalledExactlyOnceWith(a.storage.get("latest"))
+  for (const socket of a.sockets) expect(socket.send).toHaveBeenCalledExactlyOnceWith(JSON.stringify((a.storage.get("history") as unknown[])[0]))
   expect(a.storage.get("collector")).toBe(await digest(token))
+})
+
+it("replays only the last five minutes when a viewer connects", async () => {
+  vi.useFakeTimers()
+  const server = { serializeAttachment: vi.fn(), send: vi.fn() }
+  vi.stubGlobal("WebSocketPair", class {
+    0 = {}
+    1 = server
+  })
+  vi.stubGlobal("Response", class {
+    status: number
+    constructor(_: unknown, options: ResponseInit) { this.status = options.status ?? 200 }
+  })
+  const a = setup()
+  await a.register()
+  await a.send({ ...sample, cpuPercent: 99 })
+  vi.advanceTimersByTime(3600000)
+  expect((await a.ready()).status).toBe(503)
+  for (let i = 0; i < 70; i++) {
+    await a.send({ ...sample, cpuPercent: i })
+    vi.advanceTimersByTime(5000)
+  }
+  await a.ticket()
+  expect((await a.live()).status).toBe(101)
+  const sent = server.send.mock.calls.map(([message]) => JSON.parse(message).cpuPercent)
+  expect(sent).toEqual(Array.from({ length: 60 }, (_, i) => i + 10))
 })
 
 it("expires tickets after 30 seconds even when the object is recreated", async () => {

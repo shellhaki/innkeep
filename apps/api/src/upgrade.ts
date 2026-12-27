@@ -5,7 +5,7 @@ import { templates } from "./templates"
 import { serviceKind } from "./catalog"
 import type { Bindings } from "./index"
 import { openKey } from "./keys"
-import { upgradePlan } from "./upgrade-plan"
+import { upgradePlan, upgradeTasks } from "./upgrade-plan"
 
 export type Upgrade = { userId: string; serviceId: string; upgradeId: string; kind: ServiceKind }
 
@@ -15,7 +15,7 @@ export class UpgradeService extends WorkflowEntrypoint<Bindings, Upgrade> {
     const kind = serviceKind.parse(event.payload.kind)
     const dbUrl = this.env.DB.connectionString
     await upgradePlan(
-      (name, action) => step.do(name, {
+      name => step.do(name, {
         retries: { limit: /^(check|start|wait)/.test(name) ? 40 : 3, delay: "5 seconds", backoff: "constant" },
         timeout: "3 minutes",
       }, async () => {
@@ -30,7 +30,7 @@ export class UpgradeService extends WorkflowEntrypoint<Bindings, Upgrade> {
           const services = db.services(userId)
           const label = upgradeId + "/" + name
           await services.progress(serviceId, label, false)
-          await action(driver)
+          await upgradeTasks[name](driver, templates[kind])
           await services.progress(serviceId, label, true)
         } catch {
           throw new Error("Upgrade step failed")
@@ -52,7 +52,6 @@ export class UpgradeService extends WorkflowEntrypoint<Bindings, Upgrade> {
         }).catch(() => null)
         return event?.payload.upgradeId === upgradeId
       },
-      templates[kind],
     )
   }
 }

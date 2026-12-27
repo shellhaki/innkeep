@@ -13,11 +13,20 @@ export async function digest(value: string) {
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("")
 }
 
+// Five minutes of five-second samples, so charts open with their history.
+const points = 60
+const span = 330000
+
 export class Metrics {
   private readonly ctx: DurableObjectState
 
   constructor(ctx: DurableObjectState) {
     this.ctx = ctx
+  }
+
+  private history() {
+    const since = Date.now() - span
+    return (this.ctx.storage.kv.get<Array<{ at: number }>>("history") ?? []).filter((s) => s.at > since)
   }
 
   async fetch(request: Request) {
@@ -31,12 +40,12 @@ export class Metrics {
     if (path === "/collector" && request.method === "PUT") {
       const hash = credential.safeParse(await request.text())
       if (!hash.success) return new Response(null, { status: 400 })
-      if (hash.data !== kv.get("collector")) kv.delete("latest")
+      if (hash.data !== kv.get("collector")) kv.delete("history")
       kv.put("collector", hash.data)
       return new Response(null, { status: 204 })
     }
     if (path === "/ready" && request.method === "GET") {
-      return new Response(null, { status: kv.get("latest") ? 204 : 503 })
+      return new Response(null, { status: this.history().length ? 204 : 503 })
     }
     if (path === "/ticket" && request.method === "POST") {
       const token = credential.safeParse(request.headers.get("X-Innkeep-Ticket"))
@@ -59,8 +68,9 @@ export class Metrics {
       }
       const input = sample.safeParse(await request.json().catch(() => null))
       if (!input.success) return new Response(null, { status: 400 })
-      const message = JSON.stringify({ ...input.data, at: Date.now() })
-      kv.put("latest", message)
+      const point = { ...input.data, at: Date.now() }
+      kv.put("history", [...this.history(), point].slice(-points))
+      const message = JSON.stringify(point)
       for (const socket of this.ctx.getWebSockets()) {
         try {
           socket.send(message)
@@ -84,8 +94,7 @@ export class Metrics {
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
     server.serializeAttachment({ connectedAt: Date.now() })
-    const latest = kv.get<string>("latest")
-    if (latest) server.send(latest)
+    for (const point of this.history()) server.send(JSON.stringify(point))
     return new Response(null, {
       status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": "innkeep.v1" },
     })

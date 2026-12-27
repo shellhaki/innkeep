@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { upgradePlan } from "./upgrade-plan"
+import { upgradePlan, upgradeTasks } from "./upgrade-plan"
 
 const steps = [
   "capacity", "fork", "restrict fork", "pull on fork", "start fork", "check fork", "validate live", "stop live",
@@ -25,16 +25,17 @@ async function scenario(failure = "", approve = true, transient = "") {
     async restore() { data = saved },
     async destroy() { fork = false },
   }
-  await upgradePlan(async (name, action) => {
+  await upgradePlan(async name => {
+    const action = upgradeTasks[name]
     calls.push(name)
     if (name === "start live") data = "changed"
     if (name === failure) throw new Error("permanent")
     if (name === transient) {
-      await action(driver)
+      await action(driver, "compose")
       retries++
     }
-    await action(driver)
-  }, async state => { states.push(state) }, async () => approve, "compose")
+    await action(driver, "compose")
+  }, async state => { states.push(state) }, async () => approve)
   return { calls, data, paused, fork, states, retries }
 }
 

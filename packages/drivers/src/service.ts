@@ -70,7 +70,14 @@ export function serviceDriver(apiKey: string, serviceId: string, app: ServiceKin
     return "https://" + route.domain
   }
 
+  async function gone(id: string) {
+    const list = await machines.list({ region: "all" })
+    if (list.unavailable.length || list.elsewhere.length) throw new Error("Incomplete inventory")
+    return !list.some((item) => item.id === id)
+  }
+
   return {
+    gone,
     async policy(id: string, always: boolean) {
       await owned(id)
       if (!always) await machines.setIdleIgnoreOutbound(id, true)
@@ -139,7 +146,8 @@ rm -rf -- ${dir}`
     },
     async secure(id: string, empty = false) {
       await owned(id)
-      await machines.waitUntilReady(id)
+      // Workers Free allows 50 requests per invocation, so poll slowly.
+      await machines.waitUntilReady(id, { timeout: 60_000, pollInterval: 3000 })
       await machines.setAutoHibernateTimeout(id, 0)
       await machines.proxies.setAuth(id, "on")
       await machines.proxies.setPort(id, empty ? 65534 : port)
@@ -201,9 +209,7 @@ tr -d '\n' < token | sha256sum`,
       await machines.setDeleteAfter(id, 0)
     },
     async destroy(id: string) {
-      const list = await machines.list({ region: "all" })
-      if (list.unavailable.length || list.elsewhere.length) throw new Error("Incomplete inventory")
-      if (!list.some((item) => item.id === id)) return
+      if (await gone(id)) return
       await owned(id)
       await machines.delete(id)
       if (await find()) throw new Error("Deletion pending")

@@ -1,13 +1,11 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers"
+import { NonRetryableError } from "cloudflare:workflows"
 import { connect, type Host } from "@innkeep/db"
-import { catalog, serviceDriver, scopedCompose, upgradeDriver } from "@innkeep/drivers"
+import { catalog, failures, type Failure } from "@innkeep/drivers"
 import { type Operation, version } from "./hosts"
 import type { Bindings } from "./index"
-import { openKey } from "./keys"
-import { templates } from "./templates"
-import { upgradePlan } from "./upgrade-plan"
-import collector from "../generated/collector.txt"
-import collectorCompose from "../../collector/compose.yaml"
+import type { HostTask } from "./runner"
+import { upgradePlan, type UpgradeTask } from "./upgrade-plan"
 
 export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
   async run(event: WorkflowEvent<Operation>, step: WorkflowStep) {
@@ -22,7 +20,7 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
         await db.close()
       }
     }
-    const run = (name: string, task: (key: string) => Promise<string | void>) =>
+    const run = (name: HostTask | UpgradeTask) =>
       step.do(
         name,
         {
@@ -34,21 +32,10 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
           timeout: "3 minutes",
         },
         async () => {
-          try {
-            const db = await connect(this.env.DB.connectionString)
-            const key = await db.read(user).finally(db.close)
-            if (!key) throw new Error()
-            const current = await load()
-            const result = (await task(await openKey(this.env.KEYRING, user, key))) ?? "ok"
-            const log = await connect(this.env.DB.connectionString)
-            await log
-              .hosts(user)
-              .log(current, "Completed · " + name)
-              .finally(log.close)
-            return result
-          } catch {
-            throw new Error("Machine operation failed")
-          }
+          const result = await this.env.RUNNER.getByName(id).run({ user, id, revision }, name)
+          if (result.ok) return result.value
+          const message = "Step failed: " + result.failure
+          throw result.terminal ? new NonRetryableError(message) : new Error(message)
         },
       )
     const h = await step.do("read reservation", load)
@@ -66,14 +53,11 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
           await db.close()
         }
       })
-    const driver = (key: string) => serviceDriver(key, id, s?.kind)
     if (job.action === "rehearse" && s && h.remote) {
-      const machineId = h.remote
       await upgradePlan(
-        (name, task) =>
-          run(name, (key) =>
-            task(upgradeDriver(key, { serviceId: id, machineId, upgradeId: revision, slot: s.slot }, s.kind)),
-          ).then(() => undefined),
+        async (name) => {
+          await run(name)
+        },
         async (state) => {
           s.changed = await step.do("time " + state, async () => Date.now())
           s.phase =
@@ -99,82 +83,52 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
             .catch(() => null)
           return reply?.payload.revision === revision
         },
-        scopedCompose(s.kind, s.slot, templates[s.kind]),
       )
       return
     }
     try {
       if (job.action === "create") {
-        const remote = await run("allocate", (key) => driver(key).allocate(h))
-        h.remote = remote
-        await run("secure", (key) => driver(key).secure(remote, true))
+        h.remote = await run("allocate")
+        await run("secure")
         if (this.env.METRICS_ORIGIN) {
-          const endpoint = new URL(
-            "/metrics/" + encodeURIComponent(remote) + "/samples",
-            this.env.METRICS_ORIGIN,
-          )
-          if (endpoint.protocol !== "https:") throw new Error("Invalid collector endpoint")
-          await run("collector", async (key) => {
-            const hash = await driver(key).collector(remote, endpoint.href, collectorCompose, collector)
-            const registered = await this.env.METRICS.getByName(remote).fetch("https://metrics/collector", {
-              method: "PUT",
-              body: hash,
-            })
-            if (!registered.ok) throw new Error()
-          })
-          await run("wait for sample", async () => {
-            if (!(await this.env.METRICS.getByName(remote).fetch("https://metrics/ready")).ok)
-              throw new Error()
-          })
+          await run("collector")
+          await run("wait for sample")
         }
-        await run("retain", (key) => driver(key).retain(remote))
-        await run("idle", (key) => driver(key).policy(remote, false))
+        await run("retain")
+        await run("idle")
+      } else if (job.action === "delete") {
+        await run("delete empty host")
+        await run("forget metrics")
+        await step.do("forget host", async () => {
+          const db = await connect(this.env.DB.connectionString)
+          try {
+            await db.hosts(user).log(h, "Machine deleted")
+            await db.hosts(user).remove(h)
+          } finally {
+            await db.close()
+          }
+        })
+        return
       } else {
-        const remote = h.remote
-        if (job.action === "delete") {
-          if (h.services.length) throw new Error("Occupied host")
-          await run("delete empty host", (key) =>
-            remote ? driver(key).destroy(remote) : driver(key).cleanup(),
-          )
-          await step.do("forget host", async () => {
-            if (remote) {
-              const reset = await this.env.METRICS.getByName(remote).fetch("https://metrics/reset", {
-                method: "DELETE",
-              })
-              if (!reset.ok) throw new Error("Metrics cleanup failed")
-            }
-            const db = await connect(this.env.DB.connectionString)
-            try {
-              await db.hosts(user).log(h, "Machine deleted")
-              await db.hosts(user).remove(h)
-            } finally {
-              await db.close()
-            }
-          })
-          return
-        }
-        if (!remote || !s) throw new Error("Missing host or service")
-        const action = job.action
-        if (action === "install")
-          await run("launch", (key) => driver(key).install(remote, s.slot, templates[s.kind]))
-        else if (action !== "rehearse")
-          await run(action, (key) => driver(key).control(remote, s.slot, action))
-        if (action === "remove") h.services = h.services.filter((x) => x.slot !== s.slot)
-        else if (action === "stop") s.phase = "Stopped"
+        if (!s || job.action === "rehearse") throw new Error("Missing service")
+        await run(job.action === "install" ? "launch" : job.action)
+        if (job.action === "remove") h.services = h.services.filter((x) => x.slot !== s.slot)
+        else if (job.action === "stop") s.phase = "Stopped"
         else {
-          s.url = await run("health", (key) => driver(key).checkSlot(remote, s.slot))
+          s.url = await run("health")
           s.phase = "Running"
         }
         s.changed = await step.do("changed", async () => Date.now())
-        const always = h.services.some((x) => x.phase !== "Stopped" && catalog[x.kind].keepAwake)
-        await run("sleep policy", (key) => driver(key).policy(remote, always))
+        await run("sleep policy")
       }
-    } catch {
-      h.services = (await step.do("read failure", load)).services
-      const failed = h.services.find((app) => app.name === job.service)
-      if (failed && job.action === "install") failed.phase = "Failed"
-      await record(job.action + " failed", false, true)
-      throw new Error("Machine operation failed")
+    } catch (error) {
+      const code = error instanceof Error ? /Step failed: (\w+)/.exec(error.message)?.[1] : undefined
+      const reason = code && Object.hasOwn(failures, code) ? failures[code as Failure] : failures.unknown
+      await step.do("record failure", async () => {
+        const db = await connect(this.env.DB.connectionString)
+        await db.hosts(user).fail(id, revision, reason).finally(db.close)
+      })
+      throw new Error(reason)
     }
     await record(
       {

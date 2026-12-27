@@ -21,6 +21,7 @@ export type Job = {
   action: "create" | "delete" | "install" | "start" | "stop" | "restart" | "remove" | "rehearse"
   service?: string
   failed?: boolean
+  reason?: string
 }
 export type Host = {
   id: string
@@ -70,6 +71,21 @@ export function hosts(db: Client, user: string) {
         `UPDATE hosts SET revision=$4,remote=$5,services=$6,job=$7
  WHERE user_id=$1 AND id=$2 AND revision=$3`,
         [user, h.id, expected, h.revision, h.remote, JSON.stringify(h.services), h.job],
+      )
+      return result.rowCount === 1
+    },
+    /** Marks an unfinished job as failed. A finished or already failed job is left alone. */
+    async fail(id: string, revision: string, reason: string) {
+      const h = (await this.list()).find((host) => host.id === id && host.revision === revision)
+      if (!h?.job || h.job.failed) return false
+      const { action, service } = h.job
+      await this.log(h, action + " failed")
+      const app = h.services.find((s) => s.name === service)
+      if (app && (action === "install" || action === "rehearse")) app.phase = "Failed"
+      const result = await db.query(
+        `UPDATE hosts SET services=$4,job=$5
+ WHERE user_id=$1 AND id=$2 AND revision=$3 AND job IS NOT NULL AND NOT job ? 'failed'`,
+        [user, id, revision, JSON.stringify(h.services), { ...h.job, failed: true, reason }],
       )
       return result.rowCount === 1
     },

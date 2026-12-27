@@ -7,8 +7,15 @@
     { "name": "innkeep-provision", "binding": "PROVISION", "class_name": "ProvisionService" },
     { "name": "innkeep-upgrade", "binding": "UPGRADE", "class_name": "UpgradeService" }
   ],
-  "durable_objects": { "bindings": [{ "name": "METRICS", "class_name": "Metrics" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Metrics"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "METRICS", "class_name": "Metrics" },
+      { "name": "RUNNER", "class_name": "Runner" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Metrics"] },
+    { "tag": "v2", "new_sqlite_classes": ["Runner"] }
+  ],
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
