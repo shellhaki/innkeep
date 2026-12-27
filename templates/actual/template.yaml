@@ -1,0 +1,11 @@
+title: Actual Budget
+label: actual
+icon: actual.webp
+category: Business and finance
+description: "Plan spending with a shared server password. Bank sync needs a provider."
+minimum_mb: 4096
+setup: machine
+health: { status: UP }
+keep_awake: true
+health_path: /health
+memory_mb: 241

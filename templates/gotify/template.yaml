@@ -1,0 +1,13 @@
+title: Gotify
+label: gotify
+icon: gotify.webp
+category: Communication and publishing
+description: "Receive push notifications from your apps and scripts."
+minimum_mb: 4096
+setup: machine
+health: { health: green }
+keep_awake: true
+health_path: /health
+memory_mb: 31
+admin: { username: "admin", password: ADMIN_PASSWORD }
+secrets: [ADMIN_PASSWORD]

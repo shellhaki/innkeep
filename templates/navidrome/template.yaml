@@ -1,0 +1,11 @@
+title: Navidrome
+label: navidrome
+icon: navidrome.webp
+category: Media
+description: "Stream music from a library you supply in the music volume."
+minimum_mb: 4096
+setup: machine
+health: { text: "." }
+keep_awake: true
+health_path: /ping
+memory_mb: 20

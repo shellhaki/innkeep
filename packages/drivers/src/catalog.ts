@@ -9,7 +9,15 @@ function release(kind: ServiceKind) {
     ...cards[kind],
     ...r,
     access: r.access as "owner" | "public",
-    ready: (body: string) => (key === "text" ? body.trim() === value : JSON.parse(body)[key] === value),
+    ready(body: string) {
+      if (key === "text") return body.trim() === value
+      if (key === "contains") return typeof value === "string" && body.includes(value)
+      try {
+        return JSON.parse(body)?.[key] === value
+      } catch {
+        return false
+      }
+    },
   }
 }
 export const catalog = Object.fromEntries(

@@ -1,0 +1,11 @@
+title: Beszel
+label: beszel
+icon: beszel.svg
+category: Monitoring and analytics
+description: "Monitor servers with your own Beszel agents. Email alerts need SMTP."
+minimum_mb: 4096
+setup: { path: /api/beszel/first-run, pending: firstRun }
+health: { message: "API is healthy." }
+keep_awake: true
+health_path: /api/health
+memory_mb: 15

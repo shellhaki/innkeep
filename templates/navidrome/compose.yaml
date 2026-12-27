@@ -1,0 +1,13 @@
+name: innkeep
+services:
+  navidrome:
+    image: deluan/navidrome:0.66.0@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f
+    restart: unless-stopped
+    ports:
+      - "4533:4533"
+    volumes:
+      - data:/data
+      - music:/music
+volumes:
+  data:
+  music:

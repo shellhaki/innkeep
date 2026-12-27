@@ -15,7 +15,7 @@ const categories = [
   "Personal utilities",
 ]
 const word = z.string().regex(/^[a-z][a-z0-9-]*$/)
-const image = z.string().regex(/^[a-z0-9./_-]+:\d+\.\d+(\.\d+)?[-.\w]*@sha256:[a-f0-9]{64}$/)
+const image = z.string().regex(/^[a-z0-9./_-]+:v?\d+\.\d+(\.\d+)?[-.\w]*@sha256:[a-f0-9]{64}$/)
 const positive = z.number().int().positive()
 const metadata = z.strictObject({
   title: z.string().min(1),
@@ -26,7 +26,7 @@ const metadata = z.strictObject({
   keep_awake: z.boolean(),
   minimum_mb: positive,
   memory_mb: positive.nullable(),
-  health_path: z.string().regex(/^\/[\w/-]*$/),
+  health_path: z.string().regex(/^\/[\w/.-]*$/),
   health: z.record(word, z.union([z.string(), z.boolean()])),
   setup: z.union([
     z.enum(["machine", "socket", "private"]),
@@ -45,7 +45,7 @@ const metadata = z.strictObject({
 // Allow only the Compose features used here. In particular no mounts outside the project.
 const compose = z.strictObject({
   name: z.literal("innkeep"),
-  volumes: z.record(word, z.null()),
+  volumes: z.record(word, z.null()).default({}),
   services: z.record(
     word,
     z.strictObject({
