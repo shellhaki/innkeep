@@ -127,10 +127,15 @@ it.skipIf(!url)(
       expect(cookie).not.toContain("Domain=")
       expect((await visit("/", { headers: { Cookie: cookie.split(";")[0]! } })).status).toBe(200)
       expect(new Headers(upstream.mock.calls[0]![1].headers).get("authorization")).toBe("Bearer bxd_fake")
+      const headers = { Cookie: cookie.split(";")[0]!, Origin: "https://" + free, Upgrade: "websocket" }
+      expect((await visit("/", { headers })).status).toBe(200)
+      expect(new Headers(upstream.mock.calls.at(-1)![1].headers).get("Upgrade")).toBe("websocket")
+      expect((await visit("/", { headers: { ...headers, Origin: "https://other.test" } })).status).toBe(403)
+      expect(await (await visit("/", { headers: { ...headers, Cookie: "" } })).text()).toContain("from Innkeep again")
       h.services[0]!.published = true
       await hosts.write(h, h.revision)
       expect((await visit()).status).toBe(200)
-      expect(new Headers(upstream.mock.calls[1]![1].headers).has("authorization")).toBe(false)
+      expect(new Headers(upstream.mock.calls.at(-1)![1].headers).has("authorization")).toBe(false)
     } finally {
       await db.close()
     }

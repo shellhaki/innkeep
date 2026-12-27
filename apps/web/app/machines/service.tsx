@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from "react"
-import { Address, OpenApp, type SubmitChange } from "./address"
+import { useEffect, useState, useLayoutEffect, useRef } from "react"
+import { Address, Copy, OpenApp, type SubmitChange } from "./address"
 import { live } from "./live"
 import { Icon } from "./icons"
 import { sections, type Section, awake, busy, catalog, outdated, policy, type Kind, type Machine, type Service } from "./model"
@@ -41,7 +41,7 @@ export function Status({ value }: { value: string }) {
 export const servicePath = (s: Service) => `/machines/${s.machine}/services/${s.name}`
 
 function needsSetup(s: Service) {
-  return live && s.free && !s.published && (s.phase === "Running" || s.phase === "Restored")
+  return live && !s.ownerOnly && s.free && !s.published && (s.phase === "Running" || s.phase === "Restored")
 }
 
 export function ServiceRow({ service: s, ask, start, stop }: { service: Service } & Actions) {
@@ -124,6 +124,45 @@ function Upgrade({ service: s, ask }: { service: Service; ask: Actions["ask"] })
   )
 }
 
+function Credentials({ s }: { s: Service }) {
+  const [password, show] = useState("")
+  const [message, set] = useState("")
+  useEffect(() => {
+    if (!password) return
+    const hide = () => show("")
+    const timer = setTimeout(hide, 60000)
+    window.addEventListener("pagehide", hide)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("pagehide", hide)
+    }
+  }, [password])
+  async function reveal() {
+    set("Loading…")
+    try {
+      const response = await fetch("/api/credentials", {
+        method: "POST", cache: "no-store", redirect: "error",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ machine: s.machine, service: s.name }),
+      })
+      if (!response.ok) throw Error()
+      show((await response.json()).password)
+      set("")
+    } catch {
+      set("Password unavailable. Check that the machine and app are running.")
+    }
+  }
+  return <>
+    <p>Username <strong>{s.adminUsername}</strong>. Change the initial password after signing in.</p>
+    {password && <code style={{ overflowWrap: "anywhere", userSelect: "all" }}>{password}</code>}
+    <div className="actions">
+      {password ? <><button onClick={() => show("")}>Hide password</button><Copy value={password} /></> :
+        <button disabled={message === "Loading…"} onClick={reveal}>Show password</button>}
+    </div>
+    {message && <p role="status">{message}</p>}
+  </>
+}
+
 export function ServiceDetail({
   service: s,
   section,
@@ -186,13 +225,13 @@ export function ServiceDetail({
       {needsSetup(s) && (
         <section className="setup" aria-labelledby="setup-title">
           <div>
-            <h2 id="setup-title">{s.setupHint ? "Your admin account" : "Set up your admin account"}</h2>
-            <p>{s.setupHint ?? "Create the first administrator here before making the app public."}</p>
+            <h2 id="setup-title">{s.adminUsername ? "Your admin account" : "Set up your admin account"}</h2>
+            {s.adminUsername ? <Credentials key={servicePath(s)} s={s} /> : <p>Create the first administrator here before making the app public.</p>}
           </div>
-          <OpenApp s={s} label={s.setupHint ? "Open app" : "Set up admin account"} />
+          <OpenApp s={s} label={s.adminUsername ? "Open app" : "Set up admin account"} />
         </section>
       )}
-      {s.published && s.setupHint && <p className="hint">{s.setupHint}</p>}
+      {s.ownerOnly && <p className="hint">Private. Only you can open this app.</p>}
       <nav ref={bar} className="service-tabs" aria-label="Service">
         {sections.map((name) => (
           <a key={name} aria-current={section === name ? "page" : undefined}
@@ -214,6 +253,9 @@ export function ServiceDetail({
             <div className="body">
               <Upgrade service={s} ask={ask} />
             </div>
+          </Panel>}
+          {section === "settings" && s.adminUsername && !needsSetup(s) && <Panel title="Initial admin account">
+            <div className="body"><Credentials key={servicePath(s)} s={s} /></div>
           </Panel>}
           {section === "settings" && <Panel title="Danger zone" danger>
             <Row

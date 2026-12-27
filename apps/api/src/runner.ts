@@ -53,7 +53,7 @@ export class Runner extends DurableObject<Bindings> {
     try {
       const host = (await db.hosts(user).list()).find((h) => h.id === id)
       const app = host?.services.find((s) => s.free === watch)
-      if (!host || !app || app.published || app.phase === "Stopped" || host.job?.action === "remove")
+      if (!host || !app || catalog[app.kind].access === "owner" || app.published || app.phase === "Stopped" || host.job?.action === "remove")
         return "stop"
       if (host.job) return "wait"
       const key = await db.read(user)
@@ -99,7 +99,7 @@ export class Runner extends DurableObject<Bindings> {
       id,
       app?.kind,
       host.services
-        .filter((s) => s.published || (job.action === "publish" && s.name === job.service))
+        .filter((s) => catalog[s.kind].access !== "owner" && (s.published || (job.action === "publish" && s.name === job.service)))
         .map((s) => s.slot),
     )
     const machine = () => {

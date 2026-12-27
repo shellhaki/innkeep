@@ -29,7 +29,7 @@ const request = (path: string, cookie = "", body?: object, method = body ? "POST
     "/browser/" + path,
     {
       method,
-      headers: { Cookie: cookie, "Content-Type": "application/json", "X-Client-IP": crypto.randomUUID() },
+      headers: { Origin: "https://innkeep.tech", Cookie: cookie, "Content-Type": "application/json", "X-Client-IP": crypto.randomUUID() },
       ...(body ? { body: JSON.stringify(body) } : {}),
     },
     env,
@@ -159,6 +159,21 @@ it.skipIf(!url)(
     const open = { machine: "server", service: "notes", ticket: crypto.randomUUID() }
     expect((await request("open", other, open)).status).toBe(404)
     expect((await request("open", owner, open)).status).toBe(204)
+    const credentials = { machine: "server", service: "notes" }
+    expect((await request("credentials", owner, credentials)).status).toBe(404)
+    ready.services[0]!.kind = "umami"
+    await hosts.write(ready, ready.revision)
+    expect((await request("credentials", other, credentials)).status).toBe(404)
+    expect((await request("credentials", "", credentials)).status).toBe(401)
+    const password = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("a".repeat(64))
+    vi.mocked(serviceDriver).mockReturnValue({ password } as unknown as ReturnType<typeof serviceDriver>)
+    expect((await request("credentials", owner, credentials)).status).toBe(409)
+    const revealed = await request("credentials", owner, credentials)
+    expect(revealed.headers.get("Cache-Control")).toContain("no-store")
+    expect(await revealed.json()).toEqual({ password: "a".repeat(64) })
+    expect(password).toHaveBeenCalledWith(host.remote, 1)
+    ready.services[0]!.kind = "memos"
+    await hosts.write(ready, ready.revision)
     const logs = vi.fn(async () => ({ state: "ready", text: "hello" }))
     vi.mocked(serviceDriver).mockReturnValue({ logs } as unknown as ReturnType<typeof serviceDriver>)
     expect((await request("logs/server/notes/runtime")).status).toBe(401)

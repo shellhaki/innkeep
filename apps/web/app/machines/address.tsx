@@ -50,7 +50,7 @@ export function OpenApp({ s, label = "Open app" }: { s: Service; label?: string 
   )
 }
 
-function Copy({ value }: { value: string }) {
+export function Copy({ value }: { value: string }) {
   const [label, set] = useState("Copy")
   return (
     <button
@@ -91,7 +91,7 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
           <Row
             label={s.free}
             hint={
-              s.published
+              s.ownerOnly ? "Private. Only you can open this app." : s.published
                 ? "Free Innkeep address"
                 : "Only you can open setup. Create the app’s admin account to make this address public."
             }
@@ -132,7 +132,7 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
           hint={
             !s.customDomains
               ? "Custom domains aren’t available yet."
-              : !s.published
+              : !s.ownerOnly ? "Private. Only you can open this app." : s.published
                 ? "Finish setup first."
                 : !s.domains?.length
                   ? "No domains added. The first active domain becomes primary."

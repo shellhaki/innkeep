@@ -107,7 +107,7 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
     } else {
       if (!current) return false
       if ("domain" in input) {
-        if (!current.published || !["Running", "Restored"].includes(current.phase)) return false
+        if (catalog[current.kind].access === "owner" || !current.published || !["Running", "Restored"].includes(current.phase)) return false
         const domains = (current.domains ??= [])
         if (action === "bind") {
           if (domains.length >= 10 || domains.some((d) => d.name === input.domain)) return false
@@ -152,7 +152,8 @@ function visible(s: App, machine: string) {
   return {
     ...app,
     ...(reserved(s.name) ? { privateName: privateName(s) } : {}),
-    ...(catalog[s.kind].hint ? { setupHint: catalog[s.kind].hint.replace("{slot}", String(slot)) } : {}),
+    adminUsername: catalog[s.kind].admin?.username,
+    ownerOnly: catalog[s.kind].access === "owner",
     machine,
     domains: domains?.map(({ name, status }) => ({ name, status })),
     ...(s.free && url && ["Running", "Restored"].includes(s.phase) ? { url: "https://" + primary(s) } : {}),
@@ -199,7 +200,7 @@ browser.get("/workspace", async (c) => {
       services: hosts.flatMap((h) =>
         h.services.map((s) => ({
           ...visible(s, h.name),
-          customDomains: !!(c.env.CF_API_TOKEN && c.env.CF_ZONE_ID),
+          customDomains: catalog[s.kind].access !== "owner" && !!(c.env.CF_API_TOKEN && c.env.CF_ZONE_ID),
         })),
       ),
       activity: await db.hosts(user).events(),
@@ -327,6 +328,30 @@ browser.post("/metrics/:machine/ticket", async (c) => {
     method: "POST",
     headers: { "X-Innkeep-Ticket": c.req.header("X-Innkeep-Ticket") ?? "" },
   })
+})
+
+browser.post("/credentials", async (c) => {
+  c.header("Cache-Control", "no-store")
+  if (c.req.header("Origin") !== "https://innkeep.tech") return c.body(null, 403)
+  const input = z.strictObject({ machine: name, service: name }).safeParse(await c.req.json().catch(() => null))
+  if (!input.success) return c.body(null, 400)
+  const user = c.get("userId")
+  const db = await connect(c.env.DB.connectionString)
+  try {
+    const host = (await db.hosts(user).list()).find((h) => h.name === input.data.machine)
+    const app = host?.services.find((s) => s.name === input.data.service)
+    if (!host?.remote || !app || !catalog[app.kind].admin) return c.body(null, 404)
+    if (host.job || !["Running", "Restored"].includes(app.phase)) return c.body(null, 409)
+    const key = await db.read(user)
+    if (!key) return c.body(null, 404)
+    const driver = serviceDriver(await openKey(c.env, user, key), host.id, app.kind)
+    const password = await driver.password(host.remote, app.slot)
+    return password ? c.json({ password }) : c.body(null, 409)
+  } catch {
+    return c.body(null, 502)
+  } finally {
+    await db.close()
+  }
 })
 
 browser.post("/open", async (c) => {

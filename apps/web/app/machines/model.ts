@@ -32,7 +32,8 @@ export type Service = {
   free?:string
   published?:boolean
   privateName?: string
-  setupHint?: string
+  adminUsername?: string
+  ownerOnly?: boolean
   customDomains?:boolean
   domains?:{name:string;status:string}[]
   machine: string

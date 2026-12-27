@@ -8,6 +8,7 @@ function release(kind: ServiceKind) {
   return {
     ...cards[kind],
     ...r,
+    access: r.access as "owner" | "public",
     ready: (body: string) => (key === "text" ? body.trim() === value : JSON.parse(body)[key] === value),
   }
 }

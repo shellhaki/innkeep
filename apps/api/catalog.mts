@@ -29,7 +29,7 @@ const metadata = z.strictObject({
   health_path: z.string().regex(/^\/[\w/-]*$/),
   health: z.record(word, z.union([z.string(), z.boolean()])),
   setup: z.union([
-    z.enum(["machine", "socket"]),
+    z.enum(["machine", "socket", "private"]),
     z.strictObject({
       path: z.string().startsWith("/"),
       pending: z.string().regex(/^[a-zA-Z.]+$/),
@@ -39,7 +39,8 @@ const metadata = z.strictObject({
   secrets: z.array(z.string().regex(/^[A-Z_0-9]+$/)).default([]),
   legacy: z.boolean().default(false),
   rewrite_origin: z.boolean().default(false),
-  owner_hint: z.string().default(""),
+  access: z.enum(["public", "owner"]).default("public"),
+  admin: z.strictObject({ username: z.string().min(1), password: z.string() }).optional(),
 })
 // Allow only the Compose features used here. In particular no mounts outside the project.
 const compose = z.strictObject({
@@ -89,7 +90,9 @@ for (const name of readdirSync("templates").sort()) {
   else writeFileSync(asset, icon)
   const local = m.setup === "machine" ? await import("../../" + folder + "setup.ts") : {}
   if (m.setup === "machine") assert(local.probe)
-  assert(existsSync(folder + "admin.mts") || local.initialize)
+  assert((m.access === "owner") === (m.setup === "private"))
+  if (m.admin) assert(local.initialize && m.secrets.includes(m.admin.password))
+  assert(m.access === "owner" || existsSync(folder + "admin.mts") || local.initialize)
   assert(Object.keys(m.health).length === 1)
   assert(Object.values(services).flatMap((s) => s.ports ?? []).length === 1)
   assert(web.ports?.length === 1)
@@ -131,7 +134,8 @@ for (const name of readdirSync("templates").sort()) {
   server[name] = {
     name,
     legacy: m.legacy,
-    hint: m.owner_hint,
+    access: m.access,
+    admin: m.admin ?? null,
     probe: local.probe ?? "",
     initialize: local.initialize ?? "",
     path: m.health_path,

@@ -66,7 +66,8 @@ export async function serve(request: Request, env: Bindings) {
     const { user_id: user, app: s } = h
     const origin = h.app.url
     const exchange = url.pathname === "/.innkeep/open" && request.method === "POST"
-    if (s.published) {
+    const privateApp = catalog[s.kind].access === "owner"
+    if (!privateApp && s.published) {
       if (exchange) return missing()
       const kuma = catalog[s.kind].rewriteOrigin
       if (routes.size >= 1000) routes.clear()
@@ -88,7 +89,7 @@ export async function serve(request: Request, env: Bindings) {
         !(await db.addresses.exchange(user, s.free, await digest(ticket.data), await digest(session)))
       )
         return pending()
-      await env.HOSTS.create({
+      if (!privateApp) await env.HOSTS.create({
         id: crypto.randomUUID(),
         params: { user, id: h.id, revision: h.revision, watch: s.free },
       })
@@ -108,7 +109,10 @@ export async function serve(request: Request, env: Bindings) {
       .map((x) => x.trim())
       .find((x) => x.startsWith(cookie + "="))
       ?.slice(cookie.length + 1)
-    if (!session || !(await db.addresses.valid(user, s.free, await digest(session)))) return pending()
+    if (!session || !(await db.addresses.valid(user, s.free, await digest(session))))
+      return new Response("Open this app from Innkeep again. Access lasts 30 minutes.", { status: 403, headers: noStore })
+    if (privateApp && request.headers.has("Authorization")) return pending()
+    if (request.headers.has("Upgrade") && request.headers.get("Origin") !== url.origin) return pending()
     const encrypted = await db.read(user)
     if (!encrypted) return pending()
     const key = await openKey(env, user, encrypted)

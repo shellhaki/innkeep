@@ -7,6 +7,7 @@ const routes = new Set([
   "GET /inventory",
   "POST /code",
   "POST /open",
+  "POST /credentials",
   "POST /verify",
   "POST /logout",
   "GET /workspace",
@@ -78,6 +79,7 @@ export default {
       Cookie: request.headers.get("Cookie") ?? "",
       "X-Client-IP": request.headers.get("CF-Connecting-IP") ?? "unknown",
     })
+    if (path === "/credentials") headers.set("Origin", origin)
     if (ticket) headers.set("X-Innkeep-Ticket", request.headers.get("X-Innkeep-Ticket") ?? "")
     return env.API.fetch("https://internal/browser" + path, {
       method,

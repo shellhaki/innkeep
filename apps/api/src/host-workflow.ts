@@ -27,7 +27,7 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
               const h = (await hosts.list()).find((h) => h.id === id)
               const s = h?.services.find((s) => s.free === watch)
               if (h?.revision === revision) return true
-              if (!h || h.job || !s || s.published) return false
+              if (!h || h.job || !s || catalog[s.kind].access === "owner" || s.published) return false
               return await hosts.write(
                 { ...h, revision, job: { action: "publish", service: s.name } },
                 h.revision,

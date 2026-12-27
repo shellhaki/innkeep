@@ -215,7 +215,11 @@ it("reads logs only from a running machine and never wakes a sleeping one", asyn
     client.machines.list.mockResolvedValue(
       Object.assign([{ ...machine, status }], { unavailable: [], elsewhere: [] }),
     )
+  const umami = serviceDriver("fake", service, "umami")
+  at("stopped")
+  expect(await umami.password(id, 2)).toBeNull()
   at("hibernated")
+  expect(await umami.password(id, 2)).toBeNull()
   expect(await driver.logs(id, 2, "runtime")).toEqual({ state: "asleep" })
   expect(client.machines.exec).not.toHaveBeenCalled()
   at("running")

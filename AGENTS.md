@@ -135,6 +135,7 @@ We hold keys that can create and destroy other people's machines.
 - Wrap the encrypted Boxd key again with `seal` from `@envilabs/crypto` (X25519 with ML-KEM-768), under a separate key. The library is 0.1 and unaudited, so never remove the AES layer or change its pinned version without checking the format.
 - The master keys are Worker secrets in `apps/api`. Never put them in Neon, the repository or `apps/web`.
 - Never log or return a key, token or secret, including inside error messages.
+  - The sole password exception is POST /api/credentials. Return only the declared initial admin password to the signed-in owner on explicit request with exact Origin and no-store. Read it directly from the running slot, never through a workflow, log or database.
 - Every query on user data filters by user id. Every new route needs a test proving another user is refused.
 - Validate all input with Zod.
 - Never build a machine command from user input. Commands are fixed in code, and values are passed safely.

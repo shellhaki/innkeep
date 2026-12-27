@@ -18,6 +18,7 @@ const request = (path: string, origin = "https://innkeep.tech") =>
 it("rejects cross-origin writes and arbitrary paths and strips forged credentials", async () => {
   expect((await request("/api/workspace", "https://other.test")).status).toBe(403)
   expect((await request("/api/users/" + crypto.randomUUID() + "/workspace")).status).toBe(404)
+  expect((await request("/api/credentials", "https://other.test")).status).toBe(403)
   expect(forward).not.toHaveBeenCalled()
   expect((await request("/api/workspace")).status).toBe(204)
   const [url, init] = forward.mock.calls[0]!

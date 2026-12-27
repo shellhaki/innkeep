@@ -158,7 +158,16 @@ exit 0`,
       if (!always) await machines.setIdleIgnoreOutbound(id, true)
       await machines.setAutoHibernateTimeout(id, always ? 0 : 900)
     },
+    async password(id: string, slot: number) {
+      const admin = catalog[app].admin
+      if (!admin || (await owned(id)).status !== "running") return null
+      const { success, stdout } = await machines.exec(id, {
+        command: `cd ${slotInfo(slot).dir} && sed -n 's/^${admin.password}=//p' .env`,
+      })
+      return success && /^[a-f0-9]{64}$/.test(stdout.trim()) ? stdout.trim() : null
+    },
     async publish(id: string, slot: number) {
+      if (catalog[app].access === "owner") throw new Error("Private service")
       if (catalog[app].probe && !(await this.configured(id, slot))) throw new Error("Setup incomplete")
       await owned(id)
       await endpoint(id, slot)

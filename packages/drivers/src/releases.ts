@@ -3,7 +3,8 @@ export const releases = {
   "gitea": {
     "name": "gitea",
     "legacy": false,
-    "hint": "",
+    "access": "public",
+    "admin": null,
     "probe": "docker compose exec -T -u git gitea gitea admin user list --admin 2>/dev/null | grep -Eq '^[0-9]+[[:space:]]+[^ ]+[[:space:]]+[^ ]+[[:space:]]+true[[:space:]]'",
     "initialize": "",
     "path": "/api/healthz",
@@ -19,7 +20,8 @@ export const releases = {
   "memos": {
     "name": "memos",
     "legacy": true,
-    "hint": "",
+    "access": "public",
+    "admin": null,
     "probe": "",
     "initialize": "",
     "path": "/healthz",
@@ -38,7 +40,8 @@ export const releases = {
   "n8n": {
     "name": "n8n",
     "legacy": true,
-    "hint": "",
+    "access": "public",
+    "admin": null,
     "probe": "",
     "initialize": "",
     "path": "/healthz/readiness",
@@ -57,7 +60,11 @@ export const releases = {
   "umami": {
     "name": "umami",
     "legacy": false,
-    "hint": "Sign in as admin. In your private Boxd terminal, run sed -n 's/^ADMIN_PASSWORD=//p' ~/innkeep/ikapp{slot}/.env to see the initial password. Change it after signing in.",
+    "access": "public",
+    "admin": {
+      "username": "admin",
+      "password": "ADMIN_PASSWORD"
+    },
     "probe": "test -f rotated && docker compose exec -T umami node --input-type=module -e '\nconst post = (path, body, token) => fetch(\"http://127.0.0.1:3000/api/\"+path, {\n  method:\"POST\", headers:{\"Content-Type\":\"application/json\",...(token?{Authorization:\"Bearer \"+token}:{})},\n  body:JSON.stringify(body),redirect:\"error\",signal:AbortSignal.timeout(4000)\n})\nconst login = password => post(\"auth/login\",{username:\"admin\",password})\nconst rejected = async r => r.status===401 && (await r.json()).error?.code===\"incorrect-username-password\"\n\nif (!await rejected(await login(\"umami\"))) process.exit(1)\n' >/dev/null 2>&1",
     "initialize": "if ! test -f rotated; then\n  for attempt in $(seq 1 90); do\n    if sed -n 's/^ADMIN_PASSWORD=//p' .env | docker compose exec -T umami node --input-type=module -e '\nconst post = (path, body, token) => fetch(\"http://127.0.0.1:3000/api/\"+path, {\n  method:\"POST\", headers:{\"Content-Type\":\"application/json\",...(token?{Authorization:\"Bearer \"+token}:{})},\n  body:JSON.stringify(body),redirect:\"error\",signal:AbortSignal.timeout(4000)\n})\nconst login = password => post(\"auth/login\",{username:\"admin\",password})\nconst rejected = async r => r.status===401 && (await r.json()).error?.code===\"incorrect-username-password\"\n\nconst password = (await import(\"node:fs\")).readFileSync(0,\"utf8\").trim()\nconst first = await login(\"umami\")\nif(first.ok) {\n  const {token} = await first.json()\n  if(!(await post(\"me/password\",{currentPassword:\"umami\",newPassword:password},token)).ok) process.exit(1)\n}\nif(!(await login(password)).ok || !await rejected(await login(\"umami\"))) process.exit(1)\n' >/dev/null 2>&1; then touch rotated; break; fi\n    sleep 2\n  done\n  test -f rotated\nfi",
     "path": "/api/heartbeat",
@@ -78,7 +85,8 @@ export const releases = {
   "uptime-kuma": {
     "name": "uptime-kuma",
     "legacy": true,
-    "hint": "",
+    "access": "public",
+    "admin": null,
     "probe": "",
     "initialize": "",
     "path": "/api/entry-page",

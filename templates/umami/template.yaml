@@ -10,4 +10,4 @@ keep_awake: true
 health_path: /api/heartbeat
 memory_mb: 213
 secrets: [POSTGRES_PASSWORD, APP_SECRET, TWO_FACTOR_ENCRYPTION_KEY, ADMIN_PASSWORD]
-owner_hint: "Sign in as admin. In your private Boxd terminal, run sed -n 's/^ADMIN_PASSWORD=//p' ~/innkeep/ikapp{slot}/.env to see the initial password. Change it after signing in."
+admin: { username: admin, password: ADMIN_PASSWORD }
