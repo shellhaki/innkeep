@@ -86,3 +86,8 @@ it("uses only the selected service volume for shared-machine recovery", async ()
   expect(commands).not.toContain("ikapp1")
   expect(commands).toContain("docker compose down --volumes")
 })
+
+it("never starts a single-volume rehearsal for a helper-based project", () => {
+  expect(() => upgradeDriver("fake", { machineId, serviceId, upgradeId, slot: 1 }, "umami")).toThrow()
+  expect(client.machines.exec).not.toHaveBeenCalled()
+})

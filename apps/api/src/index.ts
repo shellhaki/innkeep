@@ -82,8 +82,8 @@ app.get("/users/:id/machines", async c => {
 })
 
 app.get("/users/:id/catalog", c => c.json({
-  templates: Object.values(catalog).map(({ name, keepAwake, targetImage }) => ({
-    name, keepAwake, version: targetImage.split("@")[0]?.split(":")[1],
+  templates: Object.values(catalog).filter(r => r.legacy).map(({ name, keepAwake, version }) => ({
+    name, keepAwake, version,
   })),
 }))
 
@@ -95,7 +95,7 @@ app.get("/users/:id/services", async c => {
 
 app.post("/users/:id/services/:kind", async c => {
   const kind = serviceKind.safeParse(c.req.param("kind"))
-  if (!kind.success) return c.body(null, 404)
+  if (!kind.success || !catalog[kind.data].legacy) return c.body(null, 404)
   const requestId = z.uuid().safeParse(c.req.header("Idempotency-Key"))
   if (!requestId.success) return c.json({ error: "missing_request_id" }, 400)
   const userId = c.get("userId")

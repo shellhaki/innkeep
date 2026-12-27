@@ -1,3 +1,4 @@
+import { catalog } from "@innkeep/drivers"
 import { connect } from "@innkeep/db"
 import { z } from "zod"
 import type { Bindings } from "./index"
@@ -67,7 +68,7 @@ export async function serve(request: Request, env: Bindings) {
     const exchange = url.pathname === "/.innkeep/open" && request.method === "POST"
     if (s.published) {
       if (exchange) return missing()
-      const kuma = s.kind === "uptime-kuma"
+      const kuma = catalog[s.kind].rewriteOrigin
       if (routes.size >= 1000) routes.clear()
       if (!h.job) routes.set(url.hostname, { origin, kuma, until: Date.now() + reuse })
       return forward(request, origin, undefined, kuma)
@@ -112,7 +113,7 @@ export async function serve(request: Request, env: Bindings) {
     if (!encrypted) return pending()
     const key = await openKey(env, user, encrypted)
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return pending()
-    return forward(request, origin, key, s.kind === "uptime-kuma")
+    return forward(request, origin, key, catalog[s.kind].rewriteOrigin)
   } finally {
     await db.close()
   }

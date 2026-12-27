@@ -1,3 +1,4 @@
+import { catalog } from "@innkeep/drivers"
 import type { App } from "@innkeep/db"
 import { z } from "zod"
 
@@ -5,8 +6,9 @@ export const boxdOrigin = z.string().regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0
 
 export async function configured(app: App, key: string) {
   const origin = boxdOrigin.parse(app.url)
+  const rule = catalog[app.kind].setup
   const headers = new Headers({ Authorization: "Bearer " + key })
-  if (app.kind === "uptime-kuma") {
+  if (rule === "socket") {
     headers.set("Upgrade", "websocket")
     const response = await fetch(origin + "/socket.io/?EIO=4&transport=websocket", {
       headers,
@@ -14,34 +16,42 @@ export async function configured(app: App, key: string) {
     })
     const socket = response.webSocket
     if (!socket) return false
-    // The database setup flag is unrelated. Ask Socket.IO after handlers are installed.
-    return new Promise<boolean>((resolve) => {
-      const done = (ok: boolean) => {
-        clearTimeout(timer)
-        resolve(ok)
-        socket.close()
-      }
-      const timer = setTimeout(() => done(false), 5000)
-      socket.addEventListener("message", ({ data }) => {
-        if (typeof data !== "string") return
-        if (data.startsWith("0")) socket.send("40")
-        if (data.startsWith('42["loginRequired"')) socket.send('421["needSetup"]')
-        if (data.startsWith("431")) done(data === "431[false]")
-      })
-      socket.accept()
-    })
+    return kumaSetup(socket)
   }
-  const memos = app.kind === "memos"
-  const response = await fetch(origin + (memos ? "/api/instance/profile" : "/rest/settings"), {
-    headers,
-    redirect: "manual",
-    cache: "no-store",
-  })
+  return httpSetup(rule, origin, headers)
+}
+
+export async function httpSetup(
+  rule: { path: string; pending: string } | string,
+  origin: string,
+  headers: Headers,
+) {
+  if (typeof rule === "string") return false
+  const response = await fetch(origin + rule.path, { headers, redirect: "manual", cache: "no-store" })
   if (!response.ok) return false
-  const json = await response.json()
-  return memos
-    ? z.object({ needsSetup: z.literal(false) }).safeParse(json).success
-    : z
-        .object({ data: z.object({ userManagement: z.object({ showSetupOnFirstLoad: z.literal(false) }) }) })
-        .safeParse(json).success
+  let value: unknown = await response.json()
+  for (const field of rule.pending.split(".")) {
+    if (!value || typeof value !== "object" || !Object.hasOwn(value, field)) return false
+    value = (value as Record<string, unknown>)[field]
+  }
+  return value === false
+}
+
+export function kumaSetup(socket: WebSocket) {
+  // The database setup flag is unrelated. Ask Socket.IO after handlers are installed.
+  return new Promise<boolean>((resolve) => {
+    const done = (ok: boolean) => {
+      clearTimeout(timer)
+      resolve(ok)
+      socket.close()
+    }
+    const timer = setTimeout(() => done(false), 5000)
+    socket.addEventListener("message", ({ data }) => {
+      if (typeof data !== "string") return
+      if (data.startsWith("0")) socket.send("40")
+      if (data.startsWith('42["loginRequired"')) socket.send('421["needSetup"]')
+      if (data.startsWith("431")) done(data === "431[false]")
+    })
+    socket.accept?.()
+  })
 }

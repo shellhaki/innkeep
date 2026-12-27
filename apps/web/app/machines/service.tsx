@@ -103,6 +103,7 @@ function Upgrade({ service: s, ask }: { service: Service; ask: Actions["ask"] })
         </div>
       </>
     )
+  if (!catalog[s.kind].previous) return <p>Version {s.version}. Upgrades are unavailable for this app.</p>
   if (!outdated(s)) return <p>{s.version} is the latest version.</p>
   return (
     <>
@@ -185,12 +186,13 @@ export function ServiceDetail({
       {needsSetup(s) && (
         <section className="setup" aria-labelledby="setup-title">
           <div>
-            <h2 id="setup-title">Set up your admin account</h2>
-            <p>Nobody else can open this app until you create the admin account.</p>
+            <h2 id="setup-title">{s.setupHint ? "Your admin account" : "Set up your admin account"}</h2>
+            <p>{s.setupHint ?? "Create the first administrator here before making the app public."}</p>
           </div>
-          <OpenApp s={s} label="Set up admin account" />
+          <OpenApp s={s} label={s.setupHint ? "Open app" : "Set up admin account"} />
         </section>
       )}
+      {s.published && s.setupHint && <p className="hint">{s.setupHint}</p>}
       <nav ref={bar} className="service-tabs" aria-label="Service">
         {sections.map((name) => (
           <a key={name} aria-current={section === name ? "page" : undefined}

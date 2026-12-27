@@ -1,3 +1,4 @@
+import { reserved } from "../../../packages/shared/names"
 import { projected } from "../../../packages/shared/memory"
 import { custom, primary } from "./domains"
 import { digest } from "./metrics"
@@ -22,7 +23,12 @@ export const command = z.discriminatedUnion("action", [
     region: z.enum(["Frankfurt", "New York"]),
   }),
   z.strictObject({ ...target, action: z.literal("resize"), vcpu: z.literal([1, 2, 4, 8]) }),
-  z.strictObject({ ...target, action: z.literal("install"), service: name, kind: serviceKind }),
+  z.strictObject({
+    ...target,
+    action: z.literal("install"),
+    service: name.refine((x) => !reserved(x)),
+    kind: serviceKind,
+  }),
   z.strictObject({
     ...target,
     action: z.enum(["start", "stop", "restart", "rehearse", "apply"]),
@@ -34,7 +40,6 @@ export const command = z.discriminatedUnion("action", [
   z.strictObject({ ...target, action: z.enum(["bind", "unbind", "check"]), service: name, domain: custom }),
 ])
 export type Operation = { watch?: string; user: string; id: string; revision: string }
-export const version = (image: string) => image.split("@")[0]!.split(":").at(-1)!
 
 function freeAddress(kind: App["kind"]) {
   const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -44,7 +49,7 @@ function freeAddress(kind: App["kind"]) {
     // Accept eight complete sets of the 31 symbols to avoid modulo bias.
     if (byte < 248) suffix += alphabet[byte % alphabet.length]
   }
-  return (kind === "uptime-kuma" ? "kuma" : kind) + "-" + suffix + ".innkeep.tech"
+  return catalog[kind].label + "-" + suffix + ".innkeep.tech"
 }
 
 export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { action: "create" }>) {
@@ -75,7 +80,8 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
     h.job = { action, service: input.service }
   } else if (h.job || !h.remote || action === "apply") return false
   else if (action === "resize") {
-    if (input.vcpu === h.vcpu) return false
+    if (input.vcpu === h.vcpu || h.services.some((s) => catalog[s.kind].minimum > input.vcpu * 4096))
+      return false
     h.job = { action, vcpu: input.vcpu }
   } else if (action === "delete") {
     if (h.services.length || input.confirm !== h.name) return false
@@ -84,7 +90,7 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
     const service = input.service
     const current = h.services.find((s) => s.name === service)
     if (action === "install") {
-      if (current) return false
+      if (current || reserved(service) || catalog[input.kind].minimum > h.vcpu * 4096) return false
       const used = new Set(h.services.map((s) => s.slot))
       let slot = 1
       while (used.has(slot)) slot++
@@ -95,7 +101,7 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
         kind: input.kind,
         slot,
         phase: "Starting",
-        version: version(catalog[input.kind].targetImage),
+        version: catalog[input.kind].version,
         changed: Date.now(),
       })
     } else {
@@ -112,7 +118,8 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
       if (action === "rehearse") {
         if (
           !["Running", "Restored"].includes(current.phase) ||
-          current.version !== version(catalog[current.kind].previousImage)
+          !catalog[current.kind].previousImage ||
+          current.version !== catalog[current.kind].previous
         )
           return false
         current.phase = "Rehearsing"
@@ -127,15 +134,25 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
 }
 
 export async function fits(env: Bindings, h: Host, vcpu: number) {
-  const sample = await env.METRICS.getByName(h.remote!).fetch("https://metrics/memory")
-    .then((r) => r.json<{ memoryBytes: number } | null>()).catch(() => null)
+  const sample = await env.METRICS.getByName(h.remote!)
+    .fetch("https://metrics/memory")
+    .then((r) => r.json<{ memoryBytes: number } | null>())
+    .catch(() => null)
   return projected(h.services, sample ? sample.memoryBytes / 1048576 : undefined) <= vcpu * 4096
+}
+
+// Older workspaces allowed names like db. Keep the public name and storage,
+// but use a slot alias from the namespace reserved for Docker projects.
+export function privateName(s: App) {
+  return reserved(s.name) ? "ikapp" + s.slot : s.name
 }
 
 function visible(s: App, machine: string) {
   const { slot, url, domains, ...app } = s
   return {
     ...app,
+    ...(reserved(s.name) ? { privateName: privateName(s) } : {}),
+    ...(catalog[s.kind].hint ? { setupHint: catalog[s.kind].hint.replace("{slot}", String(slot)) } : {}),
     machine,
     domains: domains?.map(({ name, status }) => ({ name, status })),
     ...(s.free && url && ["Running", "Restored"].includes(s.phase) ? { url: "https://" + primary(s) } : {}),
@@ -250,6 +267,7 @@ browser.post("/workspace", async (c) => {
           h.job?.action !== "rehearse" ||
           h.job.service !== input.service ||
           s?.phase !== "Awaiting approval" ||
+          !catalog[s.kind].previousImage ||
           Date.now() >= s.changed + 86400000
         )
           return c.body(null, 409)
@@ -266,8 +284,14 @@ browser.post("/workspace", async (c) => {
           if (!(await hosts.write(h, input.revision))) return c.body(null, 409)
           break
         } catch (error) {
-          if (input.action !== "install" || attempt >= 4 || !(error instanceof Error) ||
-              !("constraint" in error) || error.constraint !== "addresses_pkey") throw error
+          if (
+            input.action !== "install" ||
+            attempt >= 4 ||
+            !(error instanceof Error) ||
+            !("constraint" in error) ||
+            error.constraint !== "addresses_pkey"
+          )
+            throw error
           h.services.at(-1)!.free = freeAddress(input.kind)
         }
       }

@@ -2,7 +2,7 @@ import type { Client } from "pg"
 
 export type App = {
   name: string
-  kind: "n8n" | "uptime-kuma" | "memos"
+  kind: keyof typeof import("../../shared/catalog").catalog
   phase:
     | "Running"
     | "Stopped"

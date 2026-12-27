@@ -198,7 +198,7 @@ it("creates a private named proxy before launching each project and deletes only
   expect(machines.proxies.setAuth).toHaveBeenCalledWith(id,"off",{name:"ikapp1"})
   await expect(driver.address(id,1,"evil.org\nOTHER=value")).rejects.toThrow()
   await driver.address(id,1,"example.org")
-  expect(machines.files.upload).toHaveBeenCalledWith(id,"/home/boxd/innkeep/ikapp1/.env","ORIGIN=https://example.org\n")
+  expect(machines.files.upload).toHaveBeenCalledWith(id,"/home/boxd/innkeep/ikapp1/origin","ORIGIN=https://example.org\n")
   await driver.control(id, 1, "stop")
   await driver.control(id, 1, "start")
   await driver.control(id, 1, "remove")

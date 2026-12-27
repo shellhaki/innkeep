@@ -3,7 +3,7 @@ import { connect } from "@innkeep/db"
 import { failures, serviceDriver, upgradeDriver } from "@innkeep/drivers"
 import { ManageHost } from "./host-workflow"
 import { Runner } from "./runner"
-import { reserve, type Operation } from "./hosts"
+import { privateName, reserve, type Operation } from "./hosts"
 import { seal } from "./keys"
 import { NonRetryableError } from "cloudflare:workflows"
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers"
@@ -28,7 +28,9 @@ vi.mock("@innkeep/drivers", async (original) => ({
   serviceDriver: vi.fn(),
   upgradeDriver: vi.fn(),
 }))
-vi.mock("./templates", () => ({ templates: { n8n: 'name: innkeep\nports: "5678:5678"', memos: "compose" } }))
+vi.mock("./templates", () => ({
+  templates: { n8n: 'name: innkeep\nports: "5678:5678"', memos: "compose", umami: "project with db" },
+}))
 vi.mock("../generated/collector.txt", () => ({ default: "collector" }))
 vi.mock("../../collector/compose.yaml", () => ({ default: "metrics" }))
 
@@ -201,7 +203,7 @@ it.skipIf(!url)(
       driver.checkSlot.mockResolvedValue("https://example.boxd.sh")
       driver.control.mockClear()
       expect(await submit({ action: "retry" })).toBe(true)
-      expect(driver.control.mock.calls).toEqual([[remote, 2, "stop"]])
+      expect(driver.control.mock.calls).toEqual([[remote, 2, "stop", "notes"]])
       expect((await read()).services[1]?.phase).toBe("Stopped")
       expect(await submit({ action: "start", service: "notes" })).toBe(true)
       expect(await submit({ action: "remove", service: "flow", confirm: "notes" })).toBe(false)
@@ -245,6 +247,20 @@ it.skipIf(!url)(
       expect(driver.policy).toHaveBeenLastCalledWith(remote, false)
       expect((await read()).services[0]?.name).toBe("notes")
       expect(driver.destroy).not.toHaveBeenCalled()
+      expect(await submit({ action: "install", kind: "umami", service: "analytics" })).toBe(true)
+      expect(driver.install).toHaveBeenLastCalledWith(
+        remote,
+        1,
+        "project with db",
+        expect.stringMatching(/^umami-/),
+        "analytics",
+      )
+      expect(await submit({ action: "restart", service: "analytics" })).toBe(true)
+      expect(driver.control).toHaveBeenLastCalledWith(remote, 1, "restart", "analytics")
+      driver.checkSlot.mockClear()
+      expect(await submit({ action: "resize", vcpu: 2 })).toBe(true)
+      expect(driver.checkSlot).toHaveBeenCalledWith(remote, 1)
+      expect(await submit({ action: "remove", service: "analytics", confirm: "analytics" })).toBe(true)
       driver.gone.mockResolvedValue(true)
       driver.control.mockClear()
       expect(await submit({ action: "remove", service: "notes", confirm: "notes" })).toBe(true)
@@ -262,3 +278,32 @@ it.skipIf(!url)(
   },
   60000,
 )
+
+it("checks private names, minimum size and upgrade eligibility before reserving a job", () => {
+  const target = { machine: "dev", revision: crypto.randomUUID() }
+  const host: Parameters<typeof reserve>[0] = {
+    id: crypto.randomUUID(),
+    name: "dev",
+    region: "Frankfurt",
+    vcpu: 1,
+    remote: "local",
+    revision: target.revision,
+    services: [],
+    job: null,
+  }
+  for (const service of ["db", "localhost", "innkeep", "docker", "ikapp1-db-1", "127"]) {
+    expect(reserve(host, { ...target, action: "install", kind: "memos", service })).toBe(false)
+  }
+  const install = { ...target, action: "install", kind: "umami", service: "analytics" } as const
+  expect(reserve(host, install)).toBe(false)
+  expect(host.services).toHaveLength(0)
+  host.vcpu = 2
+  expect(reserve(host, install)).toBe(true)
+  expect(host.services[0]?.free).toMatch(/^umami-[a-z0-9]{6}\.innkeep\.tech$/)
+  expect(privateName({ ...host.services[0]!, name: "db" })).toBe("ikapp1")
+  host.job = null
+  Object.assign(host.services[0]!, { phase: "Running", version: "0.0.1" })
+  target.revision = host.revision
+  expect(reserve(host, { ...target, action: "resize", vcpu: 1 })).toBe(false)
+  expect(reserve(host, { ...target, action: "rehearse", service: "analytics" })).toBe(false)
+})

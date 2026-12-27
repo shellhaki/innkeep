@@ -17,8 +17,8 @@ export function parseLogs(text: string): Line[] {
     .split(/\r?\n/)
     .filter((line) => line.trim())
     .map((line) => {
-      const [, time, rest] = /^(\d{4}-\d\d-\d\dT[\d:.]+Z) ?(.*)$/.exec(line) ?? []
-      const body = rest ?? line
+      const [, prefix, time, rest] = /^([\w.-]+\s+\|\s+)?(\d{4}-\d\d-\d\dT[\d:.]+Z) ?(.*)$/.exec(line) ?? []
+      const body = time ? (prefix ?? "") + rest : line
       const level = /\b(error|fatal|panic|exception)\b/i.test(body)
         ? "error"
         : /\bwarn(ing)?\b/i.test(body)

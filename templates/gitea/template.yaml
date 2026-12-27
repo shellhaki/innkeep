@@ -1,0 +1,11 @@
+title: Gitea
+label: gitea
+icon: gitea.svg
+category: Developer tools
+description: Host Git repositories and review code.
+minimum_mb: 4096
+setup: machine
+health: { status: pass }
+keep_awake: true
+health_path: /api/healthz
+memory_mb: 103

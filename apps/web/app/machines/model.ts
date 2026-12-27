@@ -1,31 +1,9 @@
-import { memory, projected } from "../../../../packages/shared/memory"
-
-export const catalog = {
-  n8n: {
-    title: "n8n",
-    icon: "n8n.svg",
-    version: "2.50.20",
-    memory: memory.n8n,
-    use: "Automate workflows across your tools.",
-  },
-  "uptime-kuma": {
-    title: "Uptime Kuma",
-    icon: "kuma.svg",
-    version: "2.5.13",
-    memory: memory["uptime-kuma"],
-    use: "Check websites and alert on downtime.",
-  },
-  memos: {
-    title: "Memos",
-    icon: "memos.webp",
-    version: "26.11.3",
-    memory: memory.memos,
-    use: "Keep a private, searchable notebook.",
-  },
-}
+import { projected } from "../../../../packages/shared/memory"
+import { catalog } from "../../../../packages/shared/catalog"
+export { catalog }
 
 export type Kind = keyof typeof catalog
-export const kinds = Object.keys(catalog) as Kind[]
+export const kinds = (Object.keys(catalog) as Kind[]).sort((a,b) => catalog[a].category.localeCompare(catalog[b].category))
 export type Phase =
   | "Starting"
   | "Running"
@@ -53,6 +31,8 @@ export type Service = {
   url?: string
   free?:string
   published?:boolean
+  privateName?: string
+  setupHint?: string
   customDomains?:boolean
   domains?:{name:string;status:string}[]
   machine: string
@@ -73,7 +53,7 @@ export type Workspace = {
 // The feed expires readings after 30 seconds using the server clock.
 export function memoryWarning(vcpu: number, services: Service[], used?: number, adding?: Kind) {
   const total = vcpu * 4096
-  const expected = adding ? projected(services, used) + catalog[adding].memory : used
+  const expected = adding ? projected(services, used) + (catalog[adding].memory ?? catalog[adding].minimum) : used
   if (expected === undefined || expected <= total * (adding ? 0.8 : 0.85)) return
   return Math.max(0, Math.round(total - expected))
 }
@@ -85,7 +65,7 @@ export function example(now: number): Workspace {
       kind: "n8n",
       name: "automation",
       phase: "Running",
-      version: "2.50.19",
+      version: catalog.n8n.previous,
       changed: now - 7200000,
     },
     {
@@ -93,7 +73,7 @@ export function example(now: number): Workspace {
       kind: "uptime-kuma",
       name: "uptime-monitor",
       phase: "Running",
-      version: "2.5.13",
+      version: catalog["uptime-kuma"].version,
       changed: now - 86400000,
     },
     {
@@ -101,7 +81,7 @@ export function example(now: number): Workspace {
       kind: "memos",
       name: "notebook",
       phase: "Sleeping",
-      version: "26.11.3",
+      version: catalog.memos.version,
       changed: now - 840000,
     },
   ]
@@ -170,7 +150,7 @@ export function advance(work: Workspace, now: number) {
     } else if (s.phase === "Applying") {
       phase = "Running"
       text = "Upgrade completed"
-    } else if (s.kind === "memos" && s.phase === "Running" && elapsed >= 900000) {
+    } else if (!catalog[s.kind].keepAwake && s.phase === "Running" && elapsed >= 900000) {
       phase = "Sleeping"
       text = "Service went to sleep"
     } else continue
@@ -189,7 +169,7 @@ export function busy(s: Service) {
 }
 
 export function policy(kind: Kind) {
-  return kind === "memos" ? "Sleeps after 15 minutes idle" : "Always awake"
+  return !catalog[kind].keepAwake ? "Sleeps after 15 minutes idle" : "Always awake"
 }
 
 export function changeMachine(work: Workspace, machine: Machine, at: number, remove = false): Workspace {
@@ -217,7 +197,7 @@ export function validName(name: string) {
 }
 
 export function outdated(s: Service) {
-  return s.version !== catalog[s.kind].version
+  return !!catalog[s.kind].previous && s.version === catalog[s.kind].previous
 }
 
 export function awake(s: Service) {

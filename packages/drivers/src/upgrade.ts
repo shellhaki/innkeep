@@ -1,3 +1,4 @@
+import { ensureNetwork, join, offlineCompose } from "./project"
 import { slotInfo } from "./slot"
 import { Boxd } from "@boxd-sh/sdk/web"
 import { catalog, type ServiceKind } from "./catalog"
@@ -33,19 +34,21 @@ add rule inet innkeep_trial output ct direction reply accept
 EOF`
 const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 1100))
 
-export type UpgradeTarget = { serviceId: string; machineId: string; upgradeId: string; slot?: number }
+export type UpgradeTarget = {
+  serviceId: string
+  machineId: string
+  upgradeId: string
+  slot?: number
+  alias?: string
+}
 
 export function upgradeDriver(apiKey: string, target: UpgradeTarget, kind: ServiceKind = "n8n") {
   const { name: app, port, path, ready, previousImage, targetImage } = catalog[kind]
+  if (!previousImage) throw new Error("Unsupported upgrade")
   const slot = target.slot === undefined ? undefined : slotInfo(target.slot)
   const directory = slot?.dir ?? "/home/boxd/innkeep"
   const container = (slot?.project ?? "innkeep") + "-" + app + "-1"
   const probe = "curl -fsS --max-time 4 http://127.0.0.1:" + port + path
-  const offline = `services:
-  ${app}:
-    ports: !reset []
-    network_mode: none
-`
   const isolate = `set -e
 if docker inspect innkeep-metrics-collector-1 >/dev/null 2>&1; then
   docker rm -f innkeep-metrics-collector-1
@@ -177,7 +180,13 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
       }
     }
     const routes = await machines.proxies.list(id)
-    if (routes.length !== 1 || !routes[0]?.isDefault || !routes[0].auth || routes[0].authSetting !== "on" || routes[0].port !== 65534) {
+    if (
+      routes.length !== 1 ||
+      !routes[0]?.isDefault ||
+      !routes[0].auth ||
+      routes[0].authSetting !== "on" ||
+      routes[0].port !== 65534
+    ) {
       throw new Error("Unexpected fork route")
     }
     await run(id, denyForwarding)
@@ -202,13 +211,21 @@ echo $? > pull.result) 9>pull.lock </dev/null >/dev/null 2>&1 &`
     )
     if (onFork) {
       await egress(id, ["none"])
-      await machines.files.upload(id, directory + "/offline.yaml", offline)
+      await machines.files.upload(id, directory + "/offline.yaml", offlineCompose(kind))
       await run(id, denyOutput)
       await run(id, "docker compose -f candidate.yaml -f offline.yaml up --pull never -d " + app)
       await run(id, `test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' ${container})" = none`)
       return
     }
-    await run(id, "cp candidate.yaml compose.yaml && docker compose up --pull never -d " + app)
+    if (slot && target.alias) await machines.files.upload(id, directory + "/alias", target.alias)
+    await run(
+      id,
+      `set -e
+${ensureNetwork}
+cp candidate.yaml compose.yaml
+docker compose up --pull never -d ${app}
+${join(kind)}`,
+    )
   }
 
   async function save() {
@@ -279,7 +296,13 @@ sudo -n tar -C "$data" -xpf ${checkpoint}.tar`,
       )
     },
     async restart() {
-      await run(await live(), "docker compose up --pull never -d " + app)
+      await run(
+        await live(),
+        `set -e
+${ensureNetwork}
+docker compose up --pull never -d ${app}
+${join(kind)}`,
+      )
     },
     async verifyRecovery() {
       await check(await live(), previousImage)

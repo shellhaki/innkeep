@@ -1,3 +1,4 @@
+import { reserved } from "../../../../packages/shared/names"
 import { MemoryNotice } from "./metrics"
 import { live } from "./live"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
@@ -74,8 +75,8 @@ function NameField({
   const [left, setLeft] = useState(false)
   const problem = taken
     ? "That name is already in use."
-    : value === "new"
-      ? "“new” is reserved. Choose another name."
+    : value === "new" || (label === "Service name" && reserved(value))
+      ? "That name is reserved. Choose another name."
       : (checked || (left && value)) && !validName(value)
         ? rule
         : ""
@@ -115,17 +116,29 @@ function useNamed(taken: boolean, name: string) {
   return { ...task, checked, submit }
 }
 
-export function SizePicker({ vcpu, setVcpu, disabled }: {
+export function SizePicker({
+  vcpu,
+  setVcpu,
+  disabled,
+  minimum = 0,
+}: {
   vcpu: number
   setVcpu: (n: number) => void
   disabled?: boolean
+  minimum?: number
 }) {
   return (
     <fieldset className="options" disabled={disabled}>
       <legend className={disabled === undefined ? "" : "sr-only"}>Size</legend>
       {sizes.map((n) => (
         <label key={n}>
-          <input type="radio" name="size" checked={vcpu === n} onChange={() => setVcpu(n)} />
+          <input
+            type="radio"
+            name="size"
+            disabled={n * 4096 < minimum}
+            checked={vcpu === n}
+            onChange={() => setVcpu(n)}
+          />
           <strong>{n} vCPU</strong>
           <small>{n * 4} GiB</small>
         </label>
@@ -206,47 +219,95 @@ export function AddService({
     for (let i = 2; names.includes(name); i++) name = `${kind}-${i}`
     return name
   }
-  const [kind, setKind] = useState<Kind>("n8n")
-  const [name, setName] = useState(() => suggest("n8n"))
+  const [kind, setKind] = useState<Kind>(kinds[0]!)
+  const [name, setName] = useState(() => suggest(kind))
+  const [query, search] = useState("")
+  const [category, filter] = useState("")
+  const results = kinds.filter((k) => {
+    const c = catalog[k]
+    return (
+      (!category || c.category === category) &&
+      (c.title + " " + c.use).toLowerCase().includes(query.trim().toLowerCase())
+    )
+  })
+  const selected = results.includes(kind)
   const app = catalog[kind]
+  const blocked = app.minimum > machine.vcpu * 4096
   const taken = names.includes(name)
-  const { pending, error, checked, submit } = useNamed(taken, name)
+  const { pending, error, checked, submit } = useNamed(taken || reserved(name), name)
+  function choose(k: Kind) {
+    setKind(k)
+    if (name === suggest(kind)) setName(suggest(k))
+  }
   return (
     <Dialog title={`Add a service to ${machine.name}`} close={close}>
-      <form noValidate onSubmit={(e) => submit(e, () => save(kind, name))}>
-        <fieldset className="keys">
-          <legend className="sr-only">App</legend>
-          {kinds.map((k) => (
-            <label className="key" key={k}>
-              <input
-                type="radio"
-                name="app"
-                checked={kind === k}
-                onChange={() => {
-                  setKind(k)
-                  if (name === suggest(kind)) setName(suggest(k))
-                }}
-              />
-              <AppIcon kind={k} size={32} />
-              <span>{catalog[k].title}</span>
+      <form
+        className="installer"
+        noValidate
+        onSubmit={(e) => {
+          if (!selected || blocked) return e.preventDefault()
+          submit(e, () => save(kind, name))
+        }}
+      >
+        <div className="filters field">
+          <input
+            type="search"
+            aria-label="Search apps"
+            placeholder="Search apps"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <select aria-label="Category" value={category} onChange={(e) => filter(e.target.value)}>
+            <option value="">All categories</option>
+            {[...new Set(kinds.map((k) => catalog[k].category))].sort().map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </div>
+        <fieldset className="catalog">
+          <legend className="sr-only">Apps</legend>
+          {!results.length && <p role="status">No apps match. Try another search or category.</p>}
+          {results.map((k) => (
+            <label key={k}>
+              <input type="radio" name="app" checked={kind === k} onChange={() => choose(k)} />
+              <AppIcon kind={k} size={26} />
+              <span>
+                {catalog[k].title}
+                <small>{catalog[k].use}</small>
+              </span>
+              <small>{catalog[k].memory ? catalog[k].memory + " MiB" : "Unmeasured"}</small>
             </label>
           ))}
         </fieldset>
-        <div className="display about" aria-live="polite">
-          <strong>{app.use}</strong>
-          <span>
-            {app.version} · about {app.memory} MB · {policy(kind).toLowerCase()}
-          </span>
-        </div>
-        <MemoryNotice machine={machine} services={services} adding={kind} />
-        <NameField label="Service name" value={name} change={setName} taken={taken && !pending} checked={checked} />
+        {results.length > 0 && !selected && <p role="status">Select an app to continue.</p>}
+        {selected &&
+          (blocked ? (
+            <p role="status">
+              {app.title} needs at least {app.minimum / 1024} GiB.{" "}
+              <a href={`/machines/${machine.name}/settings`}>Change size</a>
+            </p>
+          ) : (
+            <>
+              <small>
+                {app.title} {app.version} · {policy(kind)}
+              </small>
+              <MemoryNotice machine={machine} services={services} adding={kind} />
+            </>
+          ))}
+        <NameField
+          label="Service name"
+          value={name}
+          change={setName}
+          taken={taken && !pending}
+          checked={checked}
+        />
         <Problem>{error}</Problem>
         <div className="actions">
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <Submit pending={pending} waiting="Starting install">
-            Install {app.title}
+          <Submit pending={pending} disabled={!selected || blocked} waiting="Starting install">
+            Install {selected && app.title}
           </Submit>
         </div>
       </form>

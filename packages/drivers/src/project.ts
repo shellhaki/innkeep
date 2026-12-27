@@ -1,0 +1,52 @@
+import { catalog, type ServiceKind } from "./catalog"
+
+// Only the web container gets a shared endpoint. Compose would also register the
+// kind as an alias, which is ambiguous when two projects run the same image.
+export const ensureNetwork =
+  "docker network inspect innkeep >/dev/null 2>&1 || docker network create innkeep >/dev/null"
+export function join(kind: ServiceKind) {
+  return `if test -s alias; then
+  web=$(docker compose ps -q ${kind})
+  test -n "$web"
+  if ! docker inspect -f '{{if index .NetworkSettings.Networks "innkeep"}}joined{{end}}' "$web" | grep -qx joined; then
+    docker network connect --alias "$(cat alias)" innkeep "$web"
+  fi
+fi`
+}
+
+export function environmentScript(kind: ServiceKind, install = false) {
+  return `umask 077
+${install ? "" : "test -f .env"}
+cp origin .env.next
+${catalog[kind].secrets
+  .map(
+    (key) => `if test -f .env; then
+  grep -Ex '${key}=[0-9a-f]{64}' .env >> .env.next || exit 1
+else
+  test ! -f initialized || exit 1
+  value=$(openssl rand -hex 32) || exit 1
+  echo "${key}=$value" >> .env.next
+fi`,
+  )
+  .join("\n")}
+chmod 600 .env.next
+mv .env.next .env
+${install ? "touch initialized" : ""}`
+}
+
+export function up(kind: ServiceKind) {
+  return `set -e
+${environmentScript(kind, true)}
+${ensureNetwork}
+docker compose up -d
+${catalog[kind].initialize}
+${join(kind)}`
+}
+
+export function offlineCompose(app: ServiceKind) {
+  return `services:
+  ${app}:
+    ports: !reset []
+    network_mode: none
+`
+}

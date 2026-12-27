@@ -1,3 +1,4 @@
+import { ensureNetwork, environmentScript, join, up } from "./project"
 import { slotInfo, scopedCompose } from "./slot"
 import { catalog, type ServiceKind } from "./catalog"
 import { Boxd } from "@boxd-sh/sdk/web"
@@ -145,8 +146,8 @@ export function serviceDriver(
 ${
   source === "install"
     ? "tail -n 300 launch.log 2>/dev/null"
-    : "timeout 10 docker compose logs --no-color --no-log-prefix --timestamps --tail 300 2>&1"
-} | tail -c 131072
+    : "timeout 10 docker compose logs --no-color --timestamps --tail 300 2>&1"
+} | awk 'BEGIN {while ((getline line < ".env") > 0) {split(line, a, "="); if (length(a[2]) == 64) keys[a[2]]=1}} {for (k in keys) gsub(k, "[redacted]"); print}' | tail -c 131072
 exit 0`,
       })
       if (!success) throw new Error("Logs unavailable")
@@ -158,22 +159,38 @@ exit 0`,
       await machines.setAutoHibernateTimeout(id, always ? 0 : 900)
     },
     async publish(id: string, slot: number) {
+      if (catalog[app].probe && !(await this.configured(id, slot))) throw new Error("Setup incomplete")
       await owned(id)
       await endpoint(id, slot)
       await machines.proxies.setAuth(id, "off", { name: slotInfo(slot).project })
+    },
+    async configured(id: string, slot: number) {
+      const { probe } = catalog[app]
+      if (!probe) return false
+      const machine = await owned(id)
+      if (machine.status !== "running") return false
+      return (await machines.exec(id, { command: `cd ${slotInfo(slot).dir} && ${probe}` })).success
     },
     async address(id: string, slot: number, host: string) {
       await owned(id)
       await endpoint(id, slot)
       const { dir } = slotInfo(slot)
-      await machines.files.upload(id, dir + "/.env", environment(host))
+      await machines.files.upload(id, dir + "/origin", environment(host))
       if (
-        !(await machines.exec(id, { command: ["docker", "compose", "--project-directory", dir, "up", "-d"] }))
-          .success
+        !(
+          await machines.exec(id, {
+            command: `set -e
+cd ${dir}
+${environmentScript(app)}
+if test -s alias; then ${ensureNetwork}; fi
+docker compose up -d
+${join(app)}`,
+          })
+        ).success
       )
         throw new Error("Address update failed")
     },
-    async install(id: string, slot: number, compose: string, host?: string) {
+    async install(id: string, slot: number, compose: string, host?: string, alias: string = app) {
       const { dir, project, port } = slotInfo(slot)
       await owned(id)
       const all = await routes(id)
@@ -183,11 +200,23 @@ exit 0`,
       if (!(await machines.exec(id, { command: ["mkdir", "-p", dir] })).success)
         throw new Error("Setup failed")
       await machines.files.upload(id, dir + "/compose.yaml", scopedCompose(app, slot, compose))
-      await machines.files.upload(id, dir + "/.env", host ? environment(host) : "ORIGIN=" + origin + "\n")
-      if (!(await machines.exec(id, { command: launch.replace("/home/boxd/innkeep", dir) })).success)
-        throw new Error("Launch failed")
+      await machines.files.upload(id, dir + "/origin", host ? environment(host) : "ORIGIN=" + origin + "\n")
+      await machines.files.upload(id, dir + "/alias", alias)
+      const command = `cd ${dir} && (
+  flock -n 9 || exit 0
+  rm -f result
+  ( ${up(app)}
+  ) > launch.log 2>&1
+  echo $? > result
+) 9>launch.lock </dev/null >/dev/null 2>&1 &`
+      if (!(await machines.exec(id, { command })).success) throw new Error("Launch failed")
     },
-    async control(id: string, slot: number, action: "start" | "stop" | "restart" | "remove") {
+    async control(
+      id: string,
+      slot: number,
+      action: "start" | "stop" | "restart" | "remove",
+      alias: string = app,
+    ) {
       await owned(id)
       const { dir, project } = slotInfo(slot)
       if (action === "remove") {
@@ -202,15 +231,30 @@ rm -rf -- ${dir}`
         if (!(await machines.exec(id, { command })).success) throw new Error("Removal failed")
         return
       }
-      if (action !== "stop") await endpoint(id, slot)
-      const args = ["docker", "compose", "--project-directory", dir, action]
-      if (!(await machines.exec(id, { command: args })).success) throw new Error("Service command failed")
+      if (action !== "stop") {
+        await endpoint(id, slot)
+        await machines.files.upload(id, dir + "/alias", alias)
+      }
+      const command =
+        action === "stop"
+          ? ["docker", "compose", "--project-directory", dir, "stop"]
+          : `set -e
+cd ${dir}
+${ensureNetwork}
+docker compose ${action}
+${join(app)}`
+      if (!(await machines.exec(id, { command })).success) throw new Error("Service command failed")
     },
     async checkSlot(id: string, slot: number) {
       await owned(id)
       const origin = await endpoint(id, slot)
+      const dir = slotInfo(slot).dir
       const url = "http://127.0.0.1:" + slotInfo(slot).port + path
-      const result = await machines.exec(id, { command: ["curl", "-fsS", "--max-time", "3", url] })
+      const result = await machines.exec(id, {
+        command: `cd ${dir} || exit 1
+if test -f initialized; then test "$(cat result)" = 0 || exit 1; fi
+curl -fsS --max-time 3 ${url}`,
+      })
       if (!result.success || !ready(result.stdout)) throw new Error("Not ready")
       return origin
     },

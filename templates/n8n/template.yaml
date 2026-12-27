@@ -1,5 +1,13 @@
-name: n8n
-version: "2.50.20"
+title: n8n
+label: n8n
+icon: n8n.svg
+category: Automation and AI
+description: Automate workflows across your tools.
+minimum_mb: 4096
+setup: { path: /rest/settings, pending: data.userManagement.showSetupOnFirstLoad }
+health: { status: ok }
 keep_awake: true
 health_path: /healthz/readiness
 memory_mb: 798
+previous: n8nio/n8n:2.50.19@sha256:c13f3d1f5ee1bc65d38d4f6c9b55119e2a2f358af75d80fa4133281cc418ae45
+legacy: true

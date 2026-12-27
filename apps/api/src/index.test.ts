@@ -163,9 +163,9 @@ it("returns the three pinned templates without machine access", async () => {
     headers: { Authorization: "Bearer " + token },
   }, env)
   expect(await result.json()).toEqual({ templates: [
+    { name: "memos", keepAwake: false, version: "26.11.3" },
     { name: "n8n", keepAwake: true, version: "2.50.20" },
     { name: "uptime-kuma", keepAwake: true, version: "2.5.13" },
-    { name: "memos", keepAwake: false, version: "26.11.3" },
   ] })
   expect(connect).not.toHaveBeenCalled()
   expect(listMachines).not.toHaveBeenCalled()

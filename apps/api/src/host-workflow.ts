@@ -3,7 +3,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { NonRetryableError } from "cloudflare:workflows"
 import { connect, type Host } from "@innkeep/db"
 import { catalog, failures, type Failure } from "@innkeep/drivers"
-import { type Operation, version } from "./hosts"
+import type { Operation } from "./hosts"
 import type { Bindings } from "./index"
 import type { HostTask } from "./runner"
 import { upgradePlan, type UpgradeTask } from "./upgrade-plan"
@@ -103,7 +103,7 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
                   : state === "recovery_required"
                     ? "Failed"
                     : "Running"
-          if (state === "succeeded") s.version = version(catalog[s.kind].targetImage)
+          if (state === "succeeded") s.version = catalog[s.kind].version
           await record(
             "Upgrade " + state.replaceAll("_", " "),
             !["awaiting_confirmation", "applying"].includes(state),

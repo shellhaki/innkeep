@@ -1,5 +1,13 @@
-name: memos
-version: "26.11.3"
+title: Memos
+label: memos
+icon: memos.webp
+category: Productivity and docs
+description: Keep a private, searchable notebook.
+minimum_mb: 4096
+setup: { path: /api/instance/profile, pending: needsSetup }
+health: { text: Service ready. }
 keep_awake: false
 health_path: /healthz
 memory_mb: 17
+previous: neosmemo/memos:26.11.2@sha256:3c7bd779510403350465ecabb7e6fbc0887206f9d55b8decf51a205613fa5616
+legacy: true

@@ -35,7 +35,8 @@ const points = 60
 const seconds = 5
 
 function sample(s: Service, memory: boolean, tick: number) {
-  const base = memory ? catalog[s.kind].memory : s.kind === "n8n" ? 21 : s.kind === "memos" ? 3 : 9
+  const estimate = catalog[s.kind].memory ?? catalog[s.kind].minimum
+  const base = memory ? estimate : Math.min(21, Math.ceil(Math.sqrt(estimate / 2)))
   return Array.from({ length: points }, (_, i) => {
     const n = tick + i + s.name.length * 11
     const noise =

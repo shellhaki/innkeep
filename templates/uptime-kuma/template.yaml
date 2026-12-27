@@ -1,5 +1,14 @@
-name: uptime-kuma
-version: "2.5.13"
+title: Uptime Kuma
+label: kuma
+icon: kuma.svg
+category: Monitoring and analytics
+description: Check websites and alert on downtime.
+minimum_mb: 4096
+setup: socket
+health: { type: entryPage }
 keep_awake: true
 health_path: /api/entry-page
 memory_mb: 151
+previous: louislam/uptime-kuma:2.5.12@sha256:8e4b6bef96417ec98a35dc103c99cc64fc229a01e584e56d95d9004d2003c02a
+rewrite_origin: true
+legacy: true

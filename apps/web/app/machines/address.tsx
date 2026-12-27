@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Panel, Row, Problem, Submit, useTask } from "./form"
 import { Dialog } from "./dialogs"
 import { live, type useRemote } from "./live"
-import type { Machine, Service } from "./model"
+import { catalog, type Machine, type Service } from "./model"
 
 export type SubmitChange = ReturnType<typeof useRemote>["submit"]
 
@@ -77,6 +77,7 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
     task.setError("")
     change("")
   }
+  const privateUrl = `http://${s.privateName ?? s.name}:${catalog[s.kind].port}`
   const disabled = task.pending || !!machine.job || !s.url
   function send(action: string, domain: string) {
     void task.run(() =>
@@ -100,6 +101,10 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
         ) : (
           <Row label={live ? "Preparing address…" : "Sandbox"}>No public address</Row>
         )}
+        <Row label="Private address" hint="Other services on this machine can use this address.">
+          <code>{privateUrl}</code>
+          <Copy value={privateUrl} />
+        </Row>
         {s.domains?.map((d) => (
           <div key={d.name}>
             <Row label={d.name} hint={d.status[0]!.toUpperCase() + d.status.slice(1) + (s.url === "https://" + d.name ? " · Primary" : "")}>

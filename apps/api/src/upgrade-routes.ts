@@ -21,6 +21,7 @@ upgradeRoutes.post("/", async c => {
     const current = await db.services(userId).get(serviceId)
     if (!current) return c.body(null, 404)
     kind = serviceKind.parse(current.kind)
+    if (!catalog[kind].previousImage) return c.body(null, 409)
     job = await db.upgrades(userId, serviceId).reserve(request.data, catalog[kind].targetImage)
   } finally {
     await db.close()
@@ -61,7 +62,8 @@ upgradeRoutes.post("/:upgrade/confirm", async c => {
   const db = await connect(c.env.DB.connectionString)
   const job = await db.upgrades(c.get("userId"), service).get(upgrade).finally(db.close)
   if (!job) return c.body(null, 404)
-  if (!job.confirmable || job.target_image !== catalog[serviceKind.parse(job.kind)].targetImage) return c.body(null, 409)
+  const release = catalog[serviceKind.parse(job.kind)]
+  if (!release.previousImage || !job.confirmable || job.target_image !== release.targetImage) return c.body(null, 409)
   const instance = await c.env.UPGRADE.get(job.id)
   await instance.sendEvent({ type: "confirm", payload: { upgradeId: job.id } })
   return c.body(null, 202)

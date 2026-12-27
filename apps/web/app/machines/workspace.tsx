@@ -291,7 +291,7 @@ export default function Workspace() {
     const deadlines = work.services.flatMap((s) =>
       busy(s)
         ? [s.changed + (s.phase === "Awaiting approval" ? 86400000 : 4000)]
-        : s.phase === "Running" && s.kind === "memos"
+        : s.phase === "Running" && !catalog[s.kind].keepAwake
           ? [s.changed + 900000]
           : [],
     )

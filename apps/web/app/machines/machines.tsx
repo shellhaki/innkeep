@@ -3,7 +3,7 @@ import { Icon } from "./icons"
 import { Panel, Row } from "./form"
 import { SizePicker } from "./dialogs"
 import { MemoryNotice, Display } from "./metrics"
-import { hostState, outdated, type Machine, type Service, type Workspace } from "./model"
+import { catalog, hostState, outdated, type Machine, type Service, type Workspace } from "./model"
 import { ServiceRow, Status, servicePath, AppIcon, type Actions } from "./service"
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`
@@ -194,7 +194,7 @@ export function MachineSettings({
       <div className="panels">
         <Panel title="Size" text="Choose more or less memory for this machine.">
           <div className="body">
-            <SizePicker vcpu={machine.vcpu} disabled={!!job}
+            <SizePicker vcpu={machine.vcpu} disabled={!!job} minimum={Math.max(0,...services.map(s=>catalog[s.kind].minimum))}
               setVcpu={(vcpu) => ask({ kind: "resize", machine, vcpu })} />
           </div>
         </Panel>

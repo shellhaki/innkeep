@@ -10,7 +10,7 @@ import {
   catalog,
   type Failure,
 } from "@innkeep/drivers"
-import { fits, type Operation } from "./hosts"
+import { fits, privateName, type Operation } from "./hosts"
 import type { Bindings } from "./index"
 import { openKey } from "./keys"
 import { templates } from "./templates"
@@ -57,7 +57,15 @@ export class Runner extends DurableObject<Bindings> {
         return "stop"
       if (host.job) return "wait"
       const key = await db.read(user)
-      if (key && (await configured(app, await openKey(this.env, user, key)))) return "ready"
+      if (key) {
+        const apiKey = await openKey(this.env, user, key)
+        const rule = catalog[app.kind].setup
+        const ready =
+          rule === "machine"
+            ? host.remote && (await serviceDriver(apiKey, id, app.kind).configured(host.remote, app.slot))
+            : await configured(app, apiKey)
+        if (ready) return "ready"
+      }
     } catch {
       // Transient probe errors leave the gate closed.
     } finally {
@@ -84,7 +92,7 @@ export class Runner extends DurableObject<Bindings> {
     if (!host?.job || !key) throw new Error("Inactive operation")
     const { remote, job } = host
     const slot = task.startsWith("check slot ") ? Number(task.slice(11)) : undefined
-    const app = host.services.find((s) => slot ? s.slot === slot : s.name === job.service)
+    const app = host.services.find((s) => (slot ? s.slot === slot : s.name === job.service))
     const apiKey = await openKey(this.env, user, key)
     const driver = serviceDriver(
       apiKey,
@@ -107,7 +115,7 @@ export class Runner extends DurableObject<Bindings> {
       if (!result.ok) throw new Error("Metrics unavailable")
     }
     const control = (action: "start" | "stop" | "restart") =>
-      driver.control(machine(), service().slot, action)
+      driver.control(machine(), service().slot, action, privateName(service()))
 
     const tasks: Record<Exclude<HostTask, `check slot ${number}`>, () => Promise<string | void>> = {
       resize: async () => {
@@ -137,7 +145,8 @@ export class Runner extends DurableObject<Bindings> {
       "forget metrics": async () => {
         if (remote) await metrics("reset", { method: "DELETE" })
       },
-      launch: () => driver.install(machine(), service().slot, templates[service().kind], service().free),
+      launch: () =>
+        driver.install(machine(), service().slot, templates[service().kind], service().free, privateName(service())),
       address: () => driver.address(machine(), service().slot, job.primary ?? service().free!),
       publish: () => driver.publish(machine(), service().slot),
       start: () => control("start"),
@@ -167,7 +176,7 @@ export class Runner extends DurableObject<Bindings> {
     } else if (Object.hasOwn(tasks, task)) value = await tasks[task as keyof typeof tasks]()
     else {
       const { kind, slot } = service()
-      const target = { serviceId: id, machineId: machine(), upgradeId: revision, slot }
+      const target = { serviceId: id, machineId: machine(), upgradeId: revision, slot, alias: privateName(service()) }
       value = await upgradeTasks[task as UpgradeTask](
         upgradeDriver(apiKey, target, kind),
         scopedCompose(kind, slot, templates[kind]),

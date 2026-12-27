@@ -382,8 +382,7 @@ legend { font-weight: 500; margin-bottom: 8px }
 .options input, .key input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
 .options label:has(:checked) { border-color: var(--ember); background: #ffab7614 }
 :is(.options label,.key):has(:focus-visible) { outline: 2px solid var(--ember); outline-offset: 3px }
-dialog .key { min-height: 112px; cursor: pointer }
-dialog .key > span:last-of-type { white-space: normal; text-align: center }
+.options label:has(input:disabled) { opacity: .5 }
 .about { display: grid; align-content: center; gap: 8px; margin: 0; min-height: 88px; font-size: .8125rem }
 .spec strong { overflow-wrap: anywhere }
 .about strong { font-size: .9375rem; font-weight: 500 }
@@ -549,3 +548,26 @@ dialog:has(.boxd-link) { background: radial-gradient(ellipse 65% 160px at 12% 0,
 .who .setup-marker { display: block; margin: 3px 0 0; white-space: normal }
 .memory { padding: 14px 16px; background: #302117; border-radius: 12px; color: var(--ink); max-width: none }
 main > .memory { margin-bottom: 24px }
+
+dialog .installer > .actions { bottom: 0 }
+dialog .installer { grid-template-columns: minmax(0,1fr); gap: 16px }
+.filters { grid-template-columns: minmax(0,1fr) minmax(0,1fr) }
+.filters select { min-width: 0; height: 48px; padding-inline: 12px; border-radius: 12px; background: var(--canvas); border: 1px solid #ffffff2b; color: var(--ink); font: inherit }
+.catalog { max-height: min(32dvh,264px); overflow: auto; min-width: 0; overscroll-behavior: contain }
+.catalog label { display: grid; grid-template-columns: auto 26px 1fr auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: 12px; cursor: pointer }
+.catalog input { accent-color: var(--ember) }
+.catalog label:hover { background: #ffffff08 }
+.catalog label:has(:checked) { background: #ffab7610; border-color: #ffab7680 }
+.catalog label:focus-within { border-color: var(--ember) }
+.catalog small { display: block; font-weight: 400; color: var(--muted) }
+.installer a { color: var(--ember); text-decoration: underline }
+.addresses code { align-self: center; overflow-wrap: anywhere; min-width: 0 }
+.setup p, .hint { overflow-wrap: anywhere }
+@media (max-width: 480px) {
+  .filters { grid-template-columns: minmax(0,1fr) }
+  .catalog label { grid-template-columns: auto 26px 1fr; gap: 4px 8px; padding: 8px }
+  .catalog label > small { grid-column: 3 }
+  .installer .actions { flex-wrap: wrap }
+  .addresses .row .value { max-width: 100% }
+}
+.catalog .app-icon { width: 26px; height: 26px; background: none }

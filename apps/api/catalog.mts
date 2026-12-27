@@ -1,0 +1,168 @@
+import { readdirSync, readFileSync, existsSync, writeFileSync } from "node:fs"
+import assert from "node:assert/strict"
+import { z } from "zod"
+
+const categories = [
+  "Automation and AI",
+  "Developer tools",
+  "Monitoring and analytics",
+  "Security and networking",
+  "Productivity and docs",
+  "Files and documents",
+  "Media",
+  "Business and finance",
+  "Communication and publishing",
+  "Personal utilities",
+]
+const word = z.string().regex(/^[a-z][a-z0-9-]*$/)
+const image = z.string().regex(/^[a-z0-9./_-]+:\d+\.\d+(\.\d+)?[-.\w]*@sha256:[a-f0-9]{64}$/)
+const positive = z.number().int().positive()
+const metadata = z.strictObject({
+  title: z.string().min(1),
+  description: z.string().min(1),
+  label: word,
+  icon: z.string().regex(/^[\w-]+\.(svg|png|webp)$/),
+  category: z.enum(categories),
+  keep_awake: z.boolean(),
+  minimum_mb: positive,
+  memory_mb: positive.nullable(),
+  health_path: z.string().regex(/^\/[\w/-]*$/),
+  health: z.record(word, z.union([z.string(), z.boolean()])),
+  setup: z.union([
+    z.enum(["machine", "socket"]),
+    z.strictObject({
+      path: z.string().startsWith("/"),
+      pending: z.string().regex(/^[a-zA-Z.]+$/),
+    }),
+  ]),
+  previous: image.optional(),
+  secrets: z.array(z.string().regex(/^[A-Z_0-9]+$/)).default([]),
+  legacy: z.boolean().default(false),
+  rewrite_origin: z.boolean().default(false),
+  owner_hint: z.string().default(""),
+})
+// Allow only the Compose features used here. In particular no mounts outside the project.
+const compose = z.strictObject({
+  name: z.literal("innkeep"),
+  volumes: z.record(word, z.null()),
+  services: z.record(
+    word,
+    z.strictObject({
+      image,
+      restart: z.literal("unless-stopped"),
+      ports: z.array(z.string()).optional(),
+      command: z.array(z.string()).optional(),
+      init: z.boolean().optional(),
+      environment: z.record(z.string(), z.string()).optional(),
+      volumes: z.array(z.string().regex(/^[a-z][a-z0-9-]*:\/[\w/.-]+$/)).default([]),
+      depends_on: z.record(word, z.strictObject({ condition: z.literal("service_healthy") })).optional(),
+      healthcheck: z
+        .strictObject({
+          test: z.array(z.string()),
+          interval: z.string(),
+          timeout: z.string(),
+          retries: positive,
+        })
+        .optional(),
+    }),
+  ),
+})
+const client: Record<string, unknown> = {},
+  server: Record<string, unknown> = {},
+  helpers = new Set<string>()
+const imports = [],
+  entries = []
+for (const name of readdirSync("templates").sort()) {
+  word.parse(name)
+  const read = (file: string) => readFileSync("templates/" + name + "/" + file + ".yaml", "utf8")
+  const m = metadata.parse(Bun.YAML.parse(read("template")))
+  const raw = read("compose")
+  const { services, volumes } = compose.parse(Bun.YAML.parse(raw))
+  const web = services[name]
+  assert(!raw.includes("docker.sock"))
+  assert(web && raw.startsWith("name: innkeep\n"))
+  const folder = "templates/" + name + "/"
+  const icon = readFileSync(folder + m.icon)
+  assert(icon.length > 0 && icon.length < 32768)
+  const asset = "apps/web/public/" + m.icon
+  if (process.argv.includes("--check")) assert(icon.equals(readFileSync(asset)))
+  else writeFileSync(asset, icon)
+  const local = m.setup === "machine" ? await import("../../" + folder + "setup.ts") : {}
+  if (m.setup === "machine") assert(local.probe)
+  assert(existsSync(folder + "admin.mts") || local.initialize)
+  assert(Object.keys(m.health).length === 1)
+  assert(Object.values(services).flatMap((s) => s.ports ?? []).length === 1)
+  assert(web.ports?.length === 1)
+  const port = Number(web.ports?.[0]?.split(":")[0])
+  assert(
+    Number.isInteger(port) &&
+      port > 0 &&
+      port <= 65535 &&
+      web.ports[0] === port + ":" + port &&
+      raw.includes('"' + port + ":" + port + '"'),
+  )
+  for (const [key, s] of Object.entries(services)) {
+    if (key !== name) helpers.add(key)
+    for (const mount of s.volumes) assert(Object.hasOwn(volumes, mount.split(":")[0]))
+  }
+  assert(m.secrets.every((key) => raw.includes("${" + key + ":?}") || local.initialize?.includes(key)))
+  if (m.legacy) assert(!m.secrets.length && Object.keys(services).length === 1)
+  if (m.previous)
+    assert(
+      Object.keys(services).length === 1 &&
+        Object.keys(volumes).join() === "data" &&
+        web.volumes.length === 1 &&
+        m.previous !== web.image,
+    )
+  const version = (image: string) => image.split("@")[0].split(":")[1]
+  client[name] = {
+    title: m.title,
+    label: m.label,
+    category: m.category,
+    use: m.description,
+    icon: m.icon,
+    version: version(web.image),
+    previous: m.previous ? version(m.previous) : "",
+    port,
+    memory: m.memory_mb,
+    minimum: m.minimum_mb,
+    keepAwake: m.keep_awake,
+  }
+  server[name] = {
+    name,
+    legacy: m.legacy,
+    hint: m.owner_hint,
+    probe: local.probe ?? "",
+    initialize: local.initialize ?? "",
+    path: m.health_path,
+    health: m.health,
+    setup: m.setup,
+    secrets: m.secrets,
+    rewriteOrigin: m.rewrite_origin,
+    previousImage: m.previous ?? "",
+    targetImage: web.image,
+  }
+  const id = "app" + imports.length
+  imports.push("import " + id + ' from "../../../templates/' + name + '/compose.yaml"')
+  entries.push(JSON.stringify(name) + ": " + id)
+}
+function emit(file: string, body: string) {
+  const result = "// Generated by bun run apps/api/catalog.mts\n" + body + "\n"
+  if (process.argv.includes("--check")) assert(readFileSync(file, "utf8") === result, "Regenerate " + file)
+  else writeFileSync(file, result)
+}
+emit(
+  "packages/shared/catalog.ts",
+  "export const catalog = " +
+    JSON.stringify(client, null, 2) +
+    "\nexport const helpers = " +
+    JSON.stringify([...helpers]),
+)
+emit(
+  "packages/drivers/src/releases.ts",
+  "export const releases = " + JSON.stringify(server, null, 2) + " as const",
+)
+emit(
+  "apps/api/src/templates.ts",
+  imports.join("\n") + "\n\nexport const templates = { " + entries.join(", ") + " }",
+)
