@@ -20,7 +20,7 @@ export function Dialog({
   children,
   close,
 }: {
-  title: string
+  title: ReactNode
   children: ReactNode
   close: () => void
 }) {

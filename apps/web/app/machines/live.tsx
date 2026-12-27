@@ -1,3 +1,4 @@
+import { Check, Copy, Eye, EyeOff, KeyRound, Terminal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Workspace } from "./model"
 
@@ -211,15 +212,57 @@ export function SignIn() {
   )
 }
 
+const command = "boxd auth keys create innkeep"
+
+function KeyHelp() {
+  const [status, setStatus] = useState("")
+  useEffect(() => {
+    if (!status) return
+    const timer = setTimeout(() => setStatus(""), 4000)
+    return () => clearTimeout(timer)
+  }, [status])
+  return (
+    <div className="key-help">
+      <strong>Create a key with the Boxd CLI</strong>
+      <p>Sign in with <code>boxd auth login</code>, then run this in your terminal.</p>
+      <div className="key-command">
+        <Terminal size={16} aria-hidden="true" />
+        <code>{command}</code>
+        <button
+          type="button"
+          className="icon"
+          aria-label="Copy command"
+          title="Copy command"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(command)
+              setStatus("Copied")
+            } catch {
+              setStatus("Select and copy the command manually.")
+            }
+          }}
+        >
+          {status === "Copied" ? <Check size={16} /> : <Copy size={16} />}
+        </button>
+      </div>
+      <small role="status">{status || "Boxd shows the key only once. Paste it above."}</small>
+    </div>
+  )
+}
+
 export function Connect({ connected, close }: { connected: boolean; close: () => void }) {
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
+  const [visible, setVisible] = useState(false)
   return (
     <form
+      className="boxd-link"
       onSubmit={async (e) => {
         e.preventDefault()
         const form = e.currentTarget
         const apiKey = new FormData(form).get("key")
+        setVisible(false)
+        setError("")
         setPending(true)
         try {
           await send("boxd", { apiKey, confirm: true }, "PUT")
@@ -237,17 +280,40 @@ export function Connect({ connected, close }: { connected: boolean; close: () =>
     >
       <p>
         {connected
-          ? "Only a new key for the same Boxd account will work."
-          : "This permanently links one Boxd account to your Innkeep account. You can replace its key later."}{" "}
-        Creating machines can spend Boxd credits.
+          ? "Use a new key from the same Boxd account. Your machines and services will stay connected."
+          : "Innkeep uses your encrypted key to manage machines and services. Creating machines can spend Boxd credits."}
       </p>
-      <label className="field">
-        Boxd API key
-        <input name="key" type="password" autoComplete="off" required pattern="bxd_[A-Za-z0-9_\-]+" />
-      </label>
-      <label>
-        <input type="checkbox" required />{" "}
-        {connected ? "I’m replacing the key for my linked account." : "I understand this link is permanent."}
+      <div className="field">
+        <label htmlFor="boxd-key">Boxd API key</label>
+        <div className="key-entry">
+          <KeyRound size={18} aria-hidden="true" />
+          <input
+            id="boxd-key"
+            name="key"
+            type={visible ? "text" : "password"}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="bxd_…"
+            required
+            pattern="bxd_[A-Za-z0-9_\-]+"
+            maxLength={512}
+            title="Enter the full key starting with bxd_"
+          />
+          <button
+            className="icon"
+            type="button"
+            aria-label={visible ? "Hide key" : "Show key"}
+            onClick={() => setVisible(!visible)}
+          >
+            {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        </div>
+      </div>
+      <KeyHelp />
+      <label className="link-consent">
+        <input type="checkbox" required />
+        {connected ? "I’m replacing the key for my linked account." : "I understand this Boxd account link is permanent."}
       </label>
       {error && <p role="alert">{error}</p>}
       <div className="actions">

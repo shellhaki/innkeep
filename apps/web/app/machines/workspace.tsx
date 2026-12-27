@@ -516,7 +516,18 @@ export default function Workspace() {
           }}
         />
       ) : live && ask?.kind === "connect" ? (
-        <Dialog title={work.connected ? "Replace Boxd key" : "Connect Boxd"} close={close}>
+        <Dialog
+          title={
+            <>
+              <span className="link-marks" aria-hidden="true">
+                <img src="/favicon.svg" alt="" width="44" height="44" />
+                <img src="/boxd.svg" alt="" width="44" height="44" />
+              </span>
+              {work.connected ? "Replace Boxd key" : "Connect Boxd"}
+            </>
+          }
+          close={close}
+        >
           <Connect connected={work.connected} close={close} />
         </Dialog>
       ) : ask ? (

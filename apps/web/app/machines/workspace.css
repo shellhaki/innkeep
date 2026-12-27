@@ -365,3 +365,34 @@ dialog .key { min-height: 112px; cursor: pointer }
 [role=alert] { color:var(--alarm); overflow-wrap:anywhere }
 .sandbox span,.account-email { min-width:0; overflow-wrap:anywhere }
 .notice button { margin-left:12px }
+
+dialog:has(.boxd-link) { background: radial-gradient(ellipse 65% 160px at 12% 0, #ff702225, transparent), var(--plate) }
+.body:has(.boxd-link) .title { align-items: flex-start; margin-bottom: 8px }
+.body:has(.boxd-link) h2 { font-size: 1.625rem; margin-top: 8px }
+.link-marks { display: flex; align-items: center; margin-bottom: 20px }
+.link-marks img { border-radius: 12px; background: var(--metal); box-shadow: inset 0 0 0 1px #ffffff24, 0 4px 12px #0004 }
+.link-marks img:last-child { padding: 8px; order: 1 }
+.link-marks::after { content: ""; width: 48px; height: 8px; background: radial-gradient(circle,var(--ember) 2px,transparent 3px) left/12px 8px }
+.boxd-link { grid-template-columns: minmax(0,1fr); gap: 20px }
+.boxd-link .key-entry { position: relative; display: flex; align-items: center }
+.key-entry > svg { position: absolute; left: 16px; color: var(--muted); pointer-events: none }
+.key-entry button { position: absolute; right: 4px }
+.boxd-link .key-entry input[name=key] { padding-inline: 44px 52px; font-family: var(--mono) }
+.key-help { display: grid; gap: 4px; padding: 16px; background: #ffffff06; border: 1px solid var(--line); border-radius: 16px }
+.key-help strong { font-weight: 540 }
+.key-help p, .key-help code { font-size: .8125rem }
+.key-help code { font-family: var(--mono); user-select: all }
+.key-help p code { white-space: nowrap }
+.key-command { display: flex; align-items: center; gap: 8px; padding-left: 12px; background: var(--canvas); border-radius: 8px; margin-block: 8px; box-shadow: inset 0 0 0 1px var(--line) }
+.key-command > svg, .key-command button:focus-visible { color: var(--ember) }
+.key-command button { flex: none; margin-left: auto }
+.key-command code { overflow-wrap: anywhere }
+.link-consent { display: flex; align-items: flex-start; gap: 12px; cursor: pointer }
+.link-consent input { width: 18px; height: 18px; flex: none; margin-top: 2px; accent-color: var(--ember) }
+.boxd-link .actions { padding-top: 20px; border-top: 1px solid var(--line) }
+@media (max-width: 480px) {
+  .body:has(.boxd-link) { padding: 16px }
+  .key-help { padding: 12px }
+  .key-command > svg { display: none }
+  .boxd-link .actions { flex-direction: column-reverse }
+}
