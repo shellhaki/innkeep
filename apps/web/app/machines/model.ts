@@ -264,6 +264,14 @@ const steps: Record<string, readonly (readonly [string, string])[]> = {
   restart: [["restart", "Restarting the app"], ["health", "Waiting for the app to answer"], finish],
   stop: [["stop", "Stopping the app"], finish],
   remove: [["remove", "Removing the app and its data"], finish],
+  publish: [
+    ["address", "Setting the public address"],
+    ["health", "Waiting for the app to answer"],
+    ["publish", "Opening it to visitors"],
+  ],
+  bind: [["domain", "Checking DNS and the certificate"]],
+  check: [["domain", "Checking DNS and the certificate"]],
+  unbind: [["domain", "Disconnecting the domain"]],
   delete: [["delete empty host", "Deleting the machine"], ["forget metrics", "Clearing its metrics"]],
 }
 const titles: Record<string, string> = {
@@ -274,6 +282,10 @@ const titles: Record<string, string> = {
   stop: "Stopping",
   remove: "Removing",
   delete: "Deleting",
+  publish: "Publishing",
+  bind: "Adding a domain to",
+  check: "Checking a domain for",
+  unbind: "Removing a domain from",
   rehearse: "Testing the upgrade for",
 }
 

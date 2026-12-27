@@ -102,7 +102,7 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
         )}
         {s.domains?.map((d) => (
           <div key={d.name}>
-            <Row label={d.name} hint={d.status + (s.url === "https://" + d.name ? " · Primary" : "")}>
+            <Row label={d.name} hint={d.status[0]!.toUpperCase() + d.status.slice(1) + (s.url === "https://" + d.name ? " · Primary" : "")}>
               <button disabled={disabled} onClick={() => send("check", d.name)}>
                 Check now
               </button>
@@ -149,7 +149,7 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
                 send("bind", value.trim().toLowerCase())
               }}
             >
-              <label>
+              <label className="field">
                 Domain
                 <input
                   required
@@ -165,9 +165,14 @@ export function Address({ s, machine, submit }: { s: Service; machine: Machine; 
                 app.
               </p>
               <Problem>{task.error}</Problem>
-              <Submit pending={task.pending} waiting="Adding…">
-                Add domain
-              </Submit>
+              <div className="actions">
+                <button type="button" onClick={close}>
+                  Cancel
+                </button>
+                <Submit pending={task.pending} waiting="Adding">
+                  Add domain
+                </Submit>
+              </div>
             </form>
           </Dialog>
         )}

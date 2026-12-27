@@ -14,6 +14,8 @@ export function primary(s: App) {
 const record = z.object({ id: z.uuid(), hostname, status: z.string(), ssl: z.object({ status: z.string() }) })
 type Domain = NonNullable<App["domains"]>[number]
 export async function syncDomain(env: Bindings, d: Domain, free: string, remove: boolean): Promise<Domain> {
+  // Look a removed name up even without an id: the reply that carried it may have been lost.
+  if (remove && !d.id && !(env.CF_API_TOKEN && env.CF_ZONE_ID)) return d
   if (!env.CF_API_TOKEN || !env.CF_ZONE_ID) throw new Error("Domains unavailable")
   const base = "https://api.cloudflare.com/client/v4/zones/" + env.CF_ZONE_ID + "/custom_hostnames"
   async function call(path: string, method = "GET", body?: object) {
@@ -30,7 +32,6 @@ export async function syncDomain(env: Bindings, d: Domain, free: string, remove:
     if (!response.ok) throw new Error("Domain request failed")
     return z.object({ success: z.literal(true), result: z.unknown() }).parse(await response.json()).result
   }
-  if (remove && !d.id) return d
   if (!remove) {
     // A generic SaaS origin alone does not prove which tenant owns this name.
     const dns = await fetch("https://cloudflare-dns.com/dns-query?type=CNAME&name=" + d.name, {

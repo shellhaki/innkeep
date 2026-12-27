@@ -20,7 +20,8 @@ export default {
     const url = new URL(request.url)
     const { pathname, origin } = url
     if (url.hostname !== "innkeep.tech") {
-      if (!url.hostname.includes(".")) return deny(404)
+      // The API trusts bare internal names, so only public DNS names may reach it from here.
+      if (!/\.[a-z]{2,63}$/.test(url.hostname)) return deny(404)
       return env.API.fetch(request, { redirect: "manual" })
     }
     const method = request.method

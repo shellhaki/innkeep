@@ -527,6 +527,9 @@ dialog:has(.boxd-link) { background: radial-gradient(ellipse 65% 160px at 12% 0,
 .key-help a:hover { text-decoration: underline; text-underline-offset: 4px }
 .key-help small { text-align: center }
 
+.panel > .addresses { border-radius: 16px; background: var(--plate) }
+.addresses .row { padding: 16px 20px }
+.addresses > * + * { border-top: 1px solid var(--line) }
 .addresses .row > div { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .addresses .value { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 600px) {

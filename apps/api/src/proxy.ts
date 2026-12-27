@@ -10,6 +10,10 @@ const cookie = "__Host-ik-setup"
 const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" }
 const missing = () => new Response("Not found", { status: 404, headers: noStore })
 const pending = () => new Response("This service is being set up.", { status: 403, headers: noStore })
+// Published routing is public, so an isolate may reuse it briefly instead of querying for every asset.
+const routes = new Map<string, { origin: string; kuma: boolean; until: number }>()
+const reuse = 15000
+
 export function forward(request: Request, origin: string, key?: string, kuma = false) {
   const url = new URL(request.url)
   const headers = new Headers(request.headers)
@@ -43,6 +47,10 @@ export async function serve(request: Request, env: Bindings) {
   if (!hostname.safeParse(url.hostname).success) return missing()
   if (url.protocol !== "https:")
     return Response.redirect("https://" + url.host + url.pathname + url.search, 308)
+  const route = routes.get(url.hostname)
+  if (route && route.until > Date.now() && url.pathname !== "/.innkeep/open")
+    return forward(request, route.origin, undefined, route.kuma)
+  routes.delete(url.hostname)
   const db = await connect(env.DB.connectionString)
   try {
     const h = await db.addresses.resolve(url.hostname)
@@ -57,9 +65,14 @@ export async function serve(request: Request, env: Bindings) {
     const { user_id: user, app: s } = h
     const origin = h.app.url
     const exchange = url.pathname === "/.innkeep/open" && request.method === "POST"
-    if (s.published)
-      return exchange ? missing() : forward(request, origin, undefined, s.kind === "uptime-kuma")
-    if (url.hostname !== s.free || (h.job?.action === "publish" && h.job.service === s.name)) return pending()
+    if (s.published) {
+      if (exchange) return missing()
+      const kuma = s.kind === "uptime-kuma"
+      if (routes.size >= 1000) routes.clear()
+      if (!h.job) routes.set(url.hostname, { origin, kuma, until: Date.now() + reuse })
+      return forward(request, origin, undefined, kuma)
+    }
+    if (url.hostname !== s.free) return pending()
     if (exchange) {
       if (
         request.headers.get("Origin") !== "https://innkeep.tech" ||

@@ -227,6 +227,10 @@ const failed: Record<string, string> = {
   stop: "Couldn’t stop",
   remove: "Couldn’t remove",
   delete: "Couldn’t delete",
+  publish: "Couldn’t publish",
+  bind: "Couldn’t add the domain to",
+  check: "Couldn’t check the domain for",
+  unbind: "Couldn’t remove the domain from",
   rehearse: "Couldn’t finish the upgrade for",
 }
 
