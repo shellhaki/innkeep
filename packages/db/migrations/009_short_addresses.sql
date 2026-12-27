@@ -8,12 +8,13 @@ DECLARE
  n int;
  key_name text;
 BEGIN
+ -- Keep ordinals stable while updating multiple entries in the same array.
+ LOCK TABLE hosts IN SHARE ROW EXCLUSIVE MODE;
  FOR item IN
   SELECT h.id,h.user_id,s->>'kind' kind, ord-1 idx
   FROM hosts h, jsonb_array_elements(h.services) WITH ORDINALITY AS apps(s,ord)
   WHERE s->>'kind' IN ('memos','uptime-kuma') AND s ? 'free'
     AND coalesce(jsonb_array_length(s->'domains'),0)=0
-  FOR UPDATE OF h
  LOOP
   FOR attempt IN 1..5 LOOP
    suffix := '';

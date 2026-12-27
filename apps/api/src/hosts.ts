@@ -41,6 +41,7 @@ function freeAddress(kind: App["kind"]) {
   let suffix = ""
   while (suffix.length < 6) {
     const byte = crypto.getRandomValues(new Uint8Array(1))[0]!
+    // Accept eight complete sets of the 31 symbols to avoid modulo bias.
     if (byte < 248) suffix += alphabet[byte % alphabet.length]
   }
   return (kind === "uptime-kuma" ? "kuma" : kind) + "-" + suffix + ".innkeep.tech"

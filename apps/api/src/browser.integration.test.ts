@@ -149,6 +149,12 @@ it.skipIf(!url)(
     Object.assign(ready.services[0]!, { url: "https://app.boxd.sh", phase: "Running" })
     ready.job = null
     await hosts.write(ready, ready.revision)
+    expect(ready.services[0]!.free).toMatch(/^memos-[a-hj-km-np-z2-9]{6}\.innkeep\.tech$/)
+    ready.vcpu = 2
+    await hosts.write(ready, ready.revision)
+    env.METRICS.getByName.mockReturnValueOnce({ fetch: async () => Response.json({ memoryBytes: 3800 * 1048576 }) })
+    expect((await request("workspace", owner, { ...resize, revision: ready.revision, vcpu: 1 })).status).toBe(422)
+    expect((await hosts.list())[0]).toMatchObject({ vcpu: 2, job: null })
     const open = { machine: "server", service: "notes", ticket: crypto.randomUUID() }
     expect((await request("open", other, open)).status).toBe(404)
     expect((await request("open", owner, open)).status).toBe(204)
@@ -166,6 +172,27 @@ it.skipIf(!url)(
     logs.mockRejectedValueOnce(new Error("bxd_secret"))
     const broken = await request("logs/server/notes/runtime", owner)
     expect([broken.status, await broken.text()]).toEqual([502, ""])
+    // Force the first candidate to collide with the existing service.
+    const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    const bytes = [...ready.services[0]!.free!.slice(6, 12)].map((c) => alphabet.indexOf(c))
+    const random = crypto.getRandomValues.bind(crypto)
+    const spy = vi.spyOn(crypto, "getRandomValues").mockImplementation((buffer) => {
+      if (bytes.length && buffer instanceof Uint8Array && buffer.length === 1) {
+        buffer[0] = bytes.shift()!
+        return buffer
+      }
+      return random(buffer)
+    })
+    try {
+      const second = { ...install, revision: ready.revision, service: "notebook" }
+      expect((await request("workspace", owner, second)).status).toBe(202)
+      expect(bytes).toHaveLength(0)
+      const [firstApp, secondApp] = (await hosts.list())[0]!.services
+      expect(firstApp!.free).toBe(ready.services[0]!.free)
+      expect(secondApp!.free).not.toBe(firstApp!.free)
+    } finally {
+      spy.mockRestore()
+    }
     expect(JSON.stringify(await db.read(user))).not.toContain(link.apiKey)
     await db.close()
     expect((await request("logout", owner, {})).status).toBe(204)
