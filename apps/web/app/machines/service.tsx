@@ -160,12 +160,17 @@ function Credentials({ s }: { s: Service }) {
     }
   }
   return <>
-    <p>Username <strong>{s.adminUsername}</strong>. Change the initial password after signing in.</p>
-    {password && <code style={{ overflowWrap: "anywhere", userSelect: "all" }}>{password}</code>}
-    <div className="actions">
-      {password ? <><button onClick={() => show("")}>Hide password</button><Copy value={password} /></> :
-        <button disabled={message === "Loading…"} onClick={reveal}>Show password</button>}
-    </div>
+    <p>Sign in with this account, not your Innkeep email. Change the password afterwards.</p>
+    <dl className="login-details">
+      <dt>Username</dt>
+      <dd><code>{s.adminUsername}</code><Copy value={s.adminUsername!} /></dd>
+      <dt>Password</dt>
+      <dd>
+        <code>{password || "••••••••••••"}</code>
+        {password ? <><Copy value={password} /><button onClick={() => show("")}>Hide</button></> :
+          <button disabled={message === "Loading…"} onClick={reveal}>Show</button>}
+      </dd>
+    </dl>
     {message && <p role="status">{message}</p>}
   </>
 }
@@ -245,6 +250,12 @@ export function ServiceDetail({
         </section>
       )}
       {s.ownerOnly && <Private kind={s.kind} />}
+      {s.adminUsername && !needsSetup(s) && section !== "settings" && (
+        <p className="meta first-login">
+          <span>First sign-in: {s.adminUsername}</span>
+          <a href={servicePath(s) + "/settings"}>Show password</a>
+        </p>
+      )}
       <nav ref={bar} className="service-tabs" aria-label="Service">
         {sections.map((name) => (
           <a key={name} aria-current={section === name ? "page" : undefined}
