@@ -7,7 +7,7 @@ it.each(Object.values(catalog))("pins matching $name release, port and health se
   const compose = await readFile(folder + "compose.yaml", "utf8")
   const metadata = await readFile(folder + "template.yaml", "utf8")
   if (app.previousImage) expect(app.previousImage).toMatch(/:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/)
-  expect(app.targetImage).toMatch(/:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/)
+  expect(app.targetImage).toMatch(/:v?\d+\.\d+(?:\.\d+)?(?:-slim)?@sha256:[0-9a-f]{64}$/)
   expect(app.previousImage).not.toBe(app.targetImage)
   expect(compose).toContain("image: " + app.targetImage)
   expect(compose).toContain(`"${app.port}:${app.port}"`)

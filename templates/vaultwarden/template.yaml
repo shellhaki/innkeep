@@ -1,0 +1,12 @@
+title: Vaultwarden
+label: vaultwarden
+icon: vaultwarden.webp
+category: Security and networking
+description: "Store passwords in a personal vault. Create your account before publication. Invitations and email are disabled."
+minimum_mb: 4096
+setup: machine
+health: { contains: "Vaultwarden" }
+keep_awake: true
+health_path: /api/config
+memory_mb: 43
+secrets: [POSTGRES_PASSWORD]

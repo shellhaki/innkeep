@@ -1,0 +1,13 @@
+title: Jellyfin
+label: jellyfin
+icon: jellyfin.svg
+category: Media
+description: "Stream your own media. Add files to the media volume to build a library."
+minimum_mb: 4096
+setup: machine
+health: { text: Healthy }
+keep_awake: true
+health_path: /health
+memory_mb: 175
+admin: { username: "owner", password: ADMIN_PASSWORD }
+secrets: [ADMIN_PASSWORD]

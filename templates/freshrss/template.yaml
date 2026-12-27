@@ -1,0 +1,13 @@
+title: FreshRSS
+label: freshrss
+icon: freshrss.svg
+category: Communication and publishing
+description: "Read news and blogs in one place. Email recovery needs SMTP."
+minimum_mb: 4096
+setup: machine
+health: { contains: "FreshRSS" }
+keep_awake: true
+health_path: /
+memory_mb: 23
+admin: { username: "admin", password: ADMIN_PASSWORD }
+secrets: [ADMIN_PASSWORD]

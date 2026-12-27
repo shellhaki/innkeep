@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
 import { catalog, type ServiceKind } from "../packages/drivers/src/catalog"
 import { scopedCompose } from "../packages/drivers/src/slot"
-import { up, offlineCompose } from "../packages/drivers/src/project"
+import { up, offlineCompose, setupCommand } from "../packages/drivers/src/project"
 import { httpSetup, kumaSetup } from "../apps/api/src/setup"
 
 export type Admin = {
@@ -54,7 +54,7 @@ async function test(kind: ServiceKind) {
       env,
       stdout: "pipe",
       stderr: "pipe",
-      timeout: 300000,
+      timeout: command.includes("docker compose up") ? 900000 : 300000,
     })
     if (!result.success && !optional) throw Error("Project command failed for " + kind)
     return result.success ? result.stdout.toString().trim() : null
@@ -67,7 +67,8 @@ async function test(kind: ServiceKind) {
   }
   empty()
   writeFileSync(cwd + "/compose.yaml", compose)
-  writeFileSync(cwd + "/origin", "ORIGIN=http://localhost:" + app.port + "\n")
+  const initialOrigin = kind === "vaultwarden" ? "https://vault.test" : "http://localhost:" + app.port
+  writeFileSync(cwd + "/origin", "ORIGIN=" + initialOrigin + "\n")
   writeFileSync(cwd + "/alias", alias)
   const rotate = app.initialize
   const launch = up(kind).replaceAll("innkeep", network)
@@ -82,7 +83,7 @@ async function test(kind: ServiceKind) {
     await until(health)
     const probe = async () => {
       const rule = app.setup
-      if (rule === "machine") return shell(app.probe, true) !== null
+      if (rule === "machine") return shell(setupCommand(kind).replaceAll("innkeep", network), true) !== null
       if (rule === "socket")
         return kumaSetup(
           new WebSocket(origin.replace("http", "ws") + "/socket.io/?EIO=4&transport=websocket"),
@@ -125,7 +126,7 @@ async function test(kind: ServiceKind) {
     assert.equal(fingerprint(), before)
     writeFileSync(cwd + "/origin", "ORIGIN=https://example.test\n")
     shell(launch)
-    writeFileSync(cwd + "/origin", "ORIGIN=http://localhost:" + app.port + "\n")
+    writeFileSync(cwd + "/origin", "ORIGIN=" + initialOrigin + "\n")
     shell(launch)
     origin = "http://" + shell("docker compose port " + kind + " " + app.port)
     await until(health)

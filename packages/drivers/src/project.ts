@@ -50,3 +50,14 @@ export function offlineCompose(app: ServiceKind) {
     network_mode: none
 `
 }
+
+// Check the account both before and after a template closes registration.
+export function setupCommand(kind: ServiceKind) {
+  const { probe, finalize } = catalog[kind]
+  if (!finalize) return probe
+  return `set -e
+${probe}
+${finalize}
+${join(kind)}
+${probe}`
+}

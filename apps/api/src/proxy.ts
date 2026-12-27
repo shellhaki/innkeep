@@ -111,6 +111,15 @@ export async function serve(request: Request, env: Bindings) {
       ?.slice(cookie.length + 1)
     if (!session || !(await db.addresses.valid(user, s.free, await digest(session))))
       return new Response("Open this app from Innkeep again. Access lasts 30 minutes.", { status: 403, headers: noStore })
+    // The machine has already created this account. Wait for publication so
+    // the app's login never competes with Boxd for the Authorization header.
+    if (catalog[s.kind].admin) {
+      if (request.method !== "GET" || url.pathname !== "/" || request.headers.has("Upgrade")) return pending()
+      return new Response(
+        '<!doctype html><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="5"><title>Opening app</title><p>Innkeep is verifying the admin account. This page will refresh automatically.</p><p>If this takes more than a minute, check the service in Innkeep.</p>',
+        { headers: { ...noStore, "Content-Type": "text/html; charset=utf-8" } },
+      )
+    }
     if (privateApp && request.headers.has("Authorization")) return pending()
     if (request.headers.has("Upgrade") && request.headers.get("Origin") !== url.origin) return pending()
     const encrypted = await db.read(user)

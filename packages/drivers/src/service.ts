@@ -1,4 +1,4 @@
-import { ensureNetwork, environmentScript, join, up } from "./project"
+import { ensureNetwork, environmentScript, join, setupCommand, up } from "./project"
 import { slotInfo, scopedCompose } from "./slot"
 import { catalog, type ServiceKind } from "./catalog"
 import { Boxd } from "@boxd-sh/sdk/web"
@@ -178,7 +178,9 @@ exit 0`,
       if (!probe) return false
       const machine = await owned(id)
       if (machine.status !== "running") return false
-      return (await machines.exec(id, { command: `cd ${slotInfo(slot).dir} && ${probe}` })).success
+      return (await machines.exec(id, { command: `cd ${slotInfo(slot).dir} && (
+${setupCommand(app)}
+)` })).success
     },
     async address(id: string, slot: number, host: string) {
       await owned(id)

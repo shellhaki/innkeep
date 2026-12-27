@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
+import { catalog } from "@innkeep/drivers"
 import { connect } from "@innkeep/db"
 import { custom } from "./domains"
 import { forward, serve } from "./proxy"
@@ -132,6 +133,25 @@ it.skipIf(!url)(
       expect(new Headers(upstream.mock.calls.at(-1)![1].headers).get("Upgrade")).toBe("websocket")
       expect((await visit("/", { headers: { ...headers, Origin: "https://other.test" } })).status).toBe(403)
       expect(await (await visit("/", { headers: { ...headers, Cookie: "" } })).text()).toContain("from Innkeep again")
+      const original = catalog.memos.access
+      try {
+        catalog.memos.access = "owner"
+        const privateTicket = crypto.randomUUID()
+        await db.addresses.issue(user, free, await digest(privateTicket))
+        expect((await exchange(privateTicket)).status).toBe(204)
+        expect(env.HOSTS.create).toHaveBeenCalledTimes(1)
+        expect((await visit("/", { headers })).status).toBe(200)
+        expect((await visit("/", { headers: { ...headers, Authorization: "Bearer app" } })).status).toBe(403)
+        expect((await visit()).status).toBe(403)
+      } finally {
+        catalog.memos.access = original
+      }
+      h.services[0]!.kind = "umami"
+      await hosts.write(h, h.revision)
+      const waiting = await visit("/", { headers: { Cookie: headers.Cookie } })
+      expect(await waiting.text()).toContain("verifying the admin account")
+      expect((await visit("/api", { headers })).status).toBe(403)
+      h.services[0]!.kind = "memos"
       h.services[0]!.published = true
       await hosts.write(h, h.revision)
       expect((await visit()).status).toBe(200)

@@ -1,0 +1,18 @@
+name: innkeep
+services:
+  openwebui:
+    image: ghcr.io/open-webui/open-webui:v0.14.3-slim@sha256:89dc128359c27d7380dc6096b03a53d3a5e9740289e859086b25acd1a3762b47
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      WEBUI_AUTH: "true"
+      ENABLE_SIGNUP: "false"
+      WEBUI_ADMIN_EMAIL: "admin@example.org"
+      WEBUI_ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
+      WEBUI_SECRET_KEY: "${WEBUI_SECRET_KEY:?}"
+      OFFLINE_MODE: "true"
+    volumes:
+      - data:/app/backend/data
+volumes:
+  data:

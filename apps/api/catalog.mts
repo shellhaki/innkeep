@@ -15,7 +15,7 @@ const categories = [
   "Personal utilities",
 ]
 const word = z.string().regex(/^[a-z][a-z0-9-]*$/)
-const image = z.string().regex(/^[a-z0-9./_-]+:v?\d+\.\d+(\.\d+)?[-.\w]*@sha256:[a-f0-9]{64}$/)
+const image = z.string().regex(/^[a-z0-9./_-]+:v?\d+\.\d+(\.\d+)?(?:-slim|-alpine)?@sha256:[a-f0-9]{64}$/)
 const positive = z.number().int().positive()
 const metadata = z.strictObject({
   title: z.string().min(1),
@@ -142,6 +142,7 @@ for (const name of readdirSync("templates").sort()) {
     admin: m.admin ?? null,
     probe: local.probe ?? "",
     initialize: local.initialize ?? "",
+    finalize: local.finalize ?? "",
     path: m.health_path,
     health: m.health,
     setup: m.setup,

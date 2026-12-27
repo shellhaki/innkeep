@@ -1,0 +1,13 @@
+title: Mealie
+label: mealie
+icon: mealie.webp
+category: Personal utilities
+description: "Collect recipes and plan meals. Invitations and password resets need SMTP."
+minimum_mb: 4096
+setup: machine
+health: { contains: "version" }
+keep_awake: true
+health_path: /api/app/about
+memory_mb: 247
+admin: { username: "changeme@example.com", password: ADMIN_PASSWORD }
+secrets: [ADMIN_PASSWORD]

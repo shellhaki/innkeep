@@ -18,6 +18,15 @@ export const catalog = {
     "minimum": 4096,
     "keepAwake": true
   },
+  "freshrss": {
+    "title": "FreshRSS",
+    "version": "1.31.1",
+    "previous": "",
+    "port": 80,
+    "memory": 23,
+    "minimum": 4096,
+    "keepAwake": true
+  },
   "gitea": {
     "title": "Gitea",
     "version": "28.5.0",
@@ -33,6 +42,24 @@ export const catalog = {
     "previous": "",
     "port": 80,
     "memory": 31,
+    "minimum": 4096,
+    "keepAwake": true
+  },
+  "jellyfin": {
+    "title": "Jellyfin",
+    "version": "12.4",
+    "previous": "",
+    "port": 8096,
+    "memory": 175,
+    "minimum": 4096,
+    "keepAwake": true
+  },
+  "mealie": {
+    "title": "Mealie",
+    "version": "v3.33.0",
+    "previous": "",
+    "port": 9000,
+    "memory": 247,
     "minimum": 4096,
     "keepAwake": true
   },
@@ -72,6 +99,15 @@ export const catalog = {
     "minimum": 4096,
     "keepAwake": true
   },
+  "openwebui": {
+    "title": "Open WebUI",
+    "version": "v0.14.3-slim",
+    "previous": "",
+    "port": 8080,
+    "memory": 222,
+    "minimum": 4096,
+    "keepAwake": true
+  },
   "umami": {
     "title": "Umami",
     "version": "3.5.1",
@@ -89,7 +125,16 @@ export const catalog = {
     "memory": 151,
     "minimum": 4096,
     "keepAwake": true
+  },
+  "vaultwarden": {
+    "title": "Vaultwarden",
+    "version": "1.38.0",
+    "previous": "",
+    "port": 80,
+    "memory": 43,
+    "minimum": 4096,
+    "keepAwake": true
   }
 }
 export const helpers = ["db"]
-export const pickerUrl = "/catalog-7107f5d2264d5da2.json"
+export const pickerUrl = "/catalog-6ec811d6dc77661a.json"

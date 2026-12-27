@@ -179,6 +179,7 @@ export function ServiceDetail({
   start,
   stop,
 }: { service: Service; section: Section; machine: Machine; submit: SubmitChange } & Actions) {
+  const vault = s.kind === "vaultwarden"
   const working = busy(s) || s.locked
   const bar = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -232,10 +233,10 @@ export function ServiceDetail({
       {needsSetup(s) && (
         <section className="setup" aria-labelledby="setup-title">
           <div>
-            <h2 id="setup-title">{s.adminUsername ? "Your admin account" : "Set up your admin account"}</h2>
-            {s.adminUsername ? <Credentials key={servicePath(s)} s={s} /> : <p>Create the first administrator here before making the app public.</p>}
+            <h2 id="setup-title">{s.adminUsername ? "Your admin account" : vault ? "Create your vault" : "Set up your admin account"}</h2>
+            {s.adminUsername ? <Credentials key={servicePath(s)} s={s} /> : vault ? <p>Register your account. Innkeep closes registration before making your vault public. Sign in after setup finishes.</p> : <p>Create the first administrator here before making the app public.</p>}
           </div>
-          <OpenApp s={s} label={s.adminUsername ? "Open app" : "Set up admin account"} />
+          <OpenApp s={s} label={s.adminUsername ? "Open app" : vault ? "Create account" : "Set up admin account"} />
         </section>
       )}
       {s.ownerOnly && <p className="hint">Private. Only you can open this app.</p>}
