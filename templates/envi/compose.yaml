@@ -1,0 +1,61 @@
+name: innkeep
+services:
+  envi:
+    image: ghcr.io/envilabs/envi-web:v1.20.0@sha256:444c6e95d96bfdd0cbb0256a014c7ef58ac2b15405ebca5074a534a4d0e4b069
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      ENVI_API_URL: http://api:8080
+      ENVI_SESSION_SECRET: ${ENVI_SESSION_SECRET:?}
+      ENVI_PLAIN_HTTP: "0"
+      PORT: "3000"
+  api:
+    image: ghcr.io/envilabs/envi-api:v1.20.0@sha256:718adabb4f5b985da8dba571dc5e7712613605b4b78dd95ffcfcd31a23fb6008
+    restart: unless-stopped
+    environment:
+      ENVI_MODE: self-hosted
+      ENVI_API_PORT: "8080"
+      ENVI_USERS_FILE: /data/users.toml
+      ENVI_WEB_URL: ${ORIGIN:?}
+      ENVI_PUBLIC_API_URL: ${ORIGIN:?}/_api
+      ENVI_DOCS_URL: https://docs.envisecrets.com
+      ENVI_ENCRYPTION_KEY: ${ENVI_ENCRYPTION_KEY_32:?}
+      ENVI_SESSION_SECRET: ${ENVI_SESSION_SECRET:?}
+      DATABASE_URL: postgres://envi:${DB_PASSWORD:?}@db:5432/envi
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  db:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: envi
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "envi"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  data:
+  db:
+  redis:

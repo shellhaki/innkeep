@@ -1,0 +1,16 @@
+title: Envi
+label: envi
+icon: envi.png
+category: Security and networking
+description: "Keep .env secrets encrypted and share them with your team, your servers and your AI agents."
+minimum_mb: 4096
+memory_mb: 118
+keep_awake: true
+health_path: /_api/instance
+health: { contains: '"sign_in":"password"' }
+setup: machine
+relay: { /_api: "api:8080" }
+secrets: [ENVI_ENCRYPTION_KEY, ENVI_SESSION_SECRET, DB_PASSWORD, ADMIN_PASSWORD]
+derived: [ENVI_ENCRYPTION_KEY_32]
+admin: { username: admin@example.org, password: ADMIN_PASSWORD }
+note: "For the Envi CLI, use this app's address followed by /_api."

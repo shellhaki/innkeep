@@ -517,6 +517,39 @@ export const releases = {
     "previousImage": "",
     "targetImage": "jgraph/drawio:33.0.9@sha256:81fd604e330b2c96fd057a7225361e2032b95a9bdafaeb19c84906fccd9a112d"
   },
+  "envi": {
+    "name": "envi",
+    "label": "envi",
+    "legacy": false,
+    "access": "public",
+    "admin": {
+      "username": "admin@example.org",
+      "password": "ADMIN_PASSWORD"
+    },
+    "probe": "test -f confirmed && port=$(docker compose port relay 8080) &&\ncurl -fsS --max-time 8 \"http://127.0.0.1:${port##*:}/_api/instance\" | grep -q '\"sign_in\":\"password\"'",
+    "initialize": "if ! test -f confirmed; then\n  if test \"$(docker compose exec -T db psql -U envi -tAc \"select to_regclass('public.users') is not null\")\" != t; then\n    curl -fsSL --retry 3 --max-time 60 -o schema.sql https://raw.githubusercontent.com/envilabs/envisecrets/0d55abbf6ffd0d19544b962291d076a4eb8c5d81/migrations/schema.sql\n    echo \"6ffb3ecc257919efe8247f894063c097495d2a0529fc7d36073b3f6c699b255a  schema.sql\" | sha256sum -c - >/dev/null\n    docker compose exec -T db psql -q -1 -v ON_ERROR_STOP=1 -U envi < schema.sql >/dev/null\n    rm schema.sql\n  fi\n  sed -n 's/^ADMIN_PASSWORD=\\(.*\\)$/[[user]]\\nemail = \"admin@example.org\"\\nrole = \"admin\"\\npassword = \"\\1\"/p' .env |\n    docker compose run --rm --no-deps -T --entrypoint sh api -c 'umask 077; test -s /data/users.toml || cat > /data/users.toml'\n  docker compose restart api\n  for attempt in $(seq 1 60); do\n    if (\n      body=$(sed -n 's/^ADMIN_PASSWORD=\\(.*\\)$/{\"email\":\"admin@example.org\",\"password\":\"\\1\"}/p' .env) &&\n  test -n \"$body\" &&\n  port=$(docker compose port relay 8080) &&\n  printf %s \"$body\" | curl -fsS --max-time 8 -o /dev/null -H \"Content-Type: application/json\" --data-binary @- \"http://127.0.0.1:${port##*:}/_api/auth/password\"\n    ) >/dev/null 2>&1; then touch confirmed; break; fi\n    sleep 2\n  done\n  test -f confirmed\nfi",
+    "finalize": "",
+    "path": "/_api/instance",
+    "health": {
+      "contains": "\"sign_in\":\"password\""
+    },
+    "setup": "machine",
+    "secrets": [
+      "ENVI_ENCRYPTION_KEY",
+      "ENVI_SESSION_SECRET",
+      "DB_PASSWORD",
+      "ADMIN_PASSWORD"
+    ],
+    "derived": [
+      "ENVI_ENCRYPTION_KEY_32"
+    ],
+    "relay": {
+      "/_api": "api:8080"
+    },
+    "rewriteOrigin": false,
+    "previousImage": "",
+    "targetImage": "ghcr.io/envilabs/envi-web:v1.20.0@sha256:444c6e95d96bfdd0cbb0256a014c7ef58ac2b15405ebca5074a534a4d0e4b069"
+  },
   "etherpad": {
     "name": "etherpad",
     "label": "etherpad",

@@ -198,6 +198,15 @@ export const catalog = {
     "minimum": 4096,
     "keepAwake": true
   },
+  "envi": {
+    "title": "Envi",
+    "version": "v1.20.0",
+    "previous": "",
+    "port": 3000,
+    "memory": 118,
+    "minimum": 4096,
+    "keepAwake": true
+  },
   "etherpad": {
     "title": "Etherpad",
     "version": "3.4.0",
@@ -901,5 +910,5 @@ export const catalog = {
     "keepAwake": true
   }
 }
-export const helpers = ["relay","db","redis","worker","immich-machine-learning","meilisearch","mongo","clickhouse"]
-export const pickerUrl = "/catalog-cc93dedd4cec2fad.json"
+export const helpers = ["relay","db","redis","worker","api","immich-machine-learning","meilisearch","mongo","clickhouse"]
+export const pickerUrl = "/catalog-e5aa300609b5cba2.json"
