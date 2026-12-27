@@ -284,7 +284,7 @@ dt { color: var(--muted) }
 .key .app-icon { background: none; width: 32px; height: 32px }
 .engraving { display: flex; justify-content: space-between; margin: 20px 4px 0; font: .75rem var(--mono); color: #bebab6 }
 .app-icon { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 12px; background: linear-gradient(155deg,#3a3a3c,#242426) }
-.app-icon img { object-fit: contain; border-radius: 6px }
+.app-icon img { object-fit: contain; aspect-ratio: 1; border-radius: 6px }
 
 /* Inside a machine */
 .bay {

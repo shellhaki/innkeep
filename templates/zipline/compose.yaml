@@ -1,0 +1,40 @@
+name: innkeep
+services:
+  zipline:
+    image: ghcr.io/diced/zipline:4.8.5@sha256:e2628430fa0af22771d87697e6c0801400b573756590b33e59f851e239e3adb5
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      CORE_SECRET: "${APP_SECRET:?}"
+      CORE_HOSTNAME: "0.0.0.0"
+      CORE_PORT: "3000"
+      DATABASE_URL: "postgres://app:${DB_PASSWORD:?}@db:5432/app"
+      DATASOURCE_TYPE: "local"
+      DATASOURCE_LOCAL_DIRECTORY: "./uploads"
+    volumes:
+      - uploads:/zipline/uploads
+      - public:/zipline/public
+      - themes:/zipline/themes
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  uploads:
+  public:
+  themes:
+  db:

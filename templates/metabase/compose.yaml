@@ -1,0 +1,35 @@
+name: innkeep
+services:
+  metabase:
+    image: metabase/metabase:v0.66.3.4@sha256:da29289d0ef13444c6e78384812dfc0f3190297e900b4367552970172ad67f9c
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      MB_DB_TYPE: "postgres"
+      MB_DB_HOST: "db"
+      MB_DB_PORT: "5432"
+      MB_DB_DBNAME: "app"
+      MB_DB_USER: "app"
+      MB_DB_PASS: "${DB_PASSWORD:?}"
+      MB_SITE_URL: "${ORIGIN:?}"
+      MB_ENCRYPTION_SECRET_KEY: "${APP_SECRET:?}"
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  db:

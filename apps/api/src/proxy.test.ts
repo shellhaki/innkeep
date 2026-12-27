@@ -141,7 +141,13 @@ it.skipIf(!url)(
         expect((await exchange(privateTicket)).status).toBe(204)
         expect(env.HOSTS.create).toHaveBeenCalledTimes(1)
         expect((await visit("/", { headers })).status).toBe(200)
-        expect((await visit("/", { headers: { ...headers, Authorization: "Bearer app" } })).status).toBe(403)
+        const own = { ...headers, Authorization: "Bearer app", "X-Innkeep-Authorization": "forged" }
+        expect((await visit("/", { headers: own })).status).toBe(200)
+        const sent = new Headers(upstream.mock.calls.at(-1)![1].headers)
+        expect(sent.get("Authorization")).toBe("Bearer bxd_fake")
+        expect(sent.get("X-Innkeep-Authorization")).toBe("Bearer app")
+        expect((await visit("/", { headers: { ...headers, "X-Innkeep-Authorization": "forged" } })).status).toBe(200)
+        expect(new Headers(upstream.mock.calls.at(-1)![1].headers).has("X-Innkeep-Authorization")).toBe(false)
         expect((await visit()).status).toBe(403)
       } finally {
         catalog.memos.access = original

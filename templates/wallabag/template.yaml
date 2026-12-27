@@ -1,0 +1,14 @@
+title: wallabag
+label: wallabag
+icon: wallabag.svg
+category: Communication and publishing
+description: "Save articles to read later."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET]
+note: "First sign-in: wallabag with password wallabag. Change it straight away."

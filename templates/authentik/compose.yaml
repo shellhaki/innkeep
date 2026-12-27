@@ -1,0 +1,60 @@
+name: innkeep
+services:
+  authentik:
+    image: ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    command: ["server"]
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: "db"
+      AUTHENTIK_POSTGRESQL__NAME: "app"
+      AUTHENTIK_POSTGRESQL__USER: "app"
+      AUTHENTIK_POSTGRESQL__PASSWORD: "${DB_PASSWORD:?}"
+      AUTHENTIK_SECRET_KEY: "${APP_SECRET:?}"
+      AUTHENTIK_BOOTSTRAP_PASSWORD: "${ADMIN_PASSWORD:?}"
+      AUTHENTIK_BOOTSTRAP_EMAIL: "admin@example.org"
+      AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+    volumes:
+      - data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  worker:
+    image: ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d
+    restart: unless-stopped
+    user: "0:0"
+    command: ["worker"]
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: "db"
+      AUTHENTIK_POSTGRESQL__NAME: "app"
+      AUTHENTIK_POSTGRESQL__USER: "app"
+      AUTHENTIK_POSTGRESQL__PASSWORD: "${DB_PASSWORD:?}"
+      AUTHENTIK_SECRET_KEY: "${APP_SECRET:?}"
+      AUTHENTIK_BOOTSTRAP_PASSWORD: "${ADMIN_PASSWORD:?}"
+      AUTHENTIK_BOOTSTRAP_EMAIL: "admin@example.org"
+      AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+    volumes:
+      - data:/data
+      - certs:/certs
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  data:
+  db:
+  certs:

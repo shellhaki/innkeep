@@ -1,0 +1,48 @@
+name: innkeep
+services:
+  infisical:
+    image: infisical/infisical:v0.167.31@sha256:2cf70ad7b72d15074fac3ba3ca14a12d4b9ccacd7cc09d0287d2371e3b52bf6a
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      NODE_ENV: "production"
+      ENCRYPTION_KEY: "${APP_SECRET_32:?}"
+      AUTH_SECRET: "${JWT_SECRET_B64:?}"
+      DB_CONNECTION_URI: "postgresql://app:${DB_PASSWORD:?}@db:5432/app"
+      REDIS_URL: "redis://redis:6379"
+      SITE_URL: "${ORIGIN:?}"
+      TELEMETRY_ENABLED: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "60", "1", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  db:
+  redis:

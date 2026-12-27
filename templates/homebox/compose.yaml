@@ -1,0 +1,15 @@
+name: innkeep
+services:
+  homebox:
+    image: ghcr.io/sysadminsmedia/homebox:0.27.1@sha256:9d0b64776c694f018c0ca06faf52105a33ca376024f46bb58e6ab0e2b728bb61
+    restart: unless-stopped
+    ports:
+      - "7745:7745"
+    environment:
+      HBOX_MODE: "production"
+      HBOX_OPTIONS_ALLOW_REGISTRATION: "true"
+      HBOX_AUTH_API_KEY_PEPPER: "${APP_SECRET:?}"
+    volumes:
+      - data:/data
+volumes:
+  data:

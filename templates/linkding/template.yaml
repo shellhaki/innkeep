@@ -1,0 +1,14 @@
+title: linkding
+label: linkding
+icon: linkding.svg
+category: Personal utilities
+description: "A simple bookmark manager."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [ADMIN_PASSWORD]
+admin: { username: "admin", password: ADMIN_PASSWORD }

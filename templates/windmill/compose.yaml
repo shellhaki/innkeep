@@ -1,0 +1,36 @@
+name: innkeep
+services:
+  windmill:
+    image: ghcr.io/windmill-labs/windmill:1.921.2@sha256:8e5f7d515353679478129acd030b3f883890948c7d6241304a8953e750976440
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      MODE: "standalone"
+      DATABASE_URL: "postgres://app:${DB_PASSWORD:?}@db/app?sslmode=disable"
+      BASE_URL: "${ORIGIN:?}"
+      DISABLE_NSJAIL: "true"
+    volumes:
+      - cache:/tmp/windmill/cache
+      - logs:/tmp/windmill/logs
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  cache:
+  logs:
+  db:

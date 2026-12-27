@@ -1,0 +1,15 @@
+title: LibreChat
+label: librechat
+icon: librechat.svg
+category: Automation and AI
+description: "One chat screen for many AI providers."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [MEILI_MASTER_KEY, APP_SECRET, SIG_SALT, JWT_SECRET, SESSION_SECRET]
+derived: [SIG_SALT_32]
+note: "Register an account, then add your own provider keys in the chat screen."

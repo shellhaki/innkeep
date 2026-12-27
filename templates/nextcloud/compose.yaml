@@ -1,0 +1,56 @@
+name: innkeep
+services:
+  nextcloud:
+    image: nextcloud:35.0.4@sha256:8c1f902eaa3790823facb734357a6697d606ef483a19a9db2b4999635085cfe1
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      MYSQL_HOST: "db"
+      MYSQL_DATABASE: "app"
+      MYSQL_USER: "app"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?}"
+      REDIS_HOST: "redis"
+      NEXTCLOUD_ADMIN_USER: "admin"
+      NEXTCLOUD_ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
+      NEXTCLOUD_TRUSTED_DOMAINS: "${HOST:?}"
+      OVERWRITEHOST: "${HOST:?}"
+      OVERWRITEPROTOCOL: "https"
+      OVERWRITECLIURL: "${ORIGIN:?}"
+    volumes:
+      - data:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  db:
+    image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "app"
+      MARIADB_USER: "app"
+      MARIADB_PASSWORD: "${DB_PASSWORD:?}"
+      MARIADB_ROOT_PASSWORD: "${DB_PASSWORD:?}"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "60", "1", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  data:
+  db:
+  redis:

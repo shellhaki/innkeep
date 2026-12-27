@@ -1,0 +1,13 @@
+title: HomeBox
+label: homebox
+icon: homebox.svg
+category: Personal utilities
+description: "Keep track of what you own."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET]

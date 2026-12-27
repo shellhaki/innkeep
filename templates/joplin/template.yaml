@@ -1,0 +1,14 @@
+title: Joplin Server
+label: joplin
+icon: joplin.svg
+category: Productivity and docs
+description: "Sync and share Joplin notes."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [DB_PASSWORD]
+note: "First sign-in: admin@localhost with password admin. Change it straight away. Joplin apps cannot sync while it is private."

@@ -209,7 +209,7 @@ type InstallerProps = {
   close: () => void
   save: (kind: Kind, name: string) => Promise<Outcome> | Outcome
 }
-type Picker = Record<Kind, { category: string; use: string; icon: string; beta: boolean }>
+type Picker = Record<Kind, { category: string; use: string; icon: string; beta: boolean; untested?: boolean; note?: string }>
 let cards: Picker | undefined
 let loading: Promise<Picker> | undefined
 async function loadCards(): Promise<Picker> {
@@ -306,7 +306,7 @@ function Installer({
               <AppIcon kind={k} size={26} icon={cards[k].icon} />
               <span>
                 {catalog[k].title}
-                {cards[k].beta && <span className="beta"> Beta</span>}
+                {cards[k].beta && <span className="beta"> {cards[k].untested ? "Untested" : "Beta"}</span>}
                 <small>{cards[k].use}</small>
               </span>
               <small>{catalog[k].memory ? catalog[k].memory + " MiB" : "Unmeasured"}</small>
@@ -325,6 +325,10 @@ function Installer({
               <small>
                 {app.title} {app.version} · {policy(kind)}
               </small>
+              {cards[kind].untested && (
+                <p className="hint">Not tested on Innkeep yet. It stays private: only you can open it.</p>
+              )}
+              {cards[kind].note && <p className="hint">{cards[kind].note}</p>}
               <MemoryNotice machine={machine} services={services} adding={kind} />
             </>
           ))}

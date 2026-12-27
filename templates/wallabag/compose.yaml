@@ -1,0 +1,17 @@
+name: innkeep
+services:
+  wallabag:
+    image: wallabag/wallabag:2.6.19@sha256:957dd984804462367132482c37d7bd1512cabe8a9503ec22e06efddc2872942b
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      SYMFONY__ENV__DOMAIN_NAME: "${ORIGIN:?}"
+      SYMFONY__ENV__SECRET: "${APP_SECRET:?}"
+      SYMFONY__ENV__FOSUSER_REGISTRATION: "false"
+    volumes:
+      - data:/var/www/wallabag/data
+      - images:/var/www/wallabag/web/assets/images
+volumes:
+  data:
+  images:

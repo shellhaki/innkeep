@@ -1,0 +1,14 @@
+title: Matomo
+label: matomo
+icon: matomo.svg
+category: Monitoring and analytics
+description: "Full website analytics that you own."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [DB_PASSWORD]
+note: "Websites cannot send visits to it while it is private."

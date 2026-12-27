@@ -1,0 +1,12 @@
+title: Baserow
+label: baserow
+icon: baserow.svg
+category: Developer tools
+description: "Build databases and simple apps without code."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }

@@ -1,0 +1,22 @@
+name: innkeep
+services:
+  flowise:
+    image: flowiseai/flowise:3.1.4@sha256:3922767afb52a5777759fd8b28a3c9eee864daea96018a791f2429eae2a76571
+    restart: unless-stopped
+    user: "0:0"
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      DATABASE_PATH: "/data"
+      SECRETKEY_PATH: "/data"
+      LOG_PATH: "/data/logs"
+      BLOB_STORAGE_PATH: "/data/storage"
+      APP_URL: "${ORIGIN:?}"
+      JWT_AUTH_TOKEN_SECRET: "${APP_SECRET:?}"
+      JWT_REFRESH_TOKEN_SECRET: "${JWT_SECRET:?}"
+      EXPRESS_SESSION_SECRET: "${SESSION_SECRET:?}"
+    volumes:
+      - data:/data
+volumes:
+  data:

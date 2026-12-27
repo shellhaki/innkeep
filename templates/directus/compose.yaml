@@ -1,0 +1,21 @@
+name: innkeep
+services:
+  directus:
+    image: directus/directus:12.8.0@sha256:6bb943bdbcbce928bde9e58c7c66c93e939f2178b4731eba3e6ca2d1aeae5365
+    restart: unless-stopped
+    ports:
+      - "8055:8055"
+    environment:
+      SECRET: "${APP_SECRET:?}"
+      ADMIN_EMAIL: "admin@example.org"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
+      DB_CLIENT: "sqlite3"
+      DB_FILENAME: "/directus/database/data.db"
+      PUBLIC_URL: "${ORIGIN:?}"
+      WEBSOCKETS_ENABLED: "true"
+    volumes:
+      - data:/directus/database
+      - uploads:/directus/uploads
+volumes:
+  data:
+  uploads:

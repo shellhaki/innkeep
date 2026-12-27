@@ -7,6 +7,8 @@ import { openKey } from "./keys"
 import { digest } from "./metrics"
 import { boxdOrigin as originSchema } from "./setup"
 
+// Read by the relay in packages/drivers/src/slot.ts.
+const appAuth = "X-Innkeep-Authorization"
 const cookie = "__Host-ik-setup"
 const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" }
 const missing = () => new Response("Not found", { status: 404, headers: noStore })
@@ -15,7 +17,7 @@ const pending = () => new Response("This service is being set up.", { status: 40
 const routes = new Map<string, { origin: string; kuma: boolean; until: number }>()
 const reuse = 15000
 
-export function forward(request: Request, origin: string, key?: string, kuma = false) {
+export function forward(request: Request, origin: string, key?: string, kuma = false, relayed = false) {
   const url = new URL(request.url)
   const headers = new Headers(request.headers)
   if (headers.has("Upgrade") && headers.has("Origin")) {
@@ -24,6 +26,7 @@ export function forward(request: Request, origin: string, key?: string, kuma = f
   }
   headers.delete("host")
   headers.delete("forwarded")
+  headers.delete(appAuth)
   headers.set("X-Forwarded-Host", url.hostname)
   headers.set("X-Forwarded-Proto", "https")
   headers.set("X-Forwarded-For", request.headers.get("CF-Connecting-IP") ?? "")
@@ -33,7 +36,11 @@ export function forward(request: Request, origin: string, key?: string, kuma = f
     .filter((c) => !c.trim().startsWith(cookie + "="))
   if (cookies?.length) headers.set("Cookie", cookies.join(";"))
   else headers.delete("Cookie")
-  if (key) headers.set("Authorization", "Bearer " + key)
+  if (key) {
+    const own = headers.get("Authorization")
+    if (relayed && own) headers.set(appAuth, own)
+    headers.set("Authorization", "Bearer " + key)
+  }
   return fetch(originSchema.parse(origin) + url.pathname + url.search, {
     method: request.method,
     headers,
@@ -113,20 +120,19 @@ export async function serve(request: Request, env: Bindings) {
       return new Response("Open this app from Innkeep again. Access lasts 30 minutes.", { status: 403, headers: noStore })
     // The machine has already created this account. Wait for publication so
     // the app's login never competes with Boxd for the Authorization header.
-    if (catalog[s.kind].admin) {
+    if (!privateApp && catalog[s.kind].admin) {
       if (request.method !== "GET" || url.pathname !== "/" || request.headers.has("Upgrade")) return pending()
       return new Response(
         '<!doctype html><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="5"><title>Opening app</title><p>Innkeep is verifying the admin account. This page will refresh automatically.</p><p>If this takes more than a minute, check the service in Innkeep.</p>',
         { headers: { ...noStore, "Content-Type": "text/html; charset=utf-8" } },
       )
     }
-    if (privateApp && request.headers.has("Authorization")) return pending()
     if (request.headers.has("Upgrade") && request.headers.get("Origin") !== url.origin) return pending()
     const encrypted = await db.read(user)
     if (!encrypted) return pending()
     const key = await openKey(env, user, encrypted)
     if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return pending()
-    return forward(request, origin, key, catalog[s.kind].rewriteOrigin)
+    return forward(request, origin, key, catalog[s.kind].rewriteOrigin, privateApp)
   } finally {
     await db.close()
   }

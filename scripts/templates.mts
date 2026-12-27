@@ -14,8 +14,12 @@ export type Admin = {
   post: (path: string, data: object) => Promise<void>
 }
 const arg = process.argv[2]
-if (arg && !Object.hasOwn(catalog, arg)) throw Error("Unknown app")
-const kinds = (arg ? [arg] : Object.keys(catalog)) as ServiceKind[]
+if (arg && arg !== "untested" && !Object.hasOwn(catalog, arg)) throw Error("Unknown app")
+// Untested apps only get a start check, and only when named or with APP=untested.
+const all = Object.keys(catalog) as ServiceKind[]
+const untested = (k: ServiceKind) => catalog[k].access === "owner"
+const kinds = arg === "untested" ? all.filter(untested) : arg ? [arg as ServiceKind] : all.filter((k) => !untested(k))
+const failed: string[] = []
 const run = "ikt" + crypto.randomUUID().replaceAll("-", "")
 const network = run + "net"
 let interrupted = false
@@ -38,6 +42,7 @@ async function test(kind: ServiceKind) {
   const app = catalog[kind],
     project = run + kind,
     alias = "web-" + kind
+  const web = app.relay ? "relay 8080" : kind + " " + app.port
   const cwd = mkdtempSync(tmpdir() + "/" + project)
   const compose = scopedCompose(kind, 1, readFileSync("templates/" + kind + "/compose.yaml", "utf8"))
     .replace("name: ikapp1", "name: " + project)
@@ -75,12 +80,26 @@ async function test(kind: ServiceKind) {
   try {
     // Pause at first boot to exercise the closed gate before automatic rotation.
     shell(launch.replace(rotate, ""))
-    let origin = "http://" + shell("docker compose port " + kind + " " + app.port)
+    let origin = "http://" + shell("docker compose port " + web)
     const health = async () => {
-      const r = await fetch(origin + app.path, { signal: AbortSignal.timeout(3000) }).catch(() => null)
-      return !!r?.ok && app.ready(await r.text())
+      const r = await fetch(origin + app.path, {
+        signal: AbortSignal.timeout(3000),
+        // The first redirect points at the public address, which does not exist here.
+        redirect: untested(kind) ? "manual" : "follow",
+      }).catch(() => null)
+      return !!r && ("answers" in app.health ? app.ready(String(r.status)) : r.ok && app.ready(await r.text()))
     }
-    await until(health)
+    // Envi has no tables or users file yet, so its API answers only after the rotation step.
+    if (kind !== "envi") await until(health, untested(kind) ? 420 : 120)
+    if (untested(kind)) {
+      await Bun.sleep(15000)
+      assert(await health(), "Stopped answering")
+      const ids = shell("docker compose ps -q --status running")!.split("\n")
+      assert.equal(ids.length, Object.keys(Bun.YAML.parse(compose).services).length, "A container stopped")
+      const page = await fetch(origin + app.path, { redirect: "manual" })
+      console.log(page.status, docker("stats", "--no-stream", "--format", "{{.MemUsage}}", ...ids).replaceAll("\n", ", "))
+      return
+    }
     const probe = async () => {
       const rule = app.setup
       if (rule === "machine") return shell(setupCommand(kind).replaceAll("innkeep", network), true) !== null
@@ -113,7 +132,7 @@ async function test(kind: ServiceKind) {
     const before = fingerprint()
     const secrets = readFileSync(file, "utf8")
       .split("\n")
-      .filter((s) => s && !s.startsWith("ORIGIN="))
+      .filter((s) => s && !/^(ORIGIN|HOST)=|^\w+_(32|B64)=/.test(s))
     assert.equal(secrets.length, app.secrets.length)
     const logs = shell("docker compose logs --no-color")!
     for (const entry of secrets) {
@@ -128,7 +147,7 @@ async function test(kind: ServiceKind) {
     shell(launch)
     writeFileSync(cwd + "/origin", "ORIGIN=" + initialOrigin + "\n")
     shell(launch)
-    origin = "http://" + shell("docker compose port " + kind + " " + app.port)
+    origin = "http://" + shell("docker compose port " + web)
     await until(health)
     assert(await probe())
     assert.equal(fingerprint(), before)
@@ -166,7 +185,8 @@ async function test(kind: ServiceKind) {
         alias +
         ":" +
         app.port +
-        app.path +
+        // Relay paths such as /_api exist only on the public address.
+        (app.path.startsWith("/_") ? "/" : app.path) +
         "; " +
         helpers.map((k) => "! nslookup " + k).join("; "),
     )
@@ -193,8 +213,14 @@ const id = docker("network", "create", network)
 try {
   for (const kind of kinds) {
     if (interrupted) throw Error("Interrupted")
-    await test(kind)
+    if (arg !== "untested") await test(kind)
+    else
+      await test(kind).catch((error) => {
+        failed.push(kind)
+        console.log("FAILED", kind, error instanceof Error ? error.message : "")
+      })
   }
 } finally {
   docker("network", "rm", id)
 }
+if (failed.length) throw Error("Did not start: " + failed.join(", "))

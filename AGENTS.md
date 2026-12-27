@@ -160,6 +160,7 @@ Follow [Add a service](docs/templates.md). Each folder in `templates/` owns its 
 
 - Keep only the web container on the shared network. Generate slot secrets on the machine and preserve them through address changes and retries.
 - Pin exact image versions. Never use `latest`.
+- An app nobody has tested stays `access: owner`. Never publish one without a verified setup check.
 - Include a health check path, and say whether the service must stay awake.
 - Memory numbers must be measured on a real machine. If they haven't been, write `null`, never a guess.
 

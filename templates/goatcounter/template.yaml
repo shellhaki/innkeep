@@ -1,0 +1,13 @@
+title: GoatCounter
+label: goatcounter
+icon: goatcounter.png
+category: Monitoring and analytics
+description: "Light website statistics."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+note: "Websites cannot send visits to it while it is private."

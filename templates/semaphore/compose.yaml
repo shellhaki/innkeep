@@ -1,0 +1,21 @@
+name: innkeep
+services:
+  semaphore:
+    image: semaphoreui/semaphore:v2.20.26@sha256:354676eb4ccf7e0cf136a68bbe59d1bce1dce63d286af84cb212177eecb6e33e
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      SEMAPHORE_DB_DIALECT: "sqlite"
+      SEMAPHORE_ADMIN: "admin"
+      SEMAPHORE_ADMIN_NAME: "Admin"
+      SEMAPHORE_ADMIN_EMAIL: "admin@example.org"
+      SEMAPHORE_ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
+      SEMAPHORE_ACCESS_KEY_ENCRYPTION: "${APP_SECRET_B64:?}"
+      SEMAPHORE_WEB_ROOT: "${ORIGIN:?}"
+    volumes:
+      - data:/var/lib/semaphore
+      - config:/etc/semaphore
+volumes:
+  data:
+  config:

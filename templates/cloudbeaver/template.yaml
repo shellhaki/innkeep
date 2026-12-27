@@ -1,0 +1,12 @@
+title: CloudBeaver
+label: cloudbeaver
+icon: cloudbeaver.svg
+category: Developer tools
+description: "Work with many kinds of databases in one place."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }

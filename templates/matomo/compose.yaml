@@ -1,0 +1,36 @@
+name: innkeep
+services:
+  matomo:
+    image: matomo:6.0.1@sha256:f1ce5d6f3462d2f3e62839ebfa9653134c36772111bd3ff7cdd57ed7b17ab051
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      MATOMO_DATABASE_HOST: "db"
+      MATOMO_DATABASE_ADAPTER: "mysql"
+      MATOMO_DATABASE_USERNAME: "app"
+      MATOMO_DATABASE_PASSWORD: "${DB_PASSWORD:?}"
+      MATOMO_DATABASE_DBNAME: "app"
+    volumes:
+      - data:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "app"
+      MARIADB_USER: "app"
+      MARIADB_PASSWORD: "${DB_PASSWORD:?}"
+      MARIADB_ROOT_PASSWORD: "${DB_PASSWORD:?}"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  data:
+  db:

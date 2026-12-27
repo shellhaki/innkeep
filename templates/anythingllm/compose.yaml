@@ -1,0 +1,17 @@
+name: innkeep
+services:
+  anythingllm:
+    image: mintplexlabs/anythingllm:1.21.0@sha256:7e2815041a52827b60144367091d8d1277548e8ecfb5accd88b1b81f70f26f86
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      SERVER_PORT: "3001"
+      STORAGE_DIR: "/app/server/storage"
+      JWT_SECRET: "${JWT_SECRET:?}"
+      SIG_KEY: "${APP_SECRET:?}"
+      SIG_SALT: "${SIG_SALT:?}"
+    volumes:
+      - data:/app/server/storage
+volumes:
+  data:

@@ -1,0 +1,13 @@
+title: Homarr
+label: homarr
+icon: homarr.svg
+category: Personal utilities
+description: "A start page for your apps."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET]

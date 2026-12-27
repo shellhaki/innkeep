@@ -1,0 +1,75 @@
+name: innkeep
+services:
+  twenty:
+    image: twentycrm/twenty:v2.75.3@sha256:119adc033a41c2cc20e39e4f4110a970ab0e4a5d217f691667bedf9b62914bc9
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_PORT: "3000"
+      PG_DATABASE_URL: "postgres://app:${DB_PASSWORD:?}@db:5432/app"
+      SERVER_URL: "${ORIGIN:?}"
+      REDIS_URL: "redis://redis:6379"
+      STORAGE_TYPE: "local"
+      ENCRYPTION_KEY: "${APP_SECRET:?}"
+      APP_SECRET: "${JWT_SECRET:?}"
+    volumes:
+      - data:/app/packages/twenty-server/.local-storage
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:3000/healthz"]
+      interval: 3s
+      timeout: 5s
+      retries: 100
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "60", "1", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  worker:
+    image: twentycrm/twenty:v2.75.3@sha256:119adc033a41c2cc20e39e4f4110a970ab0e4a5d217f691667bedf9b62914bc9
+    restart: unless-stopped
+    command: ["yarn", "worker:prod"]
+    environment:
+      NODE_PORT: "3000"
+      PG_DATABASE_URL: "postgres://app:${DB_PASSWORD:?}@db:5432/app"
+      SERVER_URL: "${ORIGIN:?}"
+      REDIS_URL: "redis://redis:6379"
+      STORAGE_TYPE: "local"
+      ENCRYPTION_KEY: "${APP_SECRET:?}"
+      APP_SECRET: "${JWT_SECRET:?}"
+      DISABLE_DB_MIGRATIONS: "true"
+      DISABLE_CRON_JOBS_REGISTRATION: "true"
+    volumes:
+      - data:/app/packages/twenty-server/.local-storage
+    depends_on:
+      twenty:
+        condition: service_healthy
+volumes:
+  data:
+  db:
+  redis:

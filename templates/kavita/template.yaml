@@ -1,0 +1,13 @@
+title: Kavita
+label: kavita
+icon: kavita.svg
+category: Media
+description: "Read comics, manga and books."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+note: "It reads files from /books. Innkeep cannot upload files there yet."

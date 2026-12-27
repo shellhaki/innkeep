@@ -1,0 +1,16 @@
+name: innkeep
+services:
+  searxng:
+    image: searxng/searxng:2026.12.26-351ea65e1@sha256:27a13eaba790db540066cde2a9de11fb2fe1b57dccea0c18da84dea054d989e6
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      SEARXNG_SECRET: "${APP_SECRET:?}"
+      SEARXNG_BASE_URL: "${ORIGIN:?}/"
+    volumes:
+      - config:/etc/searxng
+      - cache:/var/cache/searxng
+volumes:
+  config:
+  cache:

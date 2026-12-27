@@ -1,0 +1,13 @@
+title: Vikunja
+label: vikunja
+icon: vikunja.svg
+category: Productivity and docs
+description: "To-do lists and project boards."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET]

@@ -1,0 +1,14 @@
+name: innkeep
+services:
+  changedetection:
+    image: ghcr.io/dgtlmoon/changedetection.io:0.71.5@sha256:ec6510a6f983c9e472f88ab063c2b74b50d498b39ca57d0a1dd9c6051222b9be
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      BASE_URL: "${ORIGIN:?}"
+      USE_X_SETTINGS: "1"
+    volumes:
+      - data:/datastore
+volumes:
+  data:

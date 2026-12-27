@@ -1,0 +1,35 @@
+name: innkeep
+services:
+  etherpad:
+    image: etherpad/etherpad:3.4.0@sha256:0651f5a6b283430062cb211023693afa339fbb84ba7309032c0df1d7f0dae125
+    restart: unless-stopped
+    ports:
+      - "9001:9001"
+    environment:
+      DB_TYPE: "postgres"
+      DB_HOST: "db"
+      DB_PORT: "5432"
+      DB_NAME: "app"
+      DB_USER: "app"
+      DB_PASS: "${DB_PASSWORD:?}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?}"
+      TRUST_PROXY: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  db:

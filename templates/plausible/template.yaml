@@ -1,0 +1,15 @@
+title: Plausible
+label: plausible
+icon: plausible.svg
+category: Monitoring and analytics
+description: "Simple website analytics without cookies."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [APP_SECRET, TOTP_KEY, DB_PASSWORD]
+derived: [TOTP_KEY_B64]
+note: "Websites cannot send visits to it while it is private."

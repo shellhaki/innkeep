@@ -1,0 +1,13 @@
+name: innkeep
+services:
+  homarr:
+    image: ghcr.io/homarr-labs/homarr:v2.17.1@sha256:b0b3ce2b5c025331b78c899938eefc56e073bfe973cb387a0d44957cf60ef33a
+    restart: unless-stopped
+    ports:
+      - "7575:7575"
+    environment:
+      SECRET_ENCRYPTION_KEY: "${APP_SECRET:?}"
+    volumes:
+      - data:/appdata
+volumes:
+  data:

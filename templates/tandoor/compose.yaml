@@ -1,0 +1,41 @@
+name: innkeep
+services:
+  tandoor:
+    image: vabene1111/recipes:2.7.12@sha256:03b17d8e70b94ea940df0e2d4ce39eacf25f89e8e1d15faeab44d69db6aea2d4
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      SECRET_KEY: "${APP_SECRET:?}"
+      ALLOWED_HOSTS: "*"
+      CSRF_TRUSTED_ORIGINS: "${ORIGIN:?}"
+      DB_ENGINE: "django.db.backends.postgresql"
+      POSTGRES_HOST: "db"
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: "app"
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+    volumes:
+      - static:/opt/recipes/staticfiles
+      - media:/opt/recipes/mediafiles
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  static:
+  media:
+  db:

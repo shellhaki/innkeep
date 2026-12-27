@@ -1,0 +1,14 @@
+title: Ghost
+label: ghost
+icon: ghost.png
+category: Communication and publishing
+description: "Publish a blog and newsletter."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [DB_PASSWORD]
+note: "Open /ghost to create your account. Visitors cannot read it while it is private."

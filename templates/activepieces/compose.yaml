@@ -1,0 +1,62 @@
+name: innkeep
+services:
+  activepieces:
+    image: activepieces/activepieces:0.95.0@sha256:bd0e6e935689f8a644a912db9511c2d71b944d90a15e128b1eff7535eb1adf39
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      AP_ENGINE_EXECUTABLE_PATH: "dist/packages/engine/main.js"
+      AP_ENVIRONMENT: "prod"
+      AP_FRONTEND_URL: "${ORIGIN:?}"
+      AP_ENCRYPTION_KEY: "${APP_SECRET_32:?}"
+      AP_JWT_SECRET: "${JWT_SECRET:?}"
+      AP_DB_TYPE: "POSTGRES"
+      AP_POSTGRES_HOST: "db"
+      AP_POSTGRES_PORT: "5432"
+      AP_POSTGRES_DATABASE: "app"
+      AP_POSTGRES_USERNAME: "app"
+      AP_POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      AP_REDIS_HOST: "redis"
+      AP_REDIS_PORT: "6379"
+      AP_EXECUTION_MODE: "UNSANDBOXED"
+      AP_TELEMETRY_ENABLED: "false"
+      AP_TRIGGER_DEFAULT_POLL_INTERVAL: "5"
+      AP_WEBHOOK_TIMEOUT_SECONDS: "30"
+      AP_FLOW_TIMEOUT_SECONDS: "600"
+    volumes:
+      - cache:/usr/src/app/cache
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  db:
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "app"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?}"
+      POSTGRES_DB: "app"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "60", "1", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+volumes:
+  cache:
+  db:
+  redis:

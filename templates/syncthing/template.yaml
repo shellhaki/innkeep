@@ -1,0 +1,13 @@
+title: Syncthing
+label: syncthing
+icon: syncthing.svg
+category: Files and documents
+description: "Keep folders in sync between devices."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+note: "Set a password in Settings. Devices connect through Syncthing relays, which can be slow."

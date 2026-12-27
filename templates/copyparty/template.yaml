@@ -1,0 +1,14 @@
+title: copyparty
+label: copyparty
+icon: copyparty.svg
+category: Files and documents
+description: "Fast uploads and file browsing."
+minimum_mb: 4096
+memory_mb: null
+keep_awake: true
+access: owner
+setup: private
+health_path: /
+health: { answers: true }
+secrets: [ADMIN_PASSWORD]
+admin: { username: "admin", password: ADMIN_PASSWORD }
