@@ -1,6 +1,6 @@
 # Innkeep
 
-Innkeep is a control plane for services on isolated Boxd machines. The [machine lifecycle proof](docs/boxd-notes.md) passed. The [internal API](docs/api.md) can save a Boxd key and list machines. Private n8n provisioning passed its live test. [Live metrics](docs/api.md#machine-metrics) passed a real Memos hibernation test. Dashboard work is on hold.
+Innkeep is a control plane for services on isolated Boxd machines. The [machine lifecycle proof](docs/boxd-notes.md) passed. The [internal API](docs/api.md) can save a Boxd key and list machines. Private n8n provisioning passed its live test. [Live metrics](docs/api.md#machine-metrics) passed a real Memos hibernation test. The [n8n upgrade rehearsal](docs/boxd-notes.md#safe-upgrade-verification) passed its rollback test. Dashboard work is on hold.
 
 ## Local checks
 

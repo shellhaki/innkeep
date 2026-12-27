@@ -65,3 +65,13 @@ Two Chromium tabs connected with separate tickets and received 15 identical live
 Boxd's standby and hibernation timers are independent. During provisioning both timers are disabled. n8n stays awake. The Memos driver enables a 15-minute idle hibernation timer on retention and ignores outbound traffic. The test kept the deletion timer active and used the shorter hibernation interval. The Memos catalog endpoint remains phase 5 work.
 
 The temporary machine, local database and tunnel were removed. An all-region inventory confirmed only the original machine remained.
+
+## Safe upgrade verification
+
+On 2026-12-27 a disposable isolated n8n 2.50.19 machine and its fork exercised the pinned 2.50.20 candidate. The source resumed after capture. A Docker registry download used production.cloudfront.docker.com. Restarting the fork's Docker daemon after stopping the old container avoided stalled connections inherited from the source. The fork carried no live collector in this test.
+
+Boxd permits host-bound secret destinations in addition to its allowlist. The driver also blocks forwarded traffic on the fork before unpausing the copied app. The first attempt's output firewall blocked management replies. That fork was deleted. The replacement allowed loopback and replies to inbound traffic, kept new outbound connections blocked, and ran the candidate in Docker network mode none with no published ports. The internal readiness check passed.
+
+The live driver test used a harness to confirm only the disposable fixture. After a ready checkpoint, the test changed a marker in the n8n volume and stopped the candidate to force the health check to fail. Recovery restored the previous image digest, readiness and the saved marker. Both temporary machines were removed. The final all-region inventory matched the original single machine ID.
+
+Separately, local Wrangler Workflows and disposable Postgres with a fake machine driver exercised dispatch, confirmation, repeated requests, cross-user refusal and completion. The live driver and API checks were separate. Hosted deployment, a full 24-hour wait and an upgrade with an active collector were not exercised.

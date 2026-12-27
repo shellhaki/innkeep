@@ -22,6 +22,7 @@ beforeEach(() => {
   rows.clear()
   vi.mocked(connect).mockResolvedValue({
     services: vi.fn(),
+    upgrades: vi.fn(),
     async save(id, key) {
       rows.set(id, key)
       return true
@@ -99,5 +100,17 @@ it("rejects another user's metrics ticket before accessing the namespace", async
     method: "POST", headers: { Authorization: `Bearer ${token}`, "X-Innkeep-Ticket": "a".repeat(64) },
   }, env)
   expect(response.status).toBe(403)
+  expect(connect).not.toHaveBeenCalled()
+})
+
+it.each([["POST", ""], ["GET", "/job"], ["POST", "/job/confirm"]])("rejects another user's upgrade %s %s", async (method, suffix) => {
+  const token = await sign({
+    iss: "innkeep-web", aud: "innkeep-api", sub: other, exp: Math.floor(Date.now() / 1000) + 30,
+  }, env.SERVICE_SECRET, "HS256")
+  const route = "/users/" + user + "/services/" + crypto.randomUUID() + "/upgrades" + suffix.replace("job", crypto.randomUUID())
+  const result = await app.request(route, {
+    method, headers: { Authorization: "Bearer " + token, "Idempotency-Key": crypto.randomUUID() },
+  }, env)
+  expect(result.status).toBe(403)
   expect(connect).not.toHaveBeenCalled()
 })

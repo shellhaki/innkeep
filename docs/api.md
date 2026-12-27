@@ -41,3 +41,19 @@ The Linux collector samples aggregate CPU utilization and used and total memory 
 For each connection, generate a fresh 32-byte random ticket encoded as lowercase hexadecimal. Register it through the authenticated POST `/users/:id/metrics/:machineId/ticket` in the X-Innkeep-Ticket header. Only an owner with a ready service can register one. Connect to `/metrics/:machineId/live` within 30 seconds using WebSocket subprotocols `["innkeep.v1", ticket]`. The server selects innkeep.v1 and consumes the ticket. Avoid logging request headers. A reconnect needs a new ticket. The first message may be a stored sample, so use its at timestamp to detect stale data.
 
 Local Wrangler verification used a fake Boxd account, a simulated collector, temporary Postgres and two WebSocket clients. Both clients received identical data. Reused tickets and writes to a different machine were refused. A third connection recovered the latest sample. A separate [live Memos test](boxd-notes.md) confirmed delivery and sleep. Hosted Durable Object hibernation remains unverified.
+
+## n8n upgrades
+
+The release pair is pinned to n8n 2.50.19 → 2.50.20 by image digest. A service already running the current provisioning template has no newer candidate configured. The worker checks the source image before pausing containers. Clients cannot supply image references or commands.
+
+Use the same authenticated user identity as provisioning. All paths below are relative to `/users/:id/services/:service/upgrades`.
+
+| Request | Behavior |
+| --- | --- |
+| POST to the base path | Supply a UUID Idempotency-Key. Reuse it on dispatch failure. Returns the job ID and state. |
+| GET /:upgrade | Read state, pinned target, confirmation deadline and whether the job can be confirmed. |
+| POST /:upgrade/confirm | Authorize this rehearsed job only. Returns 202 for delivery to the Workflow. Poll the job for the final outcome. |
+
+The source containers pause briefly for the fork. A successful rehearsal opens a 24-hour confirmation window. Without confirmation the job expires and removes the fork. Before confirming, stop external writes and plan for downtime. Recovery from a failed upgrade rewinds the entire machine to the checkpoint and discards writes made after it.
+
+A failed rehearsal leaves the source version in place. A rolled_back result means the checkpoint was restored and the previous image passed readiness. A recovery_required result blocks further upgrades and key replacement. Inspect the last completed step and the labeled machines before intervening. Checkpoints are retained on the source. Never restore a checkpoint manually without accounting for data written since capture.

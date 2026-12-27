@@ -1,3 +1,4 @@
+import { upgradeRoutes } from "./upgrade-routes"
 import { connect } from "@innkeep/db"
 import { listMachines } from "@innkeep/drivers"
 import { Hono } from "hono"
@@ -11,6 +12,7 @@ export type Bindings = {
   METRICS: DurableObjectNamespace
   METRICS_ORIGIN?: string
   PROVISION: Workflow<import("./workflow").Provision>
+  UPGRADE: Workflow<import("./upgrade").Upgrade>
   DB: { connectionString: string }
   KEYRING: string
   SERVICE_SECRET: string
@@ -126,5 +128,7 @@ app.get("/metrics/:machine/live", c => {
   if (!machine.success) return c.body(null, 400)
   return c.env.METRICS.getByName(machine.data).fetch(new Request("https://metrics/live", c.req.raw))
 })
+
+app.route("/users/:id/services/:service/upgrades", upgradeRoutes)
 
 export default app
