@@ -1,5 +1,7 @@
 import "./styles.css"
 
+export const metadata = { alternates: { canonical: "https://innkeep.tech/" } }
+
 const templates = [
   [
     "n8n",
@@ -43,7 +45,7 @@ const questions = [
   ],
   [
     "Can I start today?",
-    "Explore the dashboard with sample data or create a Boxd account to claim your starter credits. Signing up with Boxd won’t deploy an app automatically.",
+    "Sign in with your email, then connect your Boxd account. You choose when to create your first machine.",
   ],
 ] as const
 
@@ -80,7 +82,7 @@ function Walkthrough() {
         <p className="label">01 / How it works</p>
         <h2>Bring your Boxd account.</h2>
         <p>
-          Explore the dashboard with a sample Boxd account. Create a machine, then add services from templates.
+          Sign in with your email and link Boxd. Create a machine, then add services from templates.
         </p>
         <a href="#templates">
           Try a template <span aria-hidden="true">↓</span>
@@ -248,7 +250,7 @@ export default function Landing() {
             <p>
               New accounts get €5 at signup and €25 more with a payment method.
               <br />
-              Explore the dashboard with sample data before connecting.
+              Already have Boxd? Connect your account in the dashboard.
             </p>
             <a className="button" href="https://boxd.sh/app?currency=eur">
               Create a Boxd account <Arrow />

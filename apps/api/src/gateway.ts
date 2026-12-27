@@ -25,6 +25,9 @@ export default {
         body: request.body,
       })
     }
+    if (method === "HEAD" && !pathname.startsWith("/api/") && !pathname.startsWith("/metrics/")) {
+      return env.ASSETS.fetch(origin + pathname, { method })
+    }
     if (method !== "GET" || request.headers.has("Upgrade")) {
       if (request.headers.get("Origin") !== origin) return deny(403)
     }
