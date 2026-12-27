@@ -1,3 +1,4 @@
+import { MemoryNotice } from "./metrics"
 import { live } from "./live"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Problem, Submit, useTask, type Outcome } from "./form"
@@ -11,6 +12,7 @@ import {
   validName,
   type Kind,
   type Machine,
+  type Service,
   type Workspace,
 } from "./model"
 import { AppIcon, servicePath, type Ask } from "./service"
@@ -113,6 +115,25 @@ function useNamed(taken: boolean, name: string) {
   return { ...task, checked, submit }
 }
 
+export function SizePicker({ vcpu, setVcpu, disabled }: {
+  vcpu: number
+  setVcpu: (n: number) => void
+  disabled?: boolean
+}) {
+  return (
+    <fieldset className="options" disabled={disabled}>
+      <legend className={disabled === undefined ? "" : "sr-only"}>Size</legend>
+      {sizes.map((n) => (
+        <label key={n}>
+          <input type="radio" name="size" checked={vcpu === n} onChange={() => setVcpu(n)} />
+          <strong>{n} vCPU</strong>
+          <small>{n * 4} GiB</small>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
 export function NewMachine({
   machines,
   close,
@@ -137,16 +158,7 @@ export function NewMachine({
           </span>
         </div>
         <NameField label="Name" value={name} change={setName} taken={taken && !pending} checked={checked} />
-        <fieldset className="options">
-          <legend>Size</legend>
-          {sizes.map((n) => (
-            <label key={n}>
-              <input type="radio" name="size" checked={vcpu === n} onChange={() => setVcpu(n)} />
-              <strong>{n} vCPU</strong>
-              <small>{n * 4} GiB</small>
-            </label>
-          ))}
-        </fieldset>
+        <SizePicker vcpu={vcpu} setVcpu={setVcpu} />
         <fieldset className="options">
           <legend>Region</legend>
           {regions.map((r) => (
@@ -178,11 +190,13 @@ export function NewMachine({
 
 export function AddService({
   machine,
+  services,
   names,
   close,
   save,
 }: {
   machine: Machine
+  services: Service[]
   names: string[]
   close: () => void
   save: (kind: Kind, name: string) => Promise<Outcome> | Outcome
@@ -224,6 +238,7 @@ export function AddService({
             {app.version} · about {app.memory} MB · {policy(kind).toLowerCase()}
           </span>
         </div>
+        <MemoryNotice machine={machine} services={services} adding={kind} />
         <NameField label="Service name" value={name} change={setName} taken={taken && !pending} checked={checked} />
         <Problem>{error}</Problem>
         <div className="actions">
@@ -291,6 +306,12 @@ type Confirmable = Exclude<Ask, { kind: "search" | "machine" }>
 
 function copy(ask: Confirmable): { title: string; text: string; button: string; type?: string } {
   switch (ask.kind) {
+    case "resize":
+      return {
+        title: `Change memory from ${ask.machine.vcpu * 4} to ${ask.vcpu * 4} GiB?`,
+        text: "All services go offline for a minute or so while the machine restarts. Your data is kept. Boxd usage costs change with size.",
+        button: "Change size",
+      }
     case "connect":
       return {
         title: "Connect a sample account",

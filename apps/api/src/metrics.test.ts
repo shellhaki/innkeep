@@ -17,6 +17,7 @@ function setup() {
   return {
     storage, sockets,
     reset: () => request("reset", { method: "DELETE" }),
+    memory: async () => (await request("memory", { method: "GET" })).json(),
     ready: () => request("ready", { method: "GET" }),
     register: async () => request("collector", { method: "PUT", body: await digest(token) }),
     send: (data = sample) => request("samples", {
@@ -104,4 +105,15 @@ it("revokes outstanding tickets, samples and collector access when a service is 
   for (const socket of service.sockets) expect(socket.close).toHaveBeenCalledOnce()
   expect((await service.send()).status).toBe(401)
   expect((await service.live()).status).toBe(401)
+})
+
+it("expires memory readings for downsizing after 30 seconds", async () => {
+  vi.useFakeTimers()
+  const a = setup()
+  await a.register()
+  await a.send()
+  vi.advanceTimersByTime(29999)
+  expect(await a.memory()).toMatchObject(sample)
+  vi.advanceTimersByTime(1)
+  expect(await a.memory()).toBeNull()
 })

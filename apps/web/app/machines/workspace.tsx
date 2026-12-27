@@ -6,7 +6,7 @@ import { Dialog, AddService, Confirm, NewMachine, Search } from "./dialogs"
 import { Icon, type IconName } from "./icons"
 import { MachineServices, MachineSettings, Machines } from "./machines"
 import { Panel, Row, useTask, type Outcome } from "./form"
-import { Charts, Scan, Steps } from "./metrics"
+import { Charts, MemoryNotice, Scan, Steps } from "./metrics"
 import { Switcher } from "./switcher"
 import {
   advance,
@@ -220,6 +220,7 @@ function JobPanel({
 }
 
 const failed: Record<string, string> = {
+  resize: "Couldn’t resize",
   create: "Couldn’t set up",
   install: "Couldn’t install",
   start: "Couldn’t start",
@@ -294,6 +295,7 @@ export default function Workspace() {
           ? [s.changed + 900000]
           : [],
     )
+    for (const m of work.machines) if (m.job?.until) deadlines.push(m.job.until)
     if (!deadlines.length) return
     const timer = window.setTimeout(
       () => setWork((w) => w && advance(w, Date.now())),
@@ -347,7 +349,11 @@ export default function Workspace() {
       </main>
     )
 
-  const machine = inside && work.machines.find((m) => m.name === inside.machine)
+  const current = inside && work.machines.find((m) => m.name === inside.machine)
+  // A refused size change leaves the machine available for other commands.
+  const machine = current?.job?.action === "resize" && current.job.failed && current.job.vcpu !== current.vcpu
+    ? { ...current, job: undefined }
+    : current
   const hosted = machine
     ? work.services
         .filter((s) => s.machine === machine.name)
@@ -413,6 +419,8 @@ export default function Workspace() {
     if (!work || !ask) return
     const now = Date.now()
     if (live) {
+      if (ask.kind === "resize")
+        return remote.submit({ action: "resize", machine: ask.machine.name, revision: ask.machine.revision, vcpu: ask.vcpu }, close)
       if (ask.kind === "remove-machine") return mutate("delete", undefined, input)
       if (ask.kind === "remove") return mutate("remove", ask.service.name, input)
       if (ask.kind === "rehearse" || ask.kind === "apply") return mutate(ask.kind, ask.service.name)
@@ -420,6 +428,10 @@ export default function Workspace() {
     }
     close()
     switch (ask.kind) {
+      case "resize":
+        setWork({ ...work, machines: work.machines.map((m) => m.name === ask.machine.name
+          ? { ...m, job: { action: "resize", vcpu: ask.vcpu, until: now + 4000 } } : m) })
+        return
       case "reset":
       case "empty":
         setWork(ask.kind === "reset" ? example(now) : empty)
@@ -452,7 +464,7 @@ export default function Workspace() {
         href: `${base}/${tab}`,
         icon: tab,
         label: capital(tab),
-        current: inside.tab === tab,
+        current: inside?.tab === tab,
         ...(tab === "services" && { count: hosted.length }),
       }))
     : (["machines", "activity", "settings"] as const).map((page) => ({
@@ -529,9 +541,9 @@ export default function Workspace() {
             <button onClick={remote.refresh}>Refresh</button>
           </div>
         )}
-        {machine && !(machine.job?.action === "create" && !machine.job.failed && inside?.tab === "services") && (
+        {current && !(current.job?.action === "create" && !current.job.failed && inside?.tab === "services") && (
           <JobPanel
-            machine={machine}
+            machine={current}
             services={hosted}
             activity={work.activity}
             retry={() => act("retry")}
@@ -565,7 +577,10 @@ export default function Workspace() {
                 <h1>{capital(inside.tab)}</h1>
               </div>
               {inside.tab === "usage" ? (
-                <Charts services={hosted} machine={machine} />
+                <>
+                  <MemoryNotice machine={machine} services={hosted} />
+                  <Charts services={hosted} machine={machine} />
+                </>
               ) : (
                 <Events scoped events={work.activity.filter((e) => e.machine === machine.name)} />
               )}
@@ -629,6 +644,7 @@ export default function Workspace() {
         machine &&
         !machine.job && (
           <AddService
+            services={hosted}
             machine={machine}
             names={(live ? hosted : work.services).map((s) => s.name)}
             close={() => go(`${base}/services`)}

@@ -1,7 +1,8 @@
 import { live } from "./live"
 import { Icon } from "./icons"
 import { Panel, Row } from "./form"
-import { Display } from "./metrics"
+import { SizePicker } from "./dialogs"
+import { MemoryNotice, Display } from "./metrics"
 import { hostState, outdated, type Machine, type Service, type Workspace } from "./model"
 import { ServiceRow, Status, servicePath, AppIcon, type Actions } from "./service"
 
@@ -139,6 +140,7 @@ export function MachineServices({
         </div>
         <img src="/unit.webp" alt="" width="640" height="640" />
       </div>
+      <MemoryNotice machine={machine} services={services} />
       <div className="heading list">
         <h2>
           Services <small>{services.length}</small>
@@ -190,11 +192,15 @@ export function MachineSettings({
         <h1>Settings</h1>
       </div>
       <div className="panels">
-        <Panel title="Hardware" text="Size and region are fixed when a machine is created.">
+        <Panel title="Size" text="Choose more or less memory for this machine.">
+          <div className="body">
+            <SizePicker vcpu={machine.vcpu} disabled={!!job}
+              setVcpu={(vcpu) => ask({ kind: "resize", machine, vcpu })} />
+          </div>
+        </Panel>
+        <Panel title="Hardware">
           <Row label="Name">{machine.name}</Row>
           <Row label="Region">{machine.region}</Row>
-          <Row label="Compute">{machine.vcpu} vCPU</Row>
-          <Row label="Memory">{machine.vcpu * 4} GiB</Row>
           <Row label="Disk">100 GB</Row>
         </Panel>
         <Panel title="Access">

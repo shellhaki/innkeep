@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { changeMachine, hostState, machineState, outcomes, progress, parseRoute, advance, busy, catalog, example, record, type Phase } from "./model"
+import { memoryWarning, changeMachine, hostState, machineState, outcomes, progress, parseRoute, advance, busy, catalog, example, record, type Phase } from "./model"
 
 function atPhase(phase: Phase) {
   const work = example(0)
@@ -113,4 +113,18 @@ it("routes service tabs and rejects extra segments", () => {
     expect(parseRoute(base + section)).toMatchObject({ service: "notes", section })
   for (const path of [base + "other", base + "version/a", "/machines/dev/services/new/settings"])
     expect(parseRoute(path).page).toBe("missing")
+})
+
+it("warns only above the install and live memory thresholds", () => {
+  const { services } = example(0)
+  const boundary = 4096 * 0.8 - 512 - catalog.n8n.memory
+  expect(memoryWarning(1, services, boundary, "n8n")).toBeUndefined()
+  expect(memoryWarning(1, services, boundary + 1, "n8n")).toBe(818)
+  expect(memoryWarning(1, services, 4096 * 0.85)).toBeUndefined()
+  expect(memoryWarning(1, services, 4096 * 0.85 + 1)).toBe(613)
+  expect(memoryWarning(1, services)).toBeUndefined()
+  const apps = Array.from({ length: 4 }, () => services[0]!)
+  expect(memoryWarning(1, apps, undefined, "n8n")).toBe(0)
+  expect(memoryWarning(1, apps, 0, "n8n")).toBeUndefined()
+  expect(memoryWarning(1, apps.map(s => ({ ...s, phase: "Stopped" })), undefined, "n8n")).toBeUndefined()
 })

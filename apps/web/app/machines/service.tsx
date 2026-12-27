@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react"
 import { Address, OpenApp, type SubmitChange } from "./address"
 import { live } from "./live"
 import { Icon } from "./icons"
@@ -9,6 +10,7 @@ import { Charts, RowUsage } from "./metrics"
 export type Ask =
   | { kind: "search" }
   | { kind: "machine" }
+  | { kind: "resize"; machine: Machine; vcpu: number }
   | { kind: "connect" | "reset" | "empty" }
   | { kind: "remove-machine"; machine: Machine }
   | { kind: "remove" | "rehearse" | "apply" | "restore"; service: Service }
@@ -131,6 +133,17 @@ export function ServiceDetail({
   stop,
 }: { service: Service; section: Section; machine: Machine; submit: SubmitChange } & Actions) {
   const working = busy(s) || s.locked
+  const bar = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const nav = bar.current!
+    const selected = nav.querySelector<HTMLElement>("[aria-current]")!
+    const reveal = () => {
+      nav.scrollLeft = selected.offsetLeft - (nav.clientWidth - selected.offsetWidth) / 2
+    }
+    const observer = new ResizeObserver(reveal)
+    observer.observe(nav)
+    return () => observer.disconnect()
+  }, [section])
   return (
     <>
       <div className="heading">
@@ -178,7 +191,7 @@ export function ServiceDetail({
           <OpenApp s={s} label="Set up admin account" />
         </section>
       )}
-      <nav className="service-tabs" aria-label="Service">
+      <nav ref={bar} className="service-tabs" aria-label="Service">
         {sections.map((name) => (
           <a key={name} aria-current={section === name ? "page" : undefined}
             href={servicePath(s) + (name === "logs" ? "" : "/" + name)}>
@@ -193,25 +206,25 @@ export function ServiceDetail({
           <Logs key={servicePath(s)} service={s} />
         </>
       ) : (
-      <div className="panels">
-        {section === "domains" && <Address key={servicePath(s)} s={s} machine={machine} submit={submit} />}
-        {section === "version" && <Panel title="Version">
-          <div className="body">
-            <Upgrade service={s} ask={ask} />
-          </div>
-        </Panel>}
-        {section === "settings" && <Panel title="Danger zone" danger>
-          <Row
-            label="Remove this service"
-            hint={`Deletes ${s.name} and its data. ${machine.name} and its other services keep running.`}
-          >
-            <button className="danger" disabled={working} onClick={() => ask({ kind: "remove", service: s })}>
-              Remove {s.name}
-            </button>
-          </Row>
-        </Panel>}
-      </div>
-      )
+        <div className="panels">
+          {section === "domains" && <Address key={servicePath(s)} s={s} machine={machine} submit={submit} />}
+          {section === "version" && <Panel title="Version">
+            <div className="body">
+              <Upgrade service={s} ask={ask} />
+            </div>
+          </Panel>}
+          {section === "settings" && <Panel title="Danger zone" danger>
+            <Row
+              label="Remove this service"
+              hint={`Deletes ${s.name} and its data. ${machine.name} and its other services keep running.`}
+            >
+              <button className="danger" disabled={working} onClick={() => ask({ kind: "remove", service: s })}>
+                Remove {s.name}
+              </button>
+            </Row>
+          </Panel>}
+        </div>
+      )}
     </>
   )
 }

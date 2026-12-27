@@ -101,6 +101,8 @@ export function useRemote() {
       return
     } catch (e) {
       await refresh()
+      if (e instanceof Error && e.message === "422")
+        return "This size has too little memory. Stop a service or choose a larger size."
       return e instanceof Error && e.message === "409"
         ? "This conflicts with the machine’s current state. Check the name and any job in progress."
         : "Innkeep couldn’t confirm the change. Check the current state before trying again."

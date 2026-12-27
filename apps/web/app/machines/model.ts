@@ -1,23 +1,25 @@
+import { memory, projected } from "../../../../packages/shared/memory"
+
 export const catalog = {
   n8n: {
     title: "n8n",
     icon: "n8n.svg",
     version: "2.50.20",
-    memory: 798,
+    memory: memory.n8n,
     use: "Automate workflows across your tools.",
   },
   "uptime-kuma": {
     title: "Uptime Kuma",
     icon: "kuma.svg",
     version: "2.5.13",
-    memory: 151,
+    memory: memory["uptime-kuma"],
     use: "Check websites and alert on downtime.",
   },
   memos: {
     title: "Memos",
     icon: "memos.webp",
     version: "26.11.3",
-    memory: 17,
+    memory: memory.memos,
     use: "Keep a private, searchable notebook.",
   },
 }
@@ -44,7 +46,7 @@ export type Machine = {
   status?: string
   remote?: string
   revision?: string
-  job?: { action: string; service?: string; failed?: boolean; reason?: string }
+  job?: undefined | { action: string; vcpu?: number; until?: number; service?: string; failed?: boolean; reason?: string }
 }
 export type Service = {
   locked?: boolean
@@ -66,6 +68,14 @@ export type Workspace = {
   connected: boolean
   services: Service[]
   activity: { name: string; machine: string; text: string; at: number }[]
+}
+
+// The feed expires readings after 30 seconds using the server clock.
+export function memoryWarning(vcpu: number, services: Service[], used?: number, adding?: Kind) {
+  const total = vcpu * 4096
+  const expected = adding ? projected(services, used) + catalog[adding].memory : used
+  if (expected === undefined || expected <= total * (adding ? 0.8 : 0.85)) return
+  return Math.max(0, Math.round(total - expected))
 }
 
 export function example(now: number): Workspace {
@@ -134,6 +144,15 @@ export function record(
 
 export function advance(work: Workspace, now: number) {
   let next = work
+  for (const m of work.machines) {
+    if (m.job?.action !== "resize" || !m.job.until || m.job.until > now) continue
+    const { job, ...machine } = m
+    next = {
+      ...next,
+      machines: next.machines.map((x) => x === m ? { ...machine, vcpu: job.vcpu! } : x),
+      activity: [{ name: m.name, machine: m.name, text: "Machine resized", at: now }, ...next.activity],
+    }
+  }
   for (const s of work.services) {
     const elapsed = now - s.changed
     if (elapsed < 4000) continue
@@ -258,6 +277,11 @@ const apply = [
 ] as const
 const finish = ["sleep policy", "Setting the sleep policy"] as const
 const steps: Record<string, readonly (readonly [string, string])[]> = {
+  resize: [
+    ["resize", "Changing the machine size"],
+    ["wait for reboot", "Waiting for the machine to restart"],
+    ["services", "Checking services"],
+  ],
   create: [
     ["allocate", "Reserving a machine"],
     ["secure", "Starting it and closing public access"],
@@ -282,6 +306,7 @@ const steps: Record<string, readonly (readonly [string, string])[]> = {
   delete: [["delete empty host", "Deleting the machine"], ["forget metrics", "Clearing its metrics"]],
 }
 const titles: Record<string, string> = {
+  resize: "Resizing",
   create: "Creating",
   install: "Installing",
   start: "Starting",

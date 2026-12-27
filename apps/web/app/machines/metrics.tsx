@@ -5,11 +5,31 @@ import {
   awake,
   catalog,
   machineState,
+  memoryWarning,
+  type Kind,
   progress,
   type Machine,
   type Service,
   type Workspace,
 } from "./model"
+
+export function MemoryNotice({ machine, services, adding }: {
+  machine: Machine
+  services: Service[]
+  adding?: Kind
+}) {
+  const { samples, state } = useFeed(machine.remote)
+  const used = state === "live" ? samples.at(-1)!.memoryBytes / 1048576 : undefined
+  const left = memoryWarning(machine.vcpu, services, used, adding)
+  if (left === undefined) return null
+  return (
+    <p className="memory" role="status">
+      {adding ? "After installation, expect " : "Memory is running low. You have "}
+      {left ? `about ${left} MiB` : "no memory"} left.{" "}
+      <a href={`/machines/${machine.name}/settings`}>Change machine size</a>
+    </p>
+  )
+}
 
 const points = 60
 const seconds = 5
