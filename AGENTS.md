@@ -6,7 +6,7 @@ Instructions for coding agents working on Innkeep. Read this before every task.
 
 Innkeep is an open-source control plane for self-hosted machines and services. A user connects their Boxd account, creates a service in one click, watches live metrics, and upgrades safely by testing on a fork first.
 
-- Each service runs on its own isolated Boxd machine.
+- A user creates isolated Boxd machines and installs one or more services on each. Every service has its own Compose project, port and storage.
 - Innkeep is a hosted app. The code is open, so people can also deploy their own copy.
 - The full plan is in `docs/plan.md`. If it conflicts with this file, stop and ask.
 
@@ -80,6 +80,8 @@ Run `bun run typecheck`, `bun run lint` and `bun run test` before saying a task 
 ### Workflows
 
 - Every step must be safe to run twice.
+- Workers Free allows 50 external requests per Workflow instance, retries included. Run anything that calls Boxd through the `Runner` Durable Object, where each attempt is its own invocation.
+- Return a reason from `failures` in `packages/drivers`. Never store or show an upstream message.
 - Before creating a machine, look for one that already has this service's label.
 - Never return secrets from a step. Step results are stored.
 - Record each step's progress in `job_steps` for the dashboard.
@@ -188,7 +190,7 @@ Work on one phase at a time, and don't start the next until its check passes.
 5. **Catalog and speed:** all three services pass create, upgrade and delete tests, within the size budget.
 6. **Release:** a stranger creates a service without help.
 
-**Current phase: 5.** Catalog verification passed. The sandbox dashboard passes the compressed size check. Hosted sign-in and live service binding are still pending. Update this line when a phase is finished.
+**Current phase: 6.** The hosted dashboard, email sign-in and Boxd linking are live at innkeep.tech. A complete hosted run from sign-in to a working service still needs to pass. Update this line when a phase is finished.
 
 ## How to work
 

@@ -44,7 +44,7 @@ export type Machine = {
   status?: string
   remote?: string
   revision?: string
-  job?: { action: string; service?: string; failed?: boolean }
+  job?: { action: string; service?: string; failed?: boolean; reason?: string }
 }
 export type Service = {
   locked?: boolean
@@ -226,10 +226,83 @@ export function parseRoute(path: string): Route {
   return service ? { page: "machine", machine, tab, service } : { page: "machine", machine, tab }
 }
 
+const done = "Completed · "
+const upgrade = [
+  ["capacity", "Checking for a free machine slot"],
+  ["fork", "Copying the machine"],
+  ["restrict fork", "Isolating the copy"],
+  ["pull on fork", "Downloading the new version on the copy"],
+  ["start fork", "Starting the new version on the copy"],
+  ["check fork", "Checking the copy"],
+] as const
+const apply = [
+  ["validate live", "Checking the live service"],
+  ["stop live", "Stopping the live service"],
+  ["save checkpoint", "Saving a checkpoint"],
+  ["wait for checkpoint", "Verifying the checkpoint"],
+  ["pull on live", "Downloading the new version"],
+  ["start live", "Starting the new version"],
+  ["check live", "Checking the new version"],
+  ["remove fork", "Removing the copy"],
+] as const
+const finish = ["sleep policy", "Setting the sleep policy"] as const
+const steps: Record<string, readonly (readonly [string, string])[]> = {
+  create: [
+    ["allocate", "Reserving a machine"],
+    ["secure", "Starting it and closing public access"],
+    ["collector", "Installing the metrics agent"],
+    ["wait for sample", "Waiting for the first reading"],
+    ["retain", "Keeping the machine"],
+    ["idle", "Setting the sleep policy"],
+  ],
+  install: [["launch", "Sending the app to the machine"], ["health", "Downloading and starting the app"], finish],
+  start: [["start", "Starting the app"], ["health", "Waiting for the app to answer"], finish],
+  restart: [["restart", "Restarting the app"], ["health", "Waiting for the app to answer"], finish],
+  stop: [["stop", "Stopping the app"], finish],
+  remove: [["remove", "Removing the app and its data"], finish],
+  delete: [["delete empty host", "Deleting the machine"], ["forget metrics", "Clearing its metrics"]],
+}
+const titles: Record<string, string> = {
+  create: "Creating",
+  install: "Installing",
+  start: "Starting",
+  restart: "Restarting",
+  stop: "Stopping",
+  remove: "Removing",
+  delete: "Deleting",
+  rehearse: "Testing the upgrade for",
+}
+
+/** Position of a machine's current job, read from the steps recorded since the last outcome. */
+export function progress(machine: Machine, services: Service[], activity: Workspace["activity"]) {
+  const { job } = machine
+  if (!job) return
+  const applying = services.some((s) => s.name === job.service && s.phase === "Applying")
+  const plan = job.action === "rehearse" ? (applying ? apply : upgrade) : (steps[job.action] ?? [])
+  const events = activity.filter((e) => e.machine === machine.name)
+  const end = events.findIndex((e) => !e.text.startsWith(done))
+  const recent = (end < 0 ? events : events.slice(0, end)).map((e) => e.text.slice(done.length))
+  const current = Math.min(plan.filter(([name]) => recent.includes(name)).length, plan.length - 1)
+  return {
+    title: `${titles[job.action] ?? "Working on"} ${job.service ?? machine.name}`,
+    text: plan[current]?.[1] ?? "Working",
+    current,
+    total: plan.length,
+  }
+}
+
+/** Outcomes without the individual steps that led to them. */
+export function outcomes(activity: Workspace["activity"]) {
+  return activity
+    .filter((e) => !e.text.startsWith(done))
+    .map((e) => ({ ...e, text: e.text[0]!.toUpperCase() + e.text.slice(1) }))
+}
+
 export function hostState(machine: Machine, services: Service[]) {
   if (machine.job) return machine.job.failed ? "Needs attention" : "Working"
   if (!machine.status) return machineState(services)
   if (machine.status === "hibernated" || machine.status === "suspended") return "Sleeping"
+  if (machine.status === "missing") return "Deleted on Boxd"
   if (machine.status === "running") return "Online"
   return machine.status[0]!.toUpperCase() + machine.status.slice(1)
 }

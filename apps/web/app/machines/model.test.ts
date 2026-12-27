@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { changeMachine, machineState, parseRoute, advance, busy, catalog, example, record, type Phase } from "./model"
+import { changeMachine, hostState, machineState, outcomes, progress, parseRoute, advance, busy, catalog, example, record, type Phase } from "./model"
 
 function atPhase(phase: Phase) {
   const work = example(0)
@@ -83,4 +83,26 @@ it("leaves a stopped service stopped and attributes activity to its machine", ()
   const work = atPhase("Stopped")
   expect(advance(work, 90000000).services[0]?.phase).toBe("Stopped")
   expect(work.activity[0]).toMatchObject({ name: "automation", machine: "production" })
+})
+
+describe("Machine jobs", () => {
+  const machine = { name: "web", region: "Frankfurt", vcpu: 1, job: { action: "create" } }
+  const event = (text: string) => ({ name: "web", machine: "web", text, at: 0 })
+
+  it("counts only the steps recorded since the last outcome", () => {
+    expect(progress(machine, [], [])).toMatchObject({ current: 0, total: 6 })
+    const retried = [
+      event("Completed · allocate"),
+      event("create failed"),
+      event("Completed · secure"),
+      event("Completed · allocate"),
+    ]
+    expect(progress(machine, [], retried)).toMatchObject({ current: 1, title: "Creating web" })
+    expect(progress({ ...machine, name: "other" }, [], retried)?.current).toBe(0)
+    expect(outcomes(retried).map((e) => e.text)).toEqual(["Create failed"])
+  })
+
+  it("names a machine deleted outside Innkeep", () => {
+    expect(hostState({ name: "web", region: "Frankfurt", vcpu: 1, status: "missing" }, [])).toBe("Deleted on Boxd")
+  })
 })

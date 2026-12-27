@@ -1,6 +1,7 @@
 import { live } from "./live"
 import { Icon } from "./icons"
 import { awake, busy, catalog, outdated, policy, type Kind, type Machine, type Service } from "./model"
+import { Panel, Row } from "./form"
 import { Charts, RowUsage } from "./metrics"
 
 export type Ask =
@@ -167,25 +168,25 @@ export function ServiceDetail({
           View machine usage
         </a>
       ) : (
-        <Charts services={[s]} vcpu={machine.vcpu} />
+        <Charts services={[s]} machine={machine} />
       )}
-      <section>
-        <h2>Version</h2>
-        <div>
-          <Upgrade service={s} ask={ask} />
-        </div>
-      </section>
-      <section>
-        <h2>Remove</h2>
-        <div>
-          <p>Deletes this service and its data. {machine.name} and its other services keep running.</p>
-          <div className="actions">
+      <div className="panels">
+        <Panel title="Version">
+          <div className="body">
+            <Upgrade service={s} ask={ask} />
+          </div>
+        </Panel>
+        <Panel title="Danger zone" danger>
+          <Row
+            label="Remove this service"
+            hint={`Deletes ${s.name} and its data. ${machine.name} and its other services keep running.`}
+          >
             <button className="danger" disabled={working} onClick={() => ask({ kind: "remove", service: s })}>
               Remove {s.name}
             </button>
-          </div>
-        </div>
-      </section>
+          </Row>
+        </Panel>
+      </div>
     </>
   )
 }

@@ -1,5 +1,6 @@
 import { ArrowUpRight, Check, Copy, Eye, EyeOff, KeyRound, Terminal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { Problem, Submit, useTask } from "./form"
 import type { Workspace } from "./model"
 
 export const live =
@@ -18,6 +19,7 @@ async function send(path: string, data: object, method = "POST") {
 export function useRemote() {
   const [workspace, setWorkspace] = useState<Workspace | null>()
   const [states, setStates] = useState<Record<string, string>>({})
+  const [unreachable, setUnreachable] = useState(false)
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
   const counter = useRef(0)
@@ -66,9 +68,13 @@ export function useRemote() {
         const result = await fetch("/api/inventory", { cache: "no-store", redirect: "error" })
         if (!result.ok) throw new Error()
         const states = await result.json()
-        if (!disposed) setStates(states)
+        if (disposed) return
+        setStates(states)
+        setUnreachable(false)
       } catch {
-        if (!disposed) setStates({})
+        if (disposed) return
+        setStates({})
+        setUnreachable(true)
       }
     }
     void update()
@@ -80,23 +86,24 @@ export function useRemote() {
       document.removeEventListener("visibilitychange", update)
     }
   }, [inventoryKey])
-  async function submit(data: object, after: () => void, path = "workspace") {
-    if (locked.current) return
+  /** Resolves to a message when the action was refused. */
+  async function submit(data: object, after: () => void, path = "workspace"): Promise<string | undefined> {
+    if (locked.current) return "Another change is still being sent. Try again in a moment."
     locked.current = true
     counter.current++
     setPending(true)
     setError("")
     try {
       await send(path, data)
-      after()
+      // Load the new state first, so the next page already knows about it.
       await refresh()
+      after()
+      return
     } catch (e) {
       await refresh()
-      setError(
-        e instanceof Error && e.message === "409"
-          ? "This action conflicts with the current machine state. Check the name and any jobs in progress."
-          : "Couldn’t confirm the action. Check the current state before trying again.",
-      )
+      return e instanceof Error && e.message === "409"
+        ? "This conflicts with the machine’s current state. Check the name and any job in progress."
+        : "Innkeep couldn’t confirm the change. Check the current state before trying again."
     } finally {
       locked.current = false
       setPending(false)
@@ -104,7 +111,7 @@ export function useRemote() {
   }
   const machines = workspace?.machines.map((m) => ({
     ...m,
-    status: m.remote ? (states[m.remote] ?? "unknown") : "pending",
+    status: m.remote ? (states[m.remote] ?? (unreachable ? "unknown" : "checking")) : "pending",
   }))
   return {
     workspace: workspace && machines ? { ...workspace, machines } : workspace,
@@ -112,93 +119,132 @@ export function useRemote() {
     pending,
     refresh,
     submit,
+    fail: setError,
   }
 }
+
+const cooldown = 60
 
 export function SignIn() {
   const [email, setEmail] = useState("")
   const [sent, setSent] = useState(false)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState("")
-  async function requestCode() {
-    setPending(true)
-    setError("")
-    try {
-      await send("code", { email })
-      setSent(true)
-    } catch (e) {
-      setError(
-        e instanceof Error && e.message === "429"
-          ? "Wait a minute before trying again. If you’ve made several requests, the hourly limit may apply."
-          : e instanceof Error && e.message === "400"
-            ? "Enter a valid email address."
-            : "We couldn’t send your code. Please try again.",
-      )
-    } finally {
-      setPending(false)
-    }
-  }
+  const [code, setCode] = useState("")
+  const [wait, setWait] = useState(0)
+  const { pending, error, setError, run } = useTask()
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!wait) return
+    const timer = setTimeout(() => setWait(wait - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [wait])
+
+  const request = () =>
+    run(async () => {
+      try {
+        await send("code", { email })
+        setSent(true)
+        setCode("")
+        setWait(cooldown)
+        return ""
+      } catch (e) {
+        const status = e instanceof Error ? e.message : ""
+        if (status === "429")
+          return "Wait a minute before trying again. If you’ve made several requests, the hourly limit may apply."
+        return status === "400"
+          ? "Enter a valid email address."
+          : "We couldn’t send your code. Please try again."
+      }
+    })
+  const verify = (code: string) =>
+    run(async () => {
+      try {
+        await send("verify", { email, code })
+        location.reload()
+        // Keep the button busy until the page reloads.
+        return await new Promise<never>(() => {})
+      } catch {
+        setCode("")
+        input.current?.focus()
+        return "That code is wrong or expired. Try again or request a new one."
+      }
+    })
+
   return (
-    <main className="welcome login">
+    <main className="login">
       <img src="/innkeep.svg" width="116" height="29" alt="Innkeep" />
-      <h1>{sent ? "Check your email" : "Sign in to Innkeep"}</h1>
-      <p>
-        {sent
-          ? "Enter the six-digit code sent to " + email + ". It expires in 10 minutes."
-          : "We’ll email you a sign-in code. New here? Your first sign-in creates your account."}
-      </p>
       <form
         key={String(sent)}
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault()
-          if (!sent) return requestCode()
-          const code = new FormData(e.currentTarget).get("code")
-          setPending(true)
-          try {
-            await send("verify", { email, code })
-            location.reload()
-          } catch {
-            setError("That code is invalid or expired. Try again or request a new one.")
-            setPending(false)
-          }
+          void (sent ? verify(code) : request())
         }}
       >
+        <h1>{sent ? "Check your email" : "Sign in"}</h1>
+        <p>
+          {sent ? (
+            <>
+              Enter the six-digit code sent to <strong>{email}</strong>. It expires in 10 minutes.
+            </>
+          ) : (
+            "We’ll email you a sign-in code. Your first sign-in creates your account."
+          )}
+        </p>
         {sent ? (
           <label className="field">
             Sign-in code
-            <input
-              name="code"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              autoComplete="one-time-code"
-              required
-              autoFocus
-            />
+            <span className="code" data-invalid={!!error || undefined}>
+              <input
+                ref={input}
+                name="code"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoComplete="one-time-code"
+                required
+                autoFocus
+                readOnly={pending}
+                value={code}
+                onChange={(e) => {
+                  const next = e.target.value.replace(/\D/g, "").slice(0, 6)
+                  setCode(next)
+                  setError("")
+                  if (next.length === 6) void verify(next)
+                }}
+              />
+              {Array.from({ length: 6 }, (_, i) => (
+                <i key={i} aria-hidden="true" data-current={i === Math.min(code.length, 5) || undefined}>
+                  {code[i]}
+                </i>
+              ))}
+            </span>
           </label>
         ) : (
           <label className="field">
             Email address
             <input
               type="email"
+              name="email"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
               required
+              autoFocus
             />
           </label>
         )}
-        {error && <p role="alert">{error}</p>}
-        <button disabled={pending} className="primary">
-          {pending ? "Please wait…" : sent ? "Sign in" : "Send code"}
-        </button>
+        <Problem>{error}</Problem>
+        <Submit pending={pending} waiting={sent ? "Signing in" : "Sending code"}>
+          {sent ? "Sign in" : "Send code"}
+        </Submit>
         {sent && (
-          <div className="actions">
-            <button type="button" disabled={pending} onClick={requestCode}>
-              Resend code
+          <div className="again">
+            <button type="button" className="link" disabled={pending || !!wait} onClick={request}>
+              {wait ? `Resend in ${wait}s` : "Resend code"}
             </button>
             <button
               type="button"
+              className="link"
               disabled={pending}
               onClick={() => {
                 setSent(false)
@@ -259,31 +305,28 @@ function KeyHelp() {
 }
 
 export function Connect({ connected, close }: { connected: boolean; close: () => void }) {
-  const [error, setError] = useState("")
-  const [pending, setPending] = useState(false)
+  const { pending, error, run } = useTask()
   const [visible, setVisible] = useState(false)
   return (
     <form
       className="boxd-link"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault()
         const form = e.currentTarget
         const apiKey = new FormData(form).get("key")
         setVisible(false)
-        setError("")
-        setPending(true)
-        try {
-          await send("boxd", { apiKey, confirm: true }, "PUT")
-          location.assign("/machines")
-        } catch (e) {
-          form.reset()
-          setError(
-            e instanceof Error && e.message === "409"
+        void run(async () => {
+          try {
+            await send("boxd", { apiKey, confirm: true }, "PUT")
+            location.assign("/machines")
+            return await new Promise<never>(() => {})
+          } catch (e) {
+            form.reset()
+            return e instanceof Error && e.message === "409"
               ? "That account conflicts with an existing permanent link."
-              : "Couldn’t connect. Check the key and try again.",
-          )
-          setPending(false)
-        }
+              : "Couldn’t connect with that key. Check it and try again."
+          }
+        })
       }}
     >
       <p>
@@ -323,14 +366,14 @@ export function Connect({ connected, close }: { connected: boolean; close: () =>
         <input type="checkbox" required />
         {connected ? "I’m replacing the key for my linked account." : "I understand this Boxd account link is permanent."}
       </label>
-      {error && <p role="alert">{error}</p>}
+      <Problem>{error}</Problem>
       <div className="actions">
         <button type="button" onClick={close}>
           Cancel
         </button>
-        <button className="primary" disabled={pending}>
+        <Submit pending={pending} waiting="Checking the key">
           {connected ? "Replace key" : "Link Boxd account"}
-        </button>
+        </Submit>
       </div>
     </form>
   )

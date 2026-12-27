@@ -63,3 +63,7 @@ A lit ember lamp means running, a grey lamp means asleep, stopped or empty, and 
 Offer only the sizes and regions in the [Boxd limits](https://docs.boxd.sh/guides/resources.md). Delete a machine only when it is empty and after its name is typed. Keep the sandbox label visible.
 
 At 860px and below the sidebar becomes a header with tabs. At 600px and below hide the machine render and stack each service row. Keep charts keyboard accessible, pause updates in hidden tabs and respect reduced motion.
+
+Show every wait as work in progress. The machine display runs a moving trace while it connects, and names the current setup step with a segmented bar. Other jobs use the panel above the page. A machine that is asleep, deleted or silent says so and stays still. Buttons keep their place, show a spinner and name the action while a change is sent. Never leave a bare "Loading" or "Waiting" line.
+
+Forms check a name when the person leaves the field or submits, then move focus to the problem. Show a refusal inside the form that caused it. Settings and service details use titled groups of rows, with the label and hint on the left and one value or action on the right. Destructive rows sit last in their own outlined group. Use the workspace's own menu for the machine switcher, never a native select.

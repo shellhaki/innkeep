@@ -1,12 +1,23 @@
 import { live } from "./live"
 import { Icon } from "./icons"
+import { Panel, Row } from "./form"
 import { Display } from "./metrics"
 import { hostState, outdated, type Machine, type Service, type Workspace } from "./model"
 import { ServiceRow, Status, servicePath, AppIcon, type Actions } from "./service"
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`
 
-function MachineCard({ machine, services }: { machine: Machine; services: Service[] }) {
+type Activity = Workspace["activity"]
+
+function MachineCard({
+  machine,
+  services,
+  activity,
+}: {
+  machine: Machine
+  services: Service[]
+  activity: Activity
+}) {
   const path = `/machines/${machine.name}/services`
   // Three keys fit a row. The last one always adds or shows the rest.
   const keys = services.slice(0, 2)
@@ -19,7 +30,7 @@ function MachineCard({ machine, services }: { machine: Machine; services: Servic
         </h2>
         <Status value={hostState(machine, services)} />
       </div>
-      <Display machine={machine} services={services} />
+      <Display machine={machine} services={services} activity={activity} />
       <div className="keys">
         {keys.map((s) => (
           <a className="key" key={s.name} href={servicePath(s)}>
@@ -93,7 +104,12 @@ export function Machines({ work, ask }: { work: Workspace; ask: Actions["ask"] }
       </div>
       <ul className="fleet">
         {machines.map((m) => (
-          <MachineCard key={m.name} machine={m} services={services.filter((s) => s.machine === m.name)} />
+          <MachineCard
+            key={m.name}
+            machine={m}
+            services={services.filter((s) => s.machine === m.name)}
+            activity={work.activity}
+          />
         ))}
       </ul>
     </>
@@ -103,8 +119,9 @@ export function Machines({ work, ask }: { work: Workspace; ask: Actions["ask"] }
 export function MachineServices({
   machine,
   services,
+  activity,
   ...actions
-}: { machine: Machine; services: Service[] } & Actions) {
+}: { machine: Machine; services: Service[]; activity: Activity } & Actions) {
   const add = `/machines/${machine.name}/services/new`
   return (
     <>
@@ -118,7 +135,7 @@ export function MachineServices({
               {machine.vcpu} vCPU / {machine.vcpu * 4} GiB
             </span>
           </p>
-          <Display machine={machine} services={services} />
+          <Display machine={machine} services={services} activity={activity} />
         </div>
         <img src="/unit.webp" alt="" width="640" height="640" />
       </div>
@@ -139,14 +156,18 @@ export function MachineServices({
             <ServiceRow key={s.name} service={s} {...actions} />
           ))}
         </ul>
+      ) : machine.job ? (
+        <p className="slot waiting">
+          {machine.job.failed
+            ? "Retry setup before you add a service."
+            : "You can add services when this finishes."}
+        </p>
       ) : (
-        !machine.job && (
-          <a className="slot" href={add}>
-            <Icon name="plus" size={22} />
-            <strong>Install the first service on {machine.name}</strong>
-            <span>n8n, Uptime Kuma or Memos</span>
-          </a>
-        )
+        <a className="slot" href={add}>
+          <Icon name="plus" size={22} />
+          <strong>Install the first service on {machine.name}</strong>
+          <span>n8n, Uptime Kuma or Memos</span>
+        </a>
       )}
     </>
   )
@@ -161,58 +182,44 @@ export function MachineSettings({
   services: Service[]
   ask: Actions["ask"]
 }) {
+  const { job } = machine
+  const blocked = !!services.length || (!!job && !(job.failed && job.action === "create"))
   return (
     <>
       <div className="heading">
         <h1>Settings</h1>
       </div>
-      <section>
-        <h2>Hardware</h2>
-        <dl className="facts">
-          <div>
-            <dt>Region</dt>
-            <dd>{machine.region}</dd>
-          </div>
-          <div>
-            <dt>Compute</dt>
-            <dd>{machine.vcpu} vCPU</dd>
-          </div>
-          <div>
-            <dt>Memory</dt>
-            <dd>{machine.vcpu * 4} GiB</dd>
-          </div>
-          <div>
-            <dt>Disk</dt>
-            <dd>100 GB</dd>
-          </div>
-          <div>
-            <dt>Access</dt>
-            <dd>Boxd sign-in required</dd>
-          </div>
-        </dl>
-      </section>
-      <section>
-        <h2>Delete machine</h2>
-        <div>
-          <p>
-            {services.length
-              ? `Remove ${count(services.length, "service")} from ${machine.name} before deleting it.`
-              : `${machine.name} is empty and can be deleted.`}
-          </p>
-          <div className="actions">
-            <button
-              className="danger"
-              disabled={
-                !!services.length ||
-                (!!machine.job && !(machine.job.failed && machine.job.action === "create"))
-              }
-              onClick={() => ask({ kind: "remove-machine", machine })}
-            >
+      <div className="panels">
+        <Panel title="Hardware" text="Size and region are fixed when a machine is created.">
+          <Row label="Name">{machine.name}</Row>
+          <Row label="Region">{machine.region}</Row>
+          <Row label="Compute">{machine.vcpu} vCPU</Row>
+          <Row label="Memory">{machine.vcpu * 4} GiB</Row>
+          <Row label="Disk">100 GB</Row>
+        </Panel>
+        <Panel title="Access">
+          <Row label="Visitors" hint="Every service address asks for a Boxd sign-in first.">
+            Private
+          </Row>
+          <Row label="Network" hint="Other machines in your account can’t reach this one.">
+            Isolated
+          </Row>
+        </Panel>
+        <Panel title="Danger zone" danger>
+          <Row
+            label="Delete this machine"
+            hint={
+              services.length
+                ? `Remove ${count(services.length, "service")} from ${machine.name} first.`
+                : "The machine and its disk are deleted permanently."
+            }
+          >
+            <button className="danger" disabled={blocked} onClick={() => ask({ kind: "remove-machine", machine })}>
               Delete {machine.name}
             </button>
-          </div>
-        </div>
-      </section>
+          </Row>
+        </Panel>
+      </div>
     </>
   )
 }

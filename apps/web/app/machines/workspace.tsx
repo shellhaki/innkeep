@@ -5,7 +5,9 @@ import { live, SignIn, useRemote, Connect } from "./live"
 import { Dialog, AddService, Confirm, NewMachine, Search } from "./dialogs"
 import { Icon, type IconName } from "./icons"
 import { MachineServices, MachineSettings, Machines } from "./machines"
-import { Charts } from "./metrics"
+import { Panel, Row, useTask, type Outcome } from "./form"
+import { Charts, Scan, Steps } from "./metrics"
+import { Switcher } from "./switcher"
 import {
   advance,
   busy,
@@ -13,15 +15,17 @@ import {
   changeMachine,
   example,
   kinds,
-  hostState,
+  outcomes,
   parseRoute,
+  progress,
   record,
   tabs,
   type Kind,
+  type Machine,
   type Service,
   type Workspace as Work,
 } from "./model"
-import { ServiceDetail, Status, type Actions, type Ask } from "./service"
+import { ServiceDetail, servicePath, type Actions, type Ask } from "./service"
 
 const storage = "innkeep.preview.v2"
 const empty: Work = { connected: false, machines: [], services: [], activity: [] }
@@ -51,10 +55,11 @@ function load(): Work {
 }
 
 function Events({ events, scoped }: { events: Work["activity"]; scoped?: boolean }) {
-  if (!events.length) return <p className="notice">Nothing has happened here yet.</p>
+  const list = outcomes(events)
+  if (!list.length) return <p className="notice">Nothing has happened here yet.</p>
   return (
     <ol className="events">
-      {events.map((event, i) => (
+      {list.map((event, i) => (
         <li key={i}>
           <span>
             <strong>{event.name}</strong> {event.text}
@@ -74,44 +79,155 @@ function Events({ events, scoped }: { events: Work["activity"]; scoped?: boolean
   )
 }
 
-function Settings({ work, ask }: { work: Work; ask: Actions["ask"] }) {
+function Settings({ work, ask, signOut }: { work: Work; ask: Actions["ask"]; signOut: () => Promise<void> }) {
+  const { pending, run } = useTask()
   return (
     <>
       <div className="heading">
         <h1>Settings</h1>
       </div>
-      <section>
-        <h2>Boxd account</h2>
-        <div>
-          <p>
-            {work.connected
-              ? "A sample account is connected. No credentials are stored."
-              : "Connect the sample account to create machines."}
-          </p>
-          <div className="actions">
-            {!work.connected && (
-              <button className="primary" onClick={() => ask({ kind: "connect" })}>
-                Connect sample account
+      <div className="panels">
+        {live && (
+          <Panel title="Account">
+            <Row label="Email" hint="Sign-in codes are sent here.">
+              {work.email}
+            </Row>
+            <Row label="This browser" hint="Sessions end after seven days.">
+              <button disabled={pending} aria-busy={pending} onClick={() => void run(signOut)}>
+                {pending && <i className="spinner" />}
+                Sign out
               </button>
-            )}
+            </Row>
+          </Panel>
+        )}
+        <Panel
+          title="Boxd"
+          text={
+            live
+              ? "Your machines run in, and are billed to, this account."
+              : "This sandbox uses a sample account and stores no credentials."
+          }
+        >
+          <Row
+            label="Connection"
+            hint={work.connected && live ? "The link to this Boxd account is permanent." : undefined}
+          >
+            <span className="status" data-state={work.connected ? "Online" : "Empty"}>
+              <i />
+              {work.connected ? "Connected" : "Not connected"}
+            </span>
+          </Row>
+          {live ? (
+            <Row
+              label="API key"
+              hint={work.connected ? "Stored encrypted and never shown again." : "Needed to create machines."}
+            >
+              <button
+                className={work.connected ? undefined : "primary"}
+                onClick={() => ask({ kind: "connect" })}
+              >
+                {work.connected ? "Replace key" : "Connect Boxd"}
+              </button>
+            </Row>
+          ) : (
+            !work.connected && (
+              <Row label="Sample account" hint="Needed to create machines.">
+                <button className="primary" onClick={() => ask({ kind: "connect" })}>
+                  Connect
+                </button>
+              </Row>
+            )
+          )}
+          <Row label="Billing" hint="Boxd sets and charges machine prices.">
             <a className="button" href="https://boxd.sh/pricing">
-              Boxd pricing <Icon name="external" size={15} />
+              Pricing <Icon name="external" size={15} />
             </a>
-          </div>
-        </div>
-      </section>
-      <section>
-        <h2>Sandbox</h2>
-        <div>
-          <p>Your changes stay in this browser tab and never create a real machine.</p>
-          <div className="actions">
-            <button onClick={() => ask({ kind: "empty" })}>Start from scratch</button>
-            <button onClick={() => ask({ kind: "reset" })}>Restore examples</button>
-          </div>
-        </div>
-      </section>
+          </Row>
+        </Panel>
+        {!live && (
+          <Panel title="Sandbox" text="Changes stay in this browser tab and never create a real machine.">
+            <Row label="Start from scratch" hint="Clears every sample machine and service.">
+              <button onClick={() => ask({ kind: "empty" })}>Clear</button>
+            </Row>
+            <Row label="Restore examples" hint="Replaces your changes with the original samples.">
+              <button onClick={() => ask({ kind: "reset" })}>Restore</button>
+            </Row>
+          </Panel>
+        )}
+      </div>
     </>
   )
+}
+
+/** What the machine is doing now, or why its last job failed. */
+function JobPanel({
+  machine,
+  services,
+  activity,
+  retry,
+}: {
+  machine: Machine
+  services: Service[]
+  activity: Work["activity"]
+  retry: () => Promise<void>
+}) {
+  const { pending, run } = useTask()
+  const { job } = machine
+  const state = progress(machine, services, activity)
+  if (!job || !state) return null
+  const subject = job.service ?? machine.name
+  if (job.failed)
+    return (
+      <div className="job" data-failed role="alert">
+        <div>
+          <strong>{failed[job.action] ?? "The last action failed for"} {subject}</strong>
+          <p>
+            {job.action === "rehearse"
+              ? "Upgrade recovery needs attention, so changes to this machine are locked."
+              : (job.reason ?? "The last step failed. Check your Boxd account before you retry.")}
+          </p>
+        </div>
+        {job.action !== "rehearse" && (
+          <button className="primary" disabled={pending} aria-busy={pending} onClick={() => void run(retry)}>
+            {pending && <i className="spinner" />}
+            Retry
+          </button>
+        )}
+      </div>
+    )
+  const waiting = services.find((s) => s.name === job.service && s.phase === "Awaiting approval")
+  if (waiting)
+    return (
+      <div className="job">
+        <div>
+          <strong>The upgrade for {subject} passed its test</strong>
+          <p>Approve it to update the live service.</p>
+        </div>
+        <a className="button" href={servicePath(waiting)}>
+          Review
+        </a>
+      </div>
+    )
+  return (
+    <div className="job" role="status">
+      <div>
+        <strong>{state.title}</strong>
+        <p>{state.text}</p>
+      </div>
+      <Steps current={state.current} total={state.total} />
+    </div>
+  )
+}
+
+const failed: Record<string, string> = {
+  create: "Couldn’t set up",
+  install: "Couldn’t install",
+  start: "Couldn’t start",
+  restart: "Couldn’t restart",
+  stop: "Couldn’t stop",
+  remove: "Couldn’t remove",
+  delete: "Couldn’t delete",
+  rehearse: "Couldn’t finish the upgrade for",
 }
 
 export default function Workspace() {
@@ -217,8 +333,13 @@ export default function Workspace() {
     )
   if (!work)
     return (
-      <main className="welcome" role="status">
-        <p>Loading machines…</p>
+      <main className="welcome loading" role="status">
+        <div className="chassis">
+          <div className="display boot">
+            <Scan />
+            <p>Loading your machines</p>
+          </div>
+        </div>
       </main>
     )
 
@@ -240,7 +361,7 @@ export default function Workspace() {
   const base = machine && `/machines/${machine.name}`
 
   const close = () => setAsk(undefined)
-  function mutate(action: string, service?: string, confirm?: string, kind?: Kind) {
+  async function mutate(action: string, service?: string, confirm?: string, kind?: Kind): Promise<Outcome> {
     if (!machine || !base) return
     if (
       machine.job &&
@@ -248,15 +369,20 @@ export default function Workspace() {
       action !== "retry" &&
       !(machine.job.failed && (action === "remove" || action === "delete"))
     )
-      return
-    close()
-    void remote.submit(
+      return "Another job is running on this machine."
+    return remote.submit(
       { action, machine: machine.name, revision: machine.revision, service, confirm, kind },
       () => {
+        close()
         if (action === "delete") go("/machines")
         if (action === "remove" || action === "install") go(base + "/services")
       },
     )
+  }
+  /** For buttons outside a dialog, which have nowhere of their own to show a problem. */
+  const act = async (action: string, service?: string) => {
+    const problem = await mutate(action, service)
+    if (problem) remote.fail(problem)
   }
   const update = (s: Service, phase: Service["phase"], text: string) =>
     setWork((w) => w && record(w, { ...s, phase, changed: Date.now() }, text, Date.now()))
@@ -264,12 +390,12 @@ export default function Workspace() {
     ask: setAsk,
     start: (s) =>
       live
-        ? mutate(s.phase === "Stopped" ? "start" : "restart", s.name)
+        ? void act(s.phase === "Stopped" ? "start" : "restart", s.name)
         : update(s, "Starting", s.phase === "Running" ? "Restarting" : "Starting"),
-    stop: (s) => (live ? mutate("stop", s.name) : update(s, "Stopped", "Stopped")),
+    stop: (s) => (live ? void act("stop", s.name) : update(s, "Stopped", "Stopped")),
   }
 
-  function install(kind: Kind, name: string) {
+  function install(kind: Kind, name: string): Promise<Outcome> | Outcome {
     if (!work || !machine) return
     const now = Date.now()
     if (live) return mutate("install", name, undefined, kind)
@@ -279,16 +405,16 @@ export default function Workspace() {
     go(`/machines/${machine.name}/services`)
   }
 
-  function confirm(input: string) {
+  function confirm(input: string): Promise<Outcome> | Outcome {
     if (!work || !ask) return
     const now = Date.now()
-    close()
     if (live) {
       if (ask.kind === "remove-machine") return mutate("delete", undefined, input)
       if (ask.kind === "remove") return mutate("remove", ask.service.name, input)
       if (ask.kind === "rehearse" || ask.kind === "apply") return mutate(ask.kind, ask.service.name)
       return
     }
+    close()
     switch (ask.kind) {
       case "reset":
       case "empty":
@@ -348,7 +474,7 @@ export default function Workspace() {
         <a className="wordmark" href="/">
           <img alt="Innkeep" src="/innkeep.svg" width="112" height="28" />
         </a>
-        <button aria-label="Search workspace" className="search" onClick={() => setAsk({ kind: "search" })}>
+        <button aria-label="Search ⌘K" className="search" onClick={() => setAsk({ kind: "search" })}>
           <Icon name="search" size={16} />
           <span>Search</span>
           <kbd>⌘K</kbd>
@@ -360,18 +486,13 @@ export default function Workspace() {
                 <Icon name="back" size={16} />
                 All machines
               </a>
-              <label className="switcher">
-                <span className="sr-only">Switch machine</span>
-                <select
-                  value={machine.name}
-                  onChange={(e) => go(`/machines/${e.target.value}/${inside!.tab}`)}
-                >
-                  {work.machines.map((m) => (
-                    <option key={m.name}>{m.name}</option>
-                  ))}
-                </select>
-                <Status value={hostState(machine, hosted)} />
-              </label>
+              <Switcher
+                machine={machine}
+                machines={work.machines}
+                services={work.services}
+                tab={inside!.tab}
+                create={() => setAsk({ kind: "machine" })}
+              />
             </>
           )}
           {links.map((link) => (
@@ -392,6 +513,11 @@ export default function Workspace() {
           </span>
         </a>
       </aside>
+      {remote.pending && (
+        <div className="loadbar" role="status">
+          <span className="sr-only">Sending your change</span>
+        </div>
+      )}
       <main id="content" tabIndex={-1}>
         {remote.error && (
           <div className="notice" role="alert">
@@ -399,24 +525,13 @@ export default function Workspace() {
             <button onClick={remote.refresh}>Refresh</button>
           </div>
         )}
-        {remote.pending && (
-          <p className="notice" role="status">
-            Submitting…
-          </p>
-        )}
-        {machine && machine.job && (
-          <div className="notice" role="status">
-            {machine.job.failed
-              ? machine.job.action === "rehearse"
-                ? "Upgrade recovery requires attention. Further changes are locked."
-                : "The last action failed. Check your Boxd account before retrying."
-              : hosted.some((s) => s.phase === "Awaiting approval")
-                ? "Review the upgrade on the service page."
-                : "Machine job in progress · " + machine.job.action}
-            {machine.job.action !== "rehearse" && (
-              <button onClick={() => mutate("retry")}>{machine.job.failed ? "Retry" : "Check job"}</button>
-            )}
-          </div>
+        {machine && !(machine.job?.action === "create" && !machine.job.failed && inside?.tab === "services") && (
+          <JobPanel
+            machine={machine}
+            services={hosted}
+            activity={work.activity}
+            retry={() => act("retry")}
+          />
         )}
         {unavailable && <p className="notice">Storage is unavailable. Refreshing clears your changes.</p>}
         {machine && service && (
@@ -437,7 +552,7 @@ export default function Workspace() {
           service ? (
             <ServiceDetail service={service} machine={machine} {...actions} />
           ) : inside.tab === "services" ? (
-            <MachineServices machine={machine} services={hosted} {...actions} />
+            <MachineServices machine={machine} services={hosted} activity={work.activity} {...actions} />
           ) : inside.tab === "settings" ? (
             <MachineSettings machine={machine} services={hosted} ask={setAsk} />
           ) : (
@@ -446,7 +561,7 @@ export default function Workspace() {
                 <h1>{capital(inside.tab)}</h1>
               </div>
               {inside.tab === "usage" ? (
-                <Charts remote={machine.remote} services={hosted} vcpu={machine.vcpu} />
+                <Charts services={hosted} machine={machine} />
               ) : (
                 <Events scoped events={work.activity.filter((e) => e.machine === machine.name)} />
               )}
@@ -460,41 +575,14 @@ export default function Workspace() {
             <Events events={work.activity} />
           </>
         ) : route.page === "settings" ? (
-          live ? (
-            <>
-              <div className="heading">
-                <h1>Settings</h1>
-              </div>
-              <section>
-                <h2>Account</h2>
-                <div>
-                  <p className="account-email">{work.email}</p>
-                  <div className="actions">
-                    <button onClick={() => remote.submit({}, () => location.replace("/machines"), "logout")}>
-                      Sign out
-                    </button>
-                  </div>
-                </div>
-              </section>
-              <section>
-                <h2>Boxd</h2>
-                <div>
-                  <p>
-                    {work.connected
-                      ? "Permanently linked. You can replace the key for this account."
-                      : "Connect Boxd before creating a machine."}
-                  </p>
-                  <div className="actions">
-                    <button onClick={() => setAsk({ kind: "connect" })}>
-                      {work.connected ? "Replace key" : "Connect Boxd"}
-                    </button>
-                  </div>
-                </div>
-              </section>
-            </>
-          ) : (
-            <Settings work={work} ask={setAsk} />
-          )
+          <Settings
+            work={work}
+            ask={setAsk}
+            signOut={async () => {
+              const problem = await remote.submit({}, () => location.replace("/machines"), "logout")
+              if (problem) remote.fail(problem)
+            }}
+          />
         ) : (
           <Machines work={work} ask={setAsk} />
         )}
@@ -505,12 +593,12 @@ export default function Workspace() {
         <NewMachine
           machines={work.machines}
           close={close}
-          save={(m) => {
-            if (live) {
-              close()
-              void remote.submit({ action: "create", ...m }, () => go("/machines/" + m.name + "/services"))
-              return
-            }
+          save={(m): Promise<Outcome> | Outcome => {
+            if (live)
+              return remote.submit({ action: "create", ...m }, () => {
+                close()
+                go("/machines/" + m.name + "/services")
+              })
             setWork(changeMachine(work, m, Date.now()))
             go(`/machines/${m.name}/services`)
           }}

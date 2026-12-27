@@ -1,10 +1,10 @@
 import { live } from "./live"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { Problem, Submit, useTask, type Outcome } from "./form"
 import { Icon } from "./icons"
 import {
   catalog,
   kinds,
-  namePattern,
   policy,
   regions,
   sizes,
@@ -54,38 +54,63 @@ export function Dialog({
   )
 }
 
+const rule = "Use 2 to 32 lowercase letters, numbers or hyphens. Start and end with a letter or number."
+
 function NameField({
   label,
   value,
   change,
   taken,
+  checked,
 }: {
   label: string
   value: string
   change: (value: string) => void
   taken: boolean
+  checked: boolean
 }) {
+  const [left, setLeft] = useState(false)
+  const problem = taken
+    ? "That name is already in use."
+    : value === "new"
+      ? "“new” is reserved. Choose another name."
+      : (checked || (left && value)) && !validName(value)
+        ? rule
+        : ""
   return (
     <label className="field">
       {label}
       <input
-        required
         name="name"
-        pattern={namePattern}
         maxLength={32}
         autoCapitalize="none"
         autoComplete="off"
         spellCheck={false}
         aria-describedby="name-hint"
-        aria-invalid={taken}
+        aria-invalid={!!problem}
         value={value}
-        onChange={(e) => change(e.target.value.toLowerCase())}
+        onBlur={() => setLeft(true)}
+        onChange={(e) => change(e.target.value.toLowerCase().replace(/[\s_]/g, "-"))}
       />
       <small id="name-hint" role="status">
-        {taken ? "That name is already in use." : "Lowercase letters, numbers and hyphens."}
+        {problem || "Lowercase letters, numbers and hyphens. It can’t be changed later."}
       </small>
     </label>
   )
+}
+
+/** Validates the name on submit and returns focus to it when it needs a change. */
+function useNamed(taken: boolean, name: string) {
+  const [checked, setChecked] = useState(false)
+  const task = useTask()
+  function submit(e: FormEvent<HTMLFormElement>, save: () => Promise<Outcome> | Outcome) {
+    e.preventDefault()
+    setChecked(true)
+    if (taken || !validName(name))
+      return e.currentTarget.querySelector<HTMLInputElement>("[name=name]")?.focus()
+    void task.run(save)
+  }
+  return { ...task, checked, submit }
 }
 
 export function NewMachine({
@@ -95,22 +120,23 @@ export function NewMachine({
 }: {
   machines: Machine[]
   close: () => void
-  save: (machine: Machine) => void
+  save: (machine: Machine) => Promise<Outcome> | Outcome
 }) {
   const [name, setName] = useState("")
   const [region, setRegion] = useState(regions[0]!)
   const [vcpu, setVcpu] = useState(2)
   const taken = machines.some((m) => m.name === name)
+  const { pending, error, checked, submit } = useNamed(taken, name)
   return (
     <Dialog title="New machine" close={close}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!taken && validName(name)) save({ name, region, vcpu })
-        }}
-      >
-        {live && <p>This creates a real machine billed to your linked Boxd account.</p>}
-        <NameField label="Name" value={name} change={setName} taken={taken} />
+      <form noValidate onSubmit={(e) => submit(e, () => save({ name, region, vcpu }))}>
+        <div className="display about spec">
+          <strong>{name || "my-machine"}</strong>
+          <span>
+            {vcpu} vCPU · {vcpu * 4} GiB memory · 100 GB disk · {region}
+          </span>
+        </div>
+        <NameField label="Name" value={name} change={setName} taken={taken && !pending} checked={checked} />
         <fieldset className="options">
           <legend>Size</legend>
           {sizes.map((n) => (
@@ -127,16 +153,23 @@ export function NewMachine({
             <label key={r}>
               <input type="radio" name="region" checked={region === r} onChange={() => setRegion(r)} />
               <strong>{r}</strong>
+              <small>{r === "New York" ? "United States" : "Germany"}</small>
             </label>
           ))}
         </fieldset>
+        {live && (
+          <p className="hint">
+            Boxd bills this machine to your linked account. <a href="https://boxd.sh/pricing">See pricing</a>
+          </p>
+        )}
+        <Problem>{error}</Problem>
         <div className="actions">
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <button className="primary" disabled={taken || !validName(name)}>
+          <Submit pending={pending} waiting="Creating">
             Create machine
-          </button>
+          </Submit>
         </div>
       </form>
     </Dialog>
@@ -152,7 +185,7 @@ export function AddService({
   machine: Machine
   names: string[]
   close: () => void
-  save: (kind: Kind, name: string) => void
+  save: (kind: Kind, name: string) => Promise<Outcome> | Outcome
 }) {
   function suggest(kind: Kind) {
     let name: string = kind
@@ -163,14 +196,10 @@ export function AddService({
   const [name, setName] = useState(() => suggest("n8n"))
   const app = catalog[kind]
   const taken = names.includes(name)
+  const { pending, error, checked, submit } = useNamed(taken, name)
   return (
     <Dialog title={`Add a service to ${machine.name}`} close={close}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!taken && validName(name)) save(kind, name)
-        }}
-      >
+      <form noValidate onSubmit={(e) => submit(e, () => save(kind, name))}>
         <fieldset className="keys">
           <legend className="sr-only">App</legend>
           {kinds.map((k) => (
@@ -195,14 +224,15 @@ export function AddService({
             {app.version} · about {app.memory} MB · {policy(kind).toLowerCase()}
           </span>
         </div>
-        <NameField label="Service name" value={name} change={setName} taken={taken} />
+        <NameField label="Service name" value={name} change={setName} taken={taken && !pending} checked={checked} />
+        <Problem>{error}</Problem>
         <div className="actions">
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <button className="primary" disabled={taken || !validName(name)}>
+          <Submit pending={pending} waiting="Starting install">
             Install {app.title}
-          </button>
+          </Submit>
         </div>
       </form>
     </Dialog>
@@ -316,16 +346,17 @@ export function Confirm({
 }: {
   ask: Confirmable
   close: () => void
-  confirm: (input: string) => void
+  confirm: (input: string) => Promise<Outcome> | Outcome
 }) {
   const [input, setInput] = useState("")
+  const { pending, error, run } = useTask()
   const { title, text, button, type } = copy(ask)
   return (
     <Dialog title={title} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (!type || input === type) confirm(input)
+          if (!type || input === type) void run(() => confirm(input))
         }}
       >
         <p>{text}</p>
@@ -344,13 +375,19 @@ export function Confirm({
             />
           </label>
         )}
+        <Problem>{error}</Problem>
         <div className="actions">
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <button className={type ? "danger" : "primary"} disabled={!!type && input !== type}>
+          <Submit
+            pending={pending}
+            waiting={type ? "Deleting" : "Starting"}
+            danger={!!type}
+            disabled={!!type && input !== type}
+          >
             {button}
-          </button>
+          </Submit>
         </div>
       </form>
     </Dialog>

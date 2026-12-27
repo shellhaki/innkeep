@@ -1,6 +1,15 @@
 import { live } from "./live"
 import { useEffect, useState } from "react"
-import { awake, catalog, machineState, type Machine, type Service } from "./model"
+import { useFeed } from "./samples"
+import {
+  awake,
+  catalog,
+  machineState,
+  progress,
+  type Machine,
+  type Service,
+  type Workspace,
+} from "./model"
 
 const points = 60
 const seconds = 5
@@ -18,75 +27,8 @@ function sample(s: Service, memory: boolean, tick: number) {
   })
 }
 
-type Sample = { cpuPercent: number; memoryBytes: number; at: number }
-
-function useSamples(machine?: string) {
-  const [samples, setSamples] = useState<Sample[]>([])
-  useEffect(() => {
-    setSamples([])
-    if (!machine || !live) return
-    let timer: number
-    let socket: WebSocket | undefined
-    let generation = 0
-    let cancelled = false
-    let stale: number
-    const retry = () => {
-      if (!cancelled && !document.hidden) timer = window.setTimeout(connect, 15000)
-    }
-    async function connect() {
-      if (cancelled || document.hidden) return
-      try {
-        const current = ++generation
-        const ticket = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "")
-        const path = "/metrics/" + encodeURIComponent(machine!)
-        const result = await fetch("/api" + path + "/ticket", {
-          method: "POST",
-          headers: { "X-Innkeep-Ticket": ticket },
-        })
-        if (cancelled || document.hidden || current !== generation) return
-        if (!result.ok) {
-          if (result.status !== 401 && result.status !== 404) retry()
-          return
-        }
-        socket = new WebSocket("wss://" + location.host + path + "/live", ["innkeep.v1", ticket])
-        socket.onclose = retry
-        socket.onmessage = (event) => {
-          const point: Sample = JSON.parse(event.data)
-          if (cancelled || Date.now() - point.at > 30000) return
-          setSamples((rows) => (rows.at(-1)?.at === point.at ? rows : [...rows, point].slice(-points)))
-          clearTimeout(stale)
-          stale = window.setTimeout(() => setSamples([]), 30000)
-        }
-      } catch {
-        retry()
-      }
-    }
-    function stop() {
-      generation++
-      clearTimeout(timer)
-      if (socket) {
-        socket.onclose = null
-        socket.close()
-      }
-    }
-    function change() {
-      stop()
-      if (!document.hidden) void connect()
-    }
-    void connect()
-    document.addEventListener("visibilitychange", change)
-    return () => {
-      cancelled = true
-      stop()
-      clearTimeout(stale)
-      document.removeEventListener("visibilitychange", change)
-    }
-  }, [machine])
-  return samples
-}
-
 function useUsage(services: Service[], remote?: string) {
-  const samples = useSamples(remote)
+  const { samples } = useFeed(remote)
   const [tick, setTick] = useState(() => Math.floor(Date.now() / (seconds * 1000)))
   const active = services.filter(awake)
   const idle = !active.length
@@ -150,13 +92,73 @@ const messages = {
   "Needs attention": "A service failed to start",
 }
 
+/** A moving trace for a wait with no known length. */
+export function Scan() {
+  return (
+    <svg className="scan" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true">
+      <polyline
+        pathLength="100"
+        vectorEffect="non-scaling-stroke"
+        points="0,30 18,30 26,22 34,31 52,30 60,12 68,34 76,28 98,30 108,24 116,30 134,30 142,8 150,35 158,28 176,30 184,24 200,30"
+      />
+    </svg>
+  )
+}
+
+export function Steps({ current, total }: { current: number; total: number }) {
+  return (
+    <span className="steps" role="img" aria-label={`Step ${current + 1} of ${total}`}>
+      {Array.from({ length: total }, (_, i) => (
+        <i key={i} data-state={i < current ? "done" : i === current ? "active" : undefined} />
+      ))}
+    </span>
+  )
+}
+
+/** Explains why a machine shows no readings, and whether they are on their way. */
+function useAbsence(machine: Machine, services: Service[]) {
+  const { state } = useFeed(machine.remote)
+  if (!live) return { text: messages[machineState(services)], wait: false }
+  const { status, job } = machine
+  if (job?.action === "create") return { text: job.failed ? "Setup didn’t finish" : "Setting up", wait: !job.failed }
+  if (status === "missing") return { text: "Deleted on Boxd", wait: false }
+  if (status === "hibernated" || status === "suspended")
+    return { text: "Asleep · wakes on the next visit", wait: false }
+  if (status && !["running", "checking", "unknown", "starting"].includes(status))
+    return { text: status[0]!.toUpperCase() + status.slice(1), wait: false }
+  return state === "silent"
+    ? { text: "No readings from this machine", wait: false }
+    : { text: "Connecting to live metrics", wait: true }
+}
+
 /** The machine's front display. */
-export function Display({ machine, services }: { machine: Machine; services: Service[] }) {
+export function Display({
+  machine,
+  services,
+  activity,
+}: {
+  machine: Machine
+  services: Service[]
+  activity: Workspace["activity"]
+}) {
   const usage = useUsage(services, machine.remote)
+  const { text, wait } = useAbsence(machine, services)
   const capacity = machine.vcpu * 4096
+  const job = machine.job?.action === "create" && !machine.job.failed && progress(machine, services, activity)
+  if (job)
+    return (
+      <div className="display boot">
+        <Scan />
+        <p role="status">{job.text}</p>
+        <Steps {...job} />
+      </div>
+    )
   if (!usage)
     return (
-      <div className="display quiet">{live ? "Waiting for metrics" : messages[machineState(services)]}</div>
+      <div className={wait ? "display boot" : "display quiet"}>
+        {wait && <Scan />}
+        <p>{text}</p>
+      </div>
     )
   const memory = usage.memory.at(-1)!
   return (
@@ -198,22 +200,25 @@ export function RowUsage({ service }: { service: Service }) {
   )
 }
 
-export function Charts({
-  services,
-  vcpu,
-  remote,
-}: {
-  services: Service[]
-  vcpu: number
-  remote?: string | undefined
-}) {
+export function Charts({ services, machine }: { services: Service[]; machine: Machine }) {
   const [cursor, setCursor] = useState<number>()
+  const { vcpu, remote } = machine
   const usage = useUsage(services, remote)
+  const { text, wait } = useAbsence(machine, services)
   if (!usage)
     return (
-      <p className="notice">
-        Nothing is reporting right now. Opening this page doesn’t wake a sleeping service.
-      </p>
+      <div className="charts" role="status">
+        {["CPU", "Memory"].map((label) => (
+          <figure key={label}>
+            <figcaption>{label}</figcaption>
+            <strong className={wait ? "ghost" : undefined}>{wait ? "" : "–"}</strong>
+            <div className="plot vacant">
+              {wait && <Scan />}
+              <p>{text}</p>
+            </div>
+          </figure>
+        ))}
+      </div>
     )
   return (
     <div className="charts">
