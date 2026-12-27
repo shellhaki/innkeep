@@ -1,0 +1,7 @@
+{
+  "onboard": "opencode auth login",
+  "start": "opencode",
+  "version": "opencode --version",
+  "health": "opencode --version",
+  "background": "opencode service start"
+}

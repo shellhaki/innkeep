@@ -1,0 +1,7 @@
+{
+  "onboard": "codex login --device-auth",
+  "start": "codex --sandbox danger-full-access",
+  "version": "codex --version",
+  "health": "codex --version",
+  "background": null
+}

@@ -1,0 +1,7 @@
+{
+  "onboard": "openclaw onboard",
+  "start": "openclaw tui",
+  "version": "openclaw --version",
+  "health": "openclaw --version",
+  "background": "openclaw gateway run"
+}

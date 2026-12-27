@@ -1,0 +1,23 @@
+name: innkeep
+services:
+  codex:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "0.180.0"
+    image: ika-codex:0.180.0
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

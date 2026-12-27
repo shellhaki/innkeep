@@ -1,0 +1,23 @@
+name: innkeep
+services:
+  opencode:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "2.6.7"
+    image: ika-opencode:2.6.7
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

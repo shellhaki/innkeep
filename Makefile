@@ -65,3 +65,8 @@ verify:
 templates:
 	bun run apps/api/catalog.mts --check
 	bun run scripts/templates.mts "$(APP)"
+
+.PHONY: agents
+agents:
+	bun run apps/api/catalog.mts --check
+	bun run scripts/agents.mts "$(APP)"

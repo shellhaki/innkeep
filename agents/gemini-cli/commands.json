@@ -1,0 +1,7 @@
+{
+  "onboard": "gemini",
+  "start": "gemini",
+  "version": "gemini --version",
+  "health": "gemini --version",
+  "background": null
+}

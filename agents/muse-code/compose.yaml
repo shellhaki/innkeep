@@ -1,0 +1,25 @@
+name: innkeep
+services:
+  muse-code:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "1.5.5-R11585.1"
+    image: ika-muse-code:1.5.5-R11585.1
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    environment:
+      MUSE_UPDATE_INTERVAL_SECONDS: "315360000"
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

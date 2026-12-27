@@ -1,0 +1,13 @@
+{
+  "title": "OpenCode",
+  "maker": "Anomaly",
+  "description": "Code with a model provider you choose.",
+  "terms": "https://github.com/anomalyco/opencode/blob/dev/LICENSE",
+  "note": "Choose a provider and follow its sign-in steps.",
+  "version": "2.6.7",
+  "icon": "OC",
+  "memory": null,
+  "minimum": 4096,
+  "runtime": "runsc",
+  "enabled": true
+}

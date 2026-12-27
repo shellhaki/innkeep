@@ -1,0 +1,13 @@
+{
+  "title": "Codex",
+  "maker": "OpenAI",
+  "description": "Write code and run tests with Codex.",
+  "terms": "https://openai.com/policies/terms-of-use/",
+  "note": "Enable device code sign-in in ChatGPT security settings. Codex runs with full access inside this container.",
+  "version": "0.180.0",
+  "icon": ">_",
+  "memory": null,
+  "minimum": 4096,
+  "runtime": "runsc",
+  "enabled": true
+}

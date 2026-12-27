@@ -1,0 +1,13 @@
+{
+  "title": "OpenClaw",
+  "maker": "OpenClaw",
+  "description": "Run a personal assistant and connect chat channels.",
+  "terms": "https://github.com/openclaw/openclaw/blob/main/LICENSE",
+  "note": "Choose a local gateway. Skip daemon installation and use the terminal interface.",
+  "version": "2026.12.21",
+  "icon": "◎",
+  "memory": null,
+  "minimum": 4096,
+  "runtime": "runsc",
+  "enabled": true
+}

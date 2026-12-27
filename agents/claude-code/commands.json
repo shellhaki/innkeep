@@ -1,0 +1,7 @@
+{
+  "onboard": "claude auth login",
+  "start": "claude",
+  "version": "claude --version",
+  "health": "claude --version",
+  "background": null
+}

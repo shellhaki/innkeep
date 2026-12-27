@@ -1,0 +1,33 @@
+name: innkeep
+services:
+  openclaw:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ika-openclaw:2026.12.21
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    command: ["node", "dist/index.js", "gateway", "--bind", "loopback", "--port", "18789", "--allow-unconfigured"]
+    environment:
+      HOME: /home/agent
+      OPENCLAW_HOME: /home/agent
+      OPENCLAW_STATE_DIR: /home/agent/.openclaw
+      OPENCLAW_CONFIG_PATH: /home/agent/.openclaw/openclaw.json
+      OPENCLAW_CONFIG_DIR: /home/agent/.openclaw
+      OPENCLAW_WORKSPACE_DIR: /workspace
+      OPENCLAW_GATEWAY_PORT: "18789"
+      OPENCLAW_DISABLE_BONJOUR: "1"
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

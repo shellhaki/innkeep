@@ -1,0 +1,26 @@
+name: innkeep
+services:
+  claude-code:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "2.1.358"
+    image: ika-claude-code:2.1.358
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    environment:
+      DISABLE_AUTOUPDATER: "1"
+      CLAUDE_CONFIG_DIR: /home/agent/.claude
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

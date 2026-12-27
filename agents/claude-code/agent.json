@@ -1,0 +1,13 @@
+{
+  "title": "Claude Code",
+  "maker": "Anthropic",
+  "description": "Work on projects with Claude.",
+  "terms": "https://www.anthropic.com/legal/commercial-terms",
+  "note": "Open the sign-in link and paste the code here.",
+  "version": "2.1.358",
+  "icon": "CC",
+  "memory": null,
+  "minimum": 4096,
+  "runtime": "runsc",
+  "enabled": false
+}

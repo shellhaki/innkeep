@@ -1,0 +1,13 @@
+{
+  "title": "Gemini CLI",
+  "maker": "Google",
+  "description": "Explore and edit your workspace with Gemini.",
+  "terms": "https://geminicli.com/docs/resources/tos-privacy",
+  "note": "Choose an account or use your own Gemini API key.",
+  "version": "0.74.1",
+  "icon": "✦",
+  "memory": null,
+  "minimum": 4096,
+  "runtime": "runsc",
+  "enabled": true
+}

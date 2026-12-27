@@ -1,0 +1,23 @@
+name: innkeep
+services:
+  gemini-cli:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_VERSION: "0.74.1"
+    image: ika-gemini-cli:0.74.1
+    restart: unless-stopped
+    network_mode: bridge
+    user: "1000:1000"
+    init: true
+    volumes:
+      - agent_home:/home/agent
+      - workspace:/workspace
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  agent_home:
+  workspace:

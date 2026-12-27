@@ -1,0 +1,7 @@
+{
+  "onboard": "muse",
+  "start": "muse",
+  "version": "muse --version",
+  "health": "muse --version",
+  "background": null
+}

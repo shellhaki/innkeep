@@ -184,3 +184,38 @@ emit(
   "apps/api/src/templates.ts",
   imports.join("\n") + "\n\nexport const templates = { " + entries.join(", ") + " }",
 )
+
+const agentMeta = z.strictObject({
+  title: z.string().min(1), maker: z.string().min(1), icon: z.string().min(1),
+  description: z.string().min(1), note: z.string().min(1), terms: z.url({ protocol: /^https$/ }),
+  version: z.string().regex(/^\d+\.\d+\.\d+[\w./-]*$/),
+  runtime: z.enum(["runsc", "runc"]), memory: positive.nullable(), minimum: positive, enabled: z.boolean(),
+})
+const command = z.string().regex(/^[a-z][a-z0-9-]*( [a-z0-9-]+)*$/)
+const agents: Record<string, unknown> = {}, builds: Record<string, unknown> = {}
+for (const kind of readdirSync("agents").sort()) {
+  word.max(32).parse(kind)
+  const read = (file: string) => readFileSync("agents/" + kind + "/" + file, "utf8")
+  const meta = agentMeta.parse(JSON.parse(read("agent.json")))
+  const commands = z.strictObject({onboard: command, start: command, health: command, version: command,
+    background: command.nullable()}).parse(JSON.parse(read("commands.json")))
+  const dockerfile = read("Dockerfile")
+  assert(/^FROM [\w./:-]+@sha256:[a-f0-9]{64}$/m.test(dockerfile) && dockerfile.includes(meta.version))
+  const service = z.strictObject({
+    image: z.literal("ika-" + kind + ":" + meta.version),
+    build: z.strictObject({context:z.literal("."), dockerfile:z.literal("Dockerfile"),
+      args:z.strictObject({AGENT_VERSION:z.literal(meta.version)}).optional()}),
+    restart:z.literal("unless-stopped"), init:z.literal(true), user:z.literal("1000:1000"),
+    network_mode:z.literal("bridge"), cap_drop:z.tuple([z.literal("ALL")]),
+    security_opt:z.tuple([z.literal("no-new-privileges:true")]),
+    volumes:z.tuple([z.literal("agent_home:/home/agent"),z.literal("workspace:/workspace")]),
+    environment:z.record(z.string().regex(/^[A-Z_0-9]+$/),z.string().regex(/^[\w./:-]+$/)).optional(),
+    command:z.array(z.string().regex(/^[\w./-]+$/)).optional(),
+  })
+  const project = z.strictObject({name:z.literal("innkeep"), services:z.strictObject({[kind]:service}),
+    volumes:z.strictObject({agent_home:z.null(),workspace:z.null()})}).parse(Bun.YAML.parse(read("compose.yaml")))
+  agents[kind] = meta
+  builds[kind] = {commands,dockerfile,compose:project}
+}
+emit("packages/shared/agents.ts","export const agents = "+JSON.stringify(agents,null,2)+" as const\nexport type AgentKind = keyof typeof agents")
+emit("packages/drivers/src/builds.ts","export const builds = "+JSON.stringify(builds,null,2)+" as const")
