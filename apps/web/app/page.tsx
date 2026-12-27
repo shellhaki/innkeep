@@ -122,14 +122,15 @@ export default function Landing() {
           </div>
           <figure>
             <div className="light" />
-            <img
+            <div
               className="machine"
-              src="/machine.webp"
-              width="1560"
-              height="1300"
-              fetchPriority="high"
-              alt="Three layers of an Innkeep machine, from app template to isolated compute and persistent storage"
-            />
+              role="img"
+              aria-label="Three layers of an Innkeep machine, from app template to isolated compute and persistent storage"
+            >
+              {["storage", "compute", "template"].map((layer) => (
+                <img key={layer} src={`/${layer}.webp`} width="1248" height="1040" fetchPriority="high" alt="" />
+              ))}
+            </div>
             <figcaption aria-hidden="true">
               <span>
                 <b>App template</b>

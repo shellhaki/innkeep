@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./motion.css";
 
 @font-face {
   font-family: Geist;
@@ -105,7 +106,18 @@ figure {
   margin: 16px auto 0;
   width: min(540px,48%);
 }
-.machine { width: 100%; position: relative; filter: drop-shadow(0 24px 24px #000b) }
+.machine { position: relative; display: grid; filter: drop-shadow(0 24px 24px #000b) }
+.machine img { grid-area: 1 / 1; width: 100% }
+nav a { position: relative }
+nav a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 4px;
+  height: 1px;
+  background: var(--ember);
+  transform: scaleX(0);
+}
+nav a:is(:hover,:focus-visible)::after { transform: scaleX(1) }
 .light {
   position: absolute;
   pointer-events: none;
@@ -180,6 +192,10 @@ li::before {
 li + li { margin-top: 32px }
 .cards { margin-top: 40px }
 article {
+  --glow: #ff5978;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
   grid-column: span 4;
   background: linear-gradient(145deg,#1b1b1d,#101011);
   border-radius: 20px;
@@ -188,14 +204,50 @@ article {
   display: flex;
   flex-direction: column;
 }
-article img { margin-bottom: 40px }
+article:nth-child(2) { --glow: #78efb2 }
+article:nth-child(3) { --glow: #c2d9c8 }
+article::before, article::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+article::before {
+  background: radial-gradient(ellipse at 12% 0%, var(--glow), transparent 64%);
+  opacity: .13;
+}
+article::after {
+  background-image: linear-gradient(#fff1 1px,transparent 1px),linear-gradient(90deg,#fff1 1px,transparent 1px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(black,transparent 44%);
+}
+article img { margin-bottom: 40px; border-radius: 8px }
+article small::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #91dabc;
+  margin-right: 8px;
+}
+article:last-child small::before { background: var(--ember) }
+li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 32px;
+  bottom: -24px;
+  width: 1px;
+  left: 8px;
+  background: linear-gradient(#ffab7666, var(--line));
+}
 article p { flex: 1 }
 article small { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 20px }
 details { border-bottom: 1px solid var(--line) }
 summary { cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 20px; margin: 0; color: #eaeaea }
 summary::-webkit-details-marker { display: none }
 summary::after { content: "+"; font-size: 1.5rem; font-weight: 300 }
-details[open] summary::after { content: "−" }
+details[open] summary::after { transform: rotate(45deg); color: var(--ember) }
 details p { padding-bottom: 24px }
 details a { text-decoration: underline; color: white }
 .wrap .start { position: relative; isolation: isolate; overflow: hidden; margin-top: 80px; padding: 72px 24px 120px; border-radius: 24px; background: #171718; border: 1px solid var(--line) }
