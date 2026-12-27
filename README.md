@@ -42,7 +42,7 @@ The [Boxd proof runbook](docs/boxd-notes.md) covers the separate opt-in provider
 
 ## Public service addresses
 
-The hosted workspace gives each service a stable name such as `notes-42fc8e13408b4cb598d2.innkeep.tech`. Use **Open app** to create its first administrator. The application controls sign-in after setup. Its named Boxd route also becomes publicly reachable, so put access controls in the application.
+The hosted workspace gives each service a stable name such as `memos-42fc8e.innkeep.tech`. New names use n8n, kuma or memos and six random characters. Migration 009 changes existing Kuma and Memos addresses only when there are no custom domains, including pending ones. Let jobs finish first and update bookmarks afterwards. n8n webhook addresses and custom domain targets stay unchanged. Use **Set up admin account** to create its first administrator. The application controls sign-in after setup. Its named Boxd route also becomes publicly reachable, so put access controls in the application.
 
 Before the first release with migration 008, let outstanding machine jobs finish. Keep the existing apex custom domain and API service binding.
 
@@ -52,4 +52,4 @@ Before the first release with migration 008, let outstanding machine jobs finish
 4. For custom domains, create a [zone API token](https://developers.cloudflare.com/api/custom-hostnames/methods/create/) restricted to innkeep.tech with Zone → SSL and Certificates → Edit (read/write). Put it in `CF_API_TOKEN` and the zone overview’s Zone ID in `CF_ZONE_ID` for the API deployment. Neither secret belongs in the gateway. Omit both for free addresses only. Keep them available until all managed custom hostnames have been removed.
 5. Follow the development release procedure above. Open each existing service once from its dashboard to verify its owner and update its origin. In a signed-out browser check that setup is private, then verify public access after creation of the app administrator. Check a webhook and a live WebSocket connection.
 
-For a customer domain, finish setup, open **Address → Add domain**, and enter a subdomain. Create one DNS-only CNAME using the displayed name and free service hostname as target. Disable flattening for this record. Select **Check now** after DNS propagates to start HTTP certificate validation, and again until active. Remove the CNAME when disconnecting. The first active domain is primary. Switching it can restart the service. The free address remains valid.
+For a customer domain, finish setup, open **Domains → Add domain**, and enter a subdomain. Create one DNS-only CNAME using the displayed name and free service hostname as target. Disable flattening for this record. Select **Check now** after DNS propagates to start HTTP certificate validation, and again until active. Remove the CNAME when disconnecting. The first active domain is primary. Switching it can restart the service. The free address remains valid.

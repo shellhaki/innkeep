@@ -34,6 +34,16 @@ export const command = z.discriminatedUnion("action", [
 export type Operation = { watch?: string; user: string; id: string; revision: string }
 export const version = (image: string) => image.split("@")[0]!.split(":").at(-1)!
 
+function freeAddress(kind: App["kind"]) {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+  let suffix = ""
+  while (suffix.length < 6) {
+    const byte = crypto.getRandomValues(new Uint8Array(1))[0]!
+    if (byte < 248) suffix += alphabet[byte % alphabet.length]
+  }
+  return (kind === "uptime-kuma" ? "kuma" : kind) + "-" + suffix + ".innkeep.tech"
+}
+
 export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { action: "create" }>) {
   if (input.machine !== h.name || h.revision !== input.revision) return false
   const { action } = input
@@ -73,7 +83,7 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
       if (slot > 9999) return false
       h.services.push({
         name: service,
-        free: service + "-" + crypto.randomUUID().replaceAll("-", "").slice(0, 20) + ".innkeep.tech",
+        free: freeAddress(input.kind),
         kind: input.kind,
         slot,
         phase: "Starting",
@@ -234,7 +244,17 @@ browser.post("/workspace", async (c) => {
         return c.body(null, 202)
       }
       if (!reserve(h, input)) return c.body(null, 409)
-      if (h.revision !== input.revision && !(await hosts.write(h, input.revision))) return c.body(null, 409)
+      // A failed trigger rolls back the entire statement, including the revision.
+      for (let attempt = 0; h.revision !== input.revision; attempt++) {
+        try {
+          if (!(await hosts.write(h, input.revision))) return c.body(null, 409)
+          break
+        } catch (error) {
+          if (input.action !== "install" || attempt >= 4 || !(error instanceof Error) ||
+              !("constraint" in error) || error.constraint !== "addresses_pkey") throw error
+          h.services.at(-1)!.free = freeAddress(input.kind)
+        }
+      }
     }
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "23505") return c.body(null, 409)
