@@ -27,6 +27,9 @@ export function ServiceDetail({ service: s, open }: { service: Service; open: (a
   const upgrade = s.version !== app.version
   return (
     <>
+      <a className="return" href="#Services">
+        <Icon name="back" size={16} /> Services
+      </a>
       <div className="heading">
         <div className="identity">
           <AppIcon kind={s.kind} />
@@ -75,7 +78,9 @@ export function ServiceDetail({ service: s, open }: { service: Service; open: (a
         <Metrics service={s} />
       </section>
       <section id="upgrade">
-        <h2>Safe upgrades</h2>
+        <h2>
+          <Icon name="upgrade" /> Safe upgrades
+        </h2>
         {s.phase === "Rehearsing" ? (
           <p role="status">Testing v{app.version} on a separate machine…</p>
         ) : s.phase === "Awaiting approval" ? (
@@ -110,7 +115,9 @@ export function ServiceDetail({ service: s, open }: { service: Service; open: (a
       </section>
       <section className="pair">
         <div>
-          <h2>Delete service</h2>
+          <h2>
+            <Icon name="trash" /> Delete service
+          </h2>
           <p>
             {busy(s)
               ? "Finish the current operation before deleting."

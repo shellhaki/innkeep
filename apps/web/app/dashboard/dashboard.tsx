@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { Catalog } from "./catalog"
+import { Fleet } from "./fleet"
 import { Inventory } from "./inventory"
 import { Icon } from "./icons"
 import { Metrics } from "./metrics"
@@ -18,7 +20,7 @@ import {
 } from "./model"
 import { ServiceDetail, Status, type Action } from "./service"
 
-import { Templates, WorkspaceDialog, pages } from "./dialogs"
+import { WorkspaceDialog, pages } from "./dialogs"
 const storage = "innkeep.preview.v1"
 const empty: Workspace = { connected: false, services: [], activity: [] }
 
@@ -29,7 +31,13 @@ function Events({ events }: { events: Workspace["activity"] }) {
         <li key={i}>
           <Icon
             name={
-              event.text.includes("sleep") ? "moon" : event.text.includes("Upgrade") ? "upgrade" : "Activity"
+              event.text.includes("sleep")
+                ? "moon"
+                : event.text.includes("Upgrade")
+                  ? "upgrade"
+                  : event.text.includes("started")
+                    ? "success"
+                    : "Activity"
             }
           />
           <span>
@@ -58,6 +66,7 @@ export default function Dashboard() {
   const [action, setAction] = useState<Action>()
   const [selected, setSelected] = useState<Kind>()
   const [input, setInput] = useState("")
+  const [mapView, setMapView] = useState(false)
   const [filter, setFilter] = useState("")
   const [menu, setMenu] = useState(false)
   const [error, setError] = useState(false)
@@ -82,6 +91,7 @@ export default function Dashboard() {
       setRoute(location.hash.slice(1))
       setMenu(false)
       setFilter("")
+      setMapView(false)
       setAction((current) => (current === "search" ? current : undefined))
       window.scrollTo({ top: 0, behavior: "instant" })
     }
@@ -166,10 +176,6 @@ export default function Dashboard() {
   const { services, connected, activity } = work
   const service = services.find((s) => s.name === id)
   const updates = services.filter((s) => catalog[s.kind].version !== s.version)
-  const sleeping = services.filter((s) => s.phase === "Sleeping").length
-  const running = services.filter(
-    (s) => !["Starting", "Applying", "Failed", "Sleeping"].includes(s.phase),
-  ).length
   const query = filter.trim().toLowerCase()
   const matches = services.filter((s) =>
     [s.name, s.phase, catalog[s.kind].title, catalog[s.kind].region].join(" ").toLowerCase().includes(query),
@@ -247,65 +253,45 @@ export default function Dashboard() {
       >
         Skip navigation
       </a>
-      <aside className={menu ? "visible" : ""} id="sidebar">
-        <button aria-label="Close menu" className="plain closemenu" onClick={() => setMenu(false)}>
-          <Icon name="close" />
-        </button>
-        <a className="wordmark" href="/">
-          <img alt="Innkeep" src="/innkeep.svg" width="120" height="30" />
-        </a>
-        <nav aria-label="Workspace">
-          {pages.map((p) => (
-            <a
-              key={p}
-              href={"#" + p}
-              aria-current={page === p ? "page" : undefined}
-              onClick={() => setMenu(false)}
-            >
-              <Icon name={p} />
-              {p}
-              {p === "Services" && <small>{services.length}</small>}
-            </a>
-          ))}
-        </nav>
-        <div className="bottom">
-          <a href="#Settings" onClick={() => setMenu(false)}>
-            <img src="/boxd.svg" width="20" alt="" />
-            <span>
-              Boxd <small>{connected ? "Sample account" : "Not connected"}</small>
-            </span>
-            <Icon name="right" size={16} />
-          </a>
-          <a href="/">
-            <Icon name="back" />
-            Back to site
-          </a>
-        </div>
-      </aside>
-      {menu && <button className="veil" aria-label="Dismiss navigation" onClick={() => setMenu(false)} />}
-      <div className="surface" inert={menu}>
+      <header className="top">
         <div className="bar">
-          <button
-            className="hamburger plain"
-            aria-label="Menu"
-            aria-expanded={menu}
-            aria-controls="sidebar"
-            onClick={() => setMenu(!menu)}
-          >
-            <Icon name="menu" />
-          </button>
-          <span>Workspace</span>
-          <Icon name="right" size={14} />
-          <a href={"#" + page}>{page}</a>
+          <a className="wordmark" href="/">
+            <img alt="Innkeep" src="/innkeep.svg" width="120" height="30" />
+          </a>
+          <nav aria-label="Workspace" className={menu ? "visible" : ""} id="navigation">
+            {pages.map((p) => (
+              <a
+                key={p}
+                href={"#" + p}
+                aria-current={page === p ? "page" : undefined}
+                onClick={() => setMenu(false)}
+              >
+                <Icon name={p} size={17} />
+                {p}
+              </a>
+            ))}
+          </nav>
           <button className="search" aria-label="Search workspace" onClick={() => open("search")}>
-            <Icon name="search" size={16} />
-            <span>Search</span>
+            <Icon name="search" size={17} />
             <kbd>{/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd>
           </button>
-          <a className="badge" href="#Settings">
+          <a className="badge" href="#Settings" onClick={() => setMenu(false)}>
+            <Icon name="sandbox" size={15} />
             Sandbox
           </a>
+          <button
+            className="hamburger plain"
+            aria-label={menu ? "Close menu" : "Menu"}
+            aria-expanded={menu}
+            aria-controls="navigation"
+            onClick={() => setMenu(!menu)}
+          >
+            <Icon name={menu ? "close" : "menu"} size={21} />
+          </button>
         </div>
+      </header>
+      {menu && <button className="veil" aria-label="Dismiss navigation" onClick={() => setMenu(false)} />}
+      <div className="surface" inert={menu}>
         <main id="content" tabIndex={-1}>
           {unavailable && <p className="notice">Storage unavailable. Refreshing will clear your changes.</p>}
           {id && !service ? (
@@ -315,6 +301,9 @@ export default function Dashboard() {
             </div>
           ) : service && machines ? (
             <>
+              <a className="return" href="#Machines">
+                <Icon name="back" size={16} /> Machines
+              </a>
               <div className="heading">
                 <h1>{service.name}</h1>
                 <Status value={service.phase} />
@@ -355,7 +344,7 @@ export default function Dashboard() {
                   <h1>{page}</h1>
                   <p>
                     {overview
-                      ? "Sample workspace · No real machines or charges."
+                      ? "Explore your workspace with sample data. No charges."
                       : machines
                         ? "Isolated machines in your sample Boxd account."
                         : page === "Templates"
@@ -374,78 +363,90 @@ export default function Dashboard() {
                   Connect a sample Boxd account to try provisioning. No API key required.
                 </div>
               )}
-              {overview && (
-                <div className="totals">
-                  {[
-                    ["Services", services.length],
-                    ["Running", running],
-                    ["Sleeping", sleeping],
-                    ["Updates", updates.length],
-                  ].map(([label, count]) => (
-                    <div key={label}>
-                      <span>{label}</span>
-                      <strong>{count}</strong>
+              {overview && <Fleet services={services} connected={connected} />}
+              <div className={overview ? "overview-grid" : "page-body"}>
+                {(overview || machines || page === "Services") && (
+                  <div className="service-list">
+                    <div className="pair list-title">
+                      {overview ? (
+                        <>
+                          <h2>
+                            Services <small className="count">{services.length}</small>
+                          </h2>
+                          <a href="#Services">
+                            View all <Icon name="forward" size={14} />
+                          </a>
+                        </>
+                      ) : (
+                        <>
+                          <label className="filter">
+                            <Icon name="search" size={16} />
+                            <input
+                              type="search"
+                              aria-label="Filter inventory"
+                              placeholder="Filter by name, app, region or status"
+                              value={filter}
+                              onChange={(e) => setFilter(e.target.value)}
+                            />
+                          </label>
+                          <div className="views" role="group" aria-label="Inventory view">
+                            <button aria-pressed={!mapView} onClick={() => setMapView(false)}>
+                              <Icon name="list" size={16} />
+                              List
+                            </button>
+                            <button aria-pressed={mapView} onClick={() => setMapView(true)}>
+                              <Icon name="map" size={16} />
+                              Map
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
-              {(overview || machines || page === "Services") && (
-                <>
-                  <div className="pair list-title">
-                    {overview ? (
-                      <>
-                        <h2>Services</h2>
-                        <a href="#Services">
-                          View all <Icon name="right" size={14} />
-                        </a>
-                      </>
+                    {mapView && matches.length > 0 ? (
+                      <Fleet services={matches} machines={machines} connected={connected} />
                     ) : (
-                      <input
-                        type="search"
-                        aria-label="Filter inventory"
-                        placeholder="Filter by name, app, region or status"
-                        value={filter}
-                        onChange={(e) => setFilter(e.target.value)}
+                      <Inventory
+                        key={page}
+                        matches={matches}
+                        machines={machines}
+                        filtered={!!filter}
+                        clear={() => setFilter("")}
                       />
                     )}
-                  </div>
-                  <Inventory
-                    key={page}
-                    matches={matches}
-                    machines={machines}
-                    filtered={!!filter}
-                    clear={() => setFilter("")}
-                  />
-                  {updates.length > 0 && !machines && (
-                    <a className="update" href={"#Services/" + updates[0]!.name}>
-                      <Icon name="upgrade" size={16} />
-                      {updates[0]!.phase === "Awaiting approval"
-                        ? "Review rehearsal"
-                        : "Upgrade available"} · {updates[0]!.name}
-                      <Icon name="right" size={16} />
-                    </a>
-                  )}
-                </>
-              )}
-              {page === "Templates" && <Templates choose={choose} />}
-              {(overview || page === "Activity") && (
-                <section>
-                  <div className="pair">
-                    <h2>{overview ? "Recent activity" : "Workspace history"}</h2>
-                    {overview && (
-                      <a href="#Activity">
-                        View all <Icon name="right" size={14} />
+                    {updates.length > 0 && !machines && !overview && !mapView && !query && (
+                      <a className="update" href={"#Services/" + updates[0]!.name}>
+                        <Icon name="upgrade" size={16} />
+                        {updates[0]!.phase === "Awaiting approval"
+                          ? "Review rehearsal"
+                          : "Upgrade available"}{" "}
+                        · {updates[0]!.name}
+                        <Icon name="right" size={16} />
                       </a>
                     )}
                   </div>
-                  <Events events={overview ? activity.slice(0, 4) : activity} />
-                </section>
-              )}
+                )}
+                {page === "Templates" && <Catalog choose={choose} />}
+                {(overview || page === "Activity") && (
+                  <section>
+                    <div className="pair">
+                      <h2>{overview ? "Recent activity" : "Workspace history"}</h2>
+                      {overview && (
+                        <a href="#Activity">
+                          View all <Icon name="forward" size={14} />
+                        </a>
+                      )}
+                    </div>
+                    <Events events={overview ? activity.slice(0, 4) : activity} />
+                  </section>
+                )}
+              </div>
               {page === "Settings" && (
                 <>
                   <section className="pair">
                     <div>
-                      <h2>Boxd connection</h2>
+                      <h2>
+                        <Icon name="box" /> Boxd connection
+                      </h2>
                       <p>
                         {connected
                           ? services.some(busy)
@@ -462,7 +463,9 @@ export default function Dashboard() {
                     </button>
                   </section>
                   <section>
-                    <h2>Sandbox</h2>
+                    <h2>
+                      <Icon name="sandbox" /> Sandbox
+                    </h2>
                     <p>
                       Changes stay in this browser tab. Start with an empty account or restore the three
                       example services.
@@ -473,7 +476,9 @@ export default function Dashboard() {
                     </div>
                   </section>
                   <section>
-                    <h2>Hosting on Boxd</h2>
+                    <h2>
+                      <Icon name="disk" /> Hosting on Boxd
+                    </h2>
                     <p>
                       Real accounts and billing are managed by Boxd. This preview never provisions a paid
                       machine.
@@ -487,6 +492,18 @@ export default function Dashboard() {
             </>
           )}
         </main>
+        <footer>
+          <a href="/">
+            <img src="/innkeep.svg" width="94" height="24" alt="Innkeep home" />
+          </a>
+          <span>Sandbox · Changes stay in this tab</span>
+          <a href="https://boxd.sh/pricing">
+            Boxd pricing <Icon name="arrow" size={14} />
+          </a>
+          <a href="/#faq">
+            Help <Icon name="arrow" size={14} />
+          </a>
+        </footer>
       </div>
       {action && (
         <WorkspaceDialog

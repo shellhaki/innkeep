@@ -22,7 +22,7 @@ export function Inventory({
       <th scope="col" aria-sort={!current ? "none" : sort.ascending ? "ascending" : "descending"}>
         <button className="sort" onClick={() => setSort({ key, ascending: !current || !sort.ascending })}>
           {label}
-          <span aria-hidden="true">{current ? (sort.ascending ? "↑" : "↓") : "↕"}</span>
+          <Icon name={current ? (sort.ascending ? "up" : "down") : "sort"} size={13} />
         </button>
       </th>
     )

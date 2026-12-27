@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useId } from "react"
+import { Icon } from "./icons"
 import { catalog, type Service } from "./model"
 
 function values(s: Service, memory: boolean, tick: number) {
@@ -15,12 +16,15 @@ function values(s: Service, memory: boolean, tick: number) {
 }
 
 export function Metrics({ service: s, compact = false }: { service: Service; compact?: boolean }) {
+  const id = useId()
+  const [cursor, setCursor] = useState<number>()
   const [tick, setTick] = useState(() => Math.floor(Date.now() / 5000))
   const idle = s.phase === "Sleeping" || s.phase === "Starting" || s.phase === "Failed"
   useEffect(() => {
     if (idle) return
+    const small = matchMedia("(max-width: 700px)")
     const update = () => {
-      if (!document.hidden) setTick(Math.floor(Date.now() / 5000))
+      if (!document.hidden && !(compact && small.matches)) setTick(Math.floor(Date.now() / 5000))
     }
     const timer = window.setInterval(update, 5000)
     document.addEventListener("visibilitychange", update)
@@ -48,28 +52,77 @@ export function Metrics({ service: s, compact = false }: { service: Service; com
         const points = data.map((v, i) => [i * 5, 98 - (v / max) * 94].join(",")).join(" ")
         return (
           <div className="plot" key={String(memory)}>
-            {!compact && <span>{memory ? "Memory" : "CPU"}</span>}
+            {!compact && (
+              <span className="metric-title">
+                <Icon name={memory ? "memory" : "cpu"} />
+                {memory ? "Memory" : "CPU"}
+              </span>
+            )}
             <strong>
-              {data.at(-1)}
+              {data[cursor ?? 59]}
               {unit}
             </strong>
-            <svg
-              viewBox="0 0 295 100"
-              preserveAspectRatio="none"
-              role="img"
-              aria-label={`Sample ${memory ? "memory" : "CPU"} over five minutes, ${Math.min(...data)}${unit} to ${Math.max(...data)}${unit}`}
-            >
+            {!compact && cursor !== undefined && (
+              <time>{new Date((tick - (59 - cursor)) * 5000).toLocaleTimeString()}</time>
+            )}
+            <div className="trace" onPointerLeave={() => setCursor(undefined)}>
+              <svg
+                viewBox="0 0 295 100"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label={`Sample ${memory ? "memory" : "CPU"} over five minutes, ${Math.min(...data)}${unit} to ${Math.max(...data)}${unit}`}
+              >
+                {!compact && (
+                  <path d="M0 4h295M0 51h295M0 98h295" stroke="#333" fill="none" strokeDasharray="3 4" />
+                )}
+                {!compact && (
+                  <>
+                    <defs>
+                      <pattern id={id + String(memory)} width="4" height="4" patternUnits="userSpaceOnUse">
+                        <path d="M1 0v4" stroke="currentColor" strokeOpacity=".2" />
+                      </pattern>
+                    </defs>
+                    <polygon points={`0,98 ${points} 295,98`} fill={`url(#${id + String(memory)})`} />
+                  </>
+                )}
+                <polyline
+                  points={points}
+                  vectorEffect="non-scaling-stroke"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                />
+                {cursor !== undefined && (
+                  <line
+                    x1={cursor * 5}
+                    y1="0"
+                    x2={cursor * 5}
+                    y2="100"
+                    stroke="white"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+              </svg>
               {!compact && (
-                <path d="M0 4h295M0 51h295M0 98h295" stroke="#333" fill="none" strokeDasharray="3 4" />
+                <input
+                  type="range"
+                  min="0"
+                  max="59"
+                  step="1"
+                  aria-label={(memory ? "Memory" : "CPU") + " history"}
+                  aria-valuetext={(59 - (cursor ?? 59)) * 5 + " seconds ago, " + data[cursor ?? 59] + unit}
+                  value={cursor ?? 59}
+                  onBlur={() => setCursor(undefined)}
+                  onPointerMove={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect()
+                    setCursor(
+                      Math.max(0, Math.min(59, Math.round(((event.clientX - rect.left) * 59) / rect.width))),
+                    )
+                  }}
+                  onChange={(e) => setCursor(e.target.valueAsNumber)}
+                />
               )}
-              <polyline
-                points={points}
-                vectorEffect="non-scaling-stroke"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-              />
-            </svg>
+            </div>
             {!compact && (
               <small>
                 5 min ago{" "}

@@ -7,6 +7,7 @@
     "art": "bun build scenes/load.ts --splitting --chunk-naming=[name].js --minify --outdir public/art"
   },
   "dependencies": {
+    "lucide-react": "1.92.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
