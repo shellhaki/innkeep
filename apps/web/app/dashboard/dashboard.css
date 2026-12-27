@@ -17,7 +17,7 @@
   --hover: #1d1d20;
   --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --gutter: 48px;
-  --accent: #64e1ae;
+  --accent: #fafafa;
   background: #0d0d0d;
   color: var(--ink);
 }
@@ -42,7 +42,7 @@ button, .action, .actions a {
 button:hover, .action:hover { background: #242427; border-color: #4c4c50 }
 button:active { background: #131315 }
 .primary { background: var(--accent); color: #101011; border-radius: 8px; padding-inline: 20px; border-color: transparent }
-.primary:hover { background: #86f2c6 }
+.primary:hover { background: #dedede }
 .danger { color: #ff9797; border-color: #713a3a; background: transparent }
 button:disabled { cursor: not-allowed; opacity: .55 }
 .plain { padding: 0; width: 44px; border: 0; background: transparent }
@@ -102,7 +102,7 @@ tbody tr:hover, tbody tr:focus-within { background: #171719 }
 .app-icon img { border-radius: 6px }
 .status { font-size: .8125rem; white-space: nowrap; color: #d2d2d6 }
 .status i { background: #deb173; width: 8px; height: 8px; border-radius: 50% }
-.status[data-state="Running"] i { background: #75d4a7 }
+.status[data-state="Running"] i { background: #f5f5f5 }
 .status[data-state="Sleeping"] svg { color: #abb4d6 }
 .status[data-state="Failed"] i { background: #ff9797 }
 .spark .plot { display: flex; align-items: center; gap: 16px; color: var(--accent) }
@@ -178,7 +178,7 @@ body:has(dialog[open]) { overflow: hidden }
 .inventory { background: #121213; border-color: #2b2b2e }
 th { color: #b7b7bc; background: #19191b; font-size: .75rem }
 .status { font-size: .75rem; border-radius: 24px; padding: 4px 10px; width: fit-content; background: #30261c; color: #ffbf8e; gap: 6px }
-.status[data-state="Running"] { background: #12271e; color: #87dfb6 }
+.status[data-state="Running"] { background: #252525; color: #ededed }
 .status[data-state="Sleeping"] { color: #c2c9ed; background: #202232 }
 .status i { height: 6px; width: 6px }
 .status[data-state="Failed"] { background: #381e22; color: #ffaaa8 }
@@ -188,7 +188,7 @@ th { color: #b7b7bc; background: #19191b; font-size: .75rem }
 .events b { display: block; margin: 4px 0 0; font-size: .8125rem }
 .events li:not(:last-child)::after { content:""; position:absolute; left:18px; top: calc(50% + 18px); height:calc(100% - 36px); width:1px; background:#343437 }
 .charts .plot:first-child svg { color: var(--accent) }
-.charts .plot:last-child svg { color: #b6c3f2 }
+.charts .plot:last-child svg { color: #bcbcbc }
 .heading .identity .app-icon { width: 64px; height: 64px; border-radius: 16px }
 .heading .identity img { width: 36px }
 .identity .app-icon { background: #202022 }
@@ -230,16 +230,16 @@ h2 svg { color:#bcbcc2 }
 .properties { gap:24px; margin:20px 0 28px; flex-wrap:wrap; color:#cfced2; font-size:.8125rem }
 .flow { width:min(100%,420px); gap:0 }
 .flow span { flex-direction:column; justify-content:center; background:#151517; border:1px solid #494546; border-radius:16px; width:96px; aspect-ratio:1; font-size:.8125rem }
-.flow i { flex:1; height:2px; background:#40755f; position:relative }
+.flow i { flex:1; height:2px; background:#707070; position:relative }
 .flow svg { color:var(--accent) }
 .flow i::after { content:""; background:var(--accent); width:6px; height:6px; border-radius:50%; position:absolute; top:-2px; right:-3px }
 .monitor,.note { width:min(100%,360px); padding:20px; background:#151516; border:1px solid #454549; border-radius:16px }
-.monitor strong { color:#79e6b8; margin-left:auto }
+.monitor strong { color:#eeeeee; margin-left:auto }
 .monitor div { gap:3px; margin:24px 0 8px }
-.monitor i { background:#78dcac; flex:1; height:40px; border-radius:4px }
+.monitor i { background:#dddddd; flex:1; height:40px; border-radius:4px }
 .note span { font-size:.8125rem; color:#bebec0; margin-bottom:16px }
 .note p { margin-top:8px }
-.note p:first-of-type svg { color:#75d4a7 }
+.note p:first-of-type svg { color:#f5f5f5 }
 @media (prefers-reduced-motion:no-preference) {
   .example > div { animation:enter .4s ease-out }
   .flow i::after { animation:move .7s ease-out }
@@ -290,20 +290,19 @@ h2 {display:flex;gap:8px;align-items:center}
 .summary span {color:#bebebe;gap:8px;font-size:.8125rem}
 .summary strong {display:inline-block;font-size:1.875rem;font-weight:510;letter-spacing:-.04em;margin:12px 12px 0 0;line-height:1.15}
 .summary small {font-size:.75rem}
-.summary a:nth-child(2) small {color:var(--accent)}
 .explorer {grid-template-columns:minmax(248px,28%) minmax(0,1fr);gap:0;overflow:hidden}
 .hosts {padding:16px;gap:16px;border-right:1px solid var(--rule);background:#101010;min-width:0}
 .filter input {font-size:.8125rem;background:#141414;border-color:#303030;padding-block:10px}
 .hostlist {max-height:500px;overflow:auto;display:grid;gap:6px}
 .hostlist a {padding:16px 12px;color:#e3e3e3;border-radius:10px;border:1px solid transparent}
-.hostlist a[aria-current] {background:#202422;border-color:#35483e;color:white}
+.hostlist a[aria-current] {background:#242424;border-color:#414141;color:white}
 .hostlist svg,.service-line>svg {color:#a5a5a5}
 .hostlist span,.service-line>span:nth-child(2),.hosttitle>div,.results a,.events b {min-width:0;overflow-wrap:anywhere}
 .inspector {padding:28px;min-width:0}
 .hosttitle {margin-bottom:24px;flex-wrap:wrap;gap:12px}
 .hosttitle h2 {font-size:1.375rem}
-.hosttitle .action {background:#f1f1f1;color:#141414;margin:0;padding-inline:14px;font-size:.8125rem;gap:6px;font-weight:540}
-.hosttitle .action:hover {background:#d8d8d8;text-decoration:none}
+.hosttitle .action {background:#202020;border-color:#414141;color:white;margin:0;padding-inline:14px;font-size:.8125rem;gap:6px;font-weight:540}
+.hosttitle .action:hover {background:#303030;text-decoration:none}
 .inspector h3 {margin:28px 0 12px}
 .count {font: .75rem var(--mono);margin-left:4px;color:#ccc;background:#292929;padding:2px 6px;border-radius:5px}
 .inspector .charts .plot {padding:16px;background:#101010}

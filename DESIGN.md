@@ -46,6 +46,6 @@ Use a single compact hero and a stationary console at widths up to 1000px, witho
 
 Open Machines first. Keep the machine list beside the selected machine’s usage and services. New machine belongs to the workspace. New service belongs to the selected machine. Show its name through template selection, confirmation and service details. Allow deletion only on empty machines.
 
-Use graphite surfaces, Geist labels, Lucide icons and a 4px spacing unit. Mint identifies the primary workspace action and CPU trace. Use a cool violet for memory. Pair indicators with text. Keep the sandbox label visible on every page.
+Use graphite surfaces, Geist labels, Lucide icons and a 4px spacing unit. Use white for the primary workspace action and neutral borders for actions inside a machine. Keep navigation and resource charts monochrome. Pair indicators with text. Keep the sandbox label visible on every page.
 
 At 900px and below use a dismissible menu. At 760px and below turn the machine list into a horizontally scrolling selector. Keep charts keyboard accessible, pause updates in hidden tabs and respect reduced motion.
