@@ -113,7 +113,11 @@ it.skipIf(!url)(
     await hosts.write(host, host.revision)
     const target = { machine: "server", revision: host.revision }
     const install = { ...target, action: "install", service: "notes", kind: "memos" }
+    const resize = { ...target, action: "resize", vcpu: 4 }
+    expect((await request("workspace", owner, { ...resize, vcpu: 3 })).status).toBe(400)
+    expect((await request("workspace", owner, { ...resize, revision: crypto.randomUUID() })).status).toBe(409)
     for (const body of [
+      resize,
       install,
       ...["bind", "check", "unbind"].map((action) => ({
         ...target,

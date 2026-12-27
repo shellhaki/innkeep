@@ -25,9 +25,11 @@ export type App = {
   url?: string
 }
 export type Job = {
+  vcpu?: number
   domain?: string
   primary?: string
   action:
+    | "resize"
     | "publish"
     | "bind"
     | "unbind"
@@ -89,9 +91,9 @@ export function hosts(db: Client, user: string) {
     },
     async write(h: Host, expected: string) {
       const result = await db.query(
-        `UPDATE hosts SET revision=$4,remote=$5,services=$6,job=$7
+        `UPDATE hosts SET revision=$4,remote=$5,services=$6,job=$7,vcpu=$8
  WHERE user_id=$1 AND id=$2 AND revision=$3`,
-        [user, h.id, expected, h.revision, h.remote, JSON.stringify(h.services), h.job],
+        [user, h.id, expected, h.revision, h.remote, JSON.stringify(h.services), h.job, h.vcpu],
       )
       return result.rowCount === 1
     },

@@ -1,3 +1,4 @@
+import { projected } from "../../../packages/shared/memory"
 import { custom, primary } from "./domains"
 import { digest } from "./metrics"
 import { openKey } from "./keys"
@@ -20,6 +21,7 @@ export const command = z.discriminatedUnion("action", [
     vcpu: z.literal([1, 2, 4, 8]),
     region: z.enum(["Frankfurt", "New York"]),
   }),
+  z.strictObject({ ...target, action: z.literal("resize"), vcpu: z.literal([1, 2, 4, 8]) }),
   z.strictObject({ ...target, action: z.literal("install"), service: name, kind: serviceKind }),
   z.strictObject({
     ...target,
@@ -47,6 +49,8 @@ function freeAddress(kind: App["kind"]) {
 export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { action: "create" }>) {
   if (input.machine !== h.name || h.revision !== input.revision) return false
   const { action } = input
+  if (action !== "retry" && h.job?.failed && h.job.action === "resize" && h.job.vcpu !== h.vcpu)
+    h.job = null
   if (action === "retry") {
     if (!h.job || (h.job.action === "rehearse" && h.job.failed)) return false
     if (!h.job.failed) return true
@@ -69,7 +73,10 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
   ) {
     h.job = { action, service: input.service }
   } else if (h.job || !h.remote || action === "apply") return false
-  else if (action === "delete") {
+  else if (action === "resize") {
+    if (input.vcpu === h.vcpu) return false
+    h.job = { action, vcpu: input.vcpu }
+  } else if (action === "delete") {
     if (h.services.length || input.confirm !== h.name) return false
     h.job = { action }
   } else {
@@ -116,6 +123,12 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
   }
   h.revision = crypto.randomUUID()
   return true
+}
+
+export async function fits(env: Bindings, h: Host, vcpu: number) {
+  const sample = await env.METRICS.getByName(h.remote!).fetch("https://metrics/memory")
+    .then((r) => r.json<{ memoryBytes: number } | null>()).catch(() => null)
+  return projected(h.services, sample ? sample.memoryBytes / 1048576 : undefined) <= vcpu * 4096
 }
 
 function visible(s: App, machine: string) {
@@ -244,6 +257,8 @@ browser.post("/workspace", async (c) => {
         return c.body(null, 202)
       }
       if (!reserve(h, input)) return c.body(null, 409)
+      if (h.job?.action === "resize" && h.job.vcpu! < h.vcpu && !(await fits(c.env, h, h.job.vcpu!)))
+        return c.body(null, 422)
       // A failed trigger rolls back the entire statement, including the revision.
       for (let attempt = 0; h.revision !== input.revision; attempt++) {
         try {

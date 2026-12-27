@@ -108,6 +108,28 @@ export function serviceDriver(
 
   return {
     gone,
+    async resize(id: string, vcpu: number, fits: () => Promise<boolean>) {
+      const machine = await owned(id)
+      const stopped = machine.status === "stopped"
+      if (machine.resources.vcpu === vcpu) return stopped ? "stopped" : "running"
+      if (machine.resources.vcpu > vcpu && !(await fits())) throw new Error("Insufficient memory")
+      if (machine.status === "suspended") await machines.resume(id)
+      if (machine.status === "hibernated") await machines.wake(id)
+      if (!stopped && machine.status !== "running")
+        await machines.waitUntilReady(id, { timeout: 60000, pollInterval: 3000 })
+      const result = await machines.resize(id, { vcpu }).catch((error: unknown) => {
+        if (error instanceof Error && /quota|ceiling|plan|resource.exhausted|size limit/i.test(error.message))
+          throw new Error("Resize quota")
+        throw error
+      })
+      if (result.vcpu !== vcpu) throw new Error("Unexpected size")
+      return result.rebooted ? "running" : "stopped"
+    },
+    async resized(id: string, vcpu: number) {
+      const machine = await owned(id)
+      if (machine.resources.vcpu !== vcpu) throw new Error("Unexpected size")
+      await machines.waitUntilReady(id, { timeout: 60000, pollInterval: 3000 })
+    },
     /** Never wakes a machine: a command would, so only a running one is asked. */
     async logs(
       id: string,

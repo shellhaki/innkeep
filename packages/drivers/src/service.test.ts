@@ -17,6 +17,7 @@ function fake() {
     machines: {
       list: vi.fn(async () => Object.assign(exists ? [machine] : [], { unavailable: [], elsewhere: [] })),
       create: vi.fn(async () => { exists = true; return machine }),
+      resize: vi.fn(),
       waitUntilReady: vi.fn(),
       setAutoHibernateTimeout: vi.fn(),
       setIdleIgnoreOutbound: vi.fn(),
@@ -243,4 +244,21 @@ it("allows only explicitly published slot and machine pairs to have auth off",()
  expect(safeRoute(r,id,[])).toBe(false)
  for(const change of [{name:"other"},{machineId:"other"},{port:10002},{isDefault:true},{authSetting:"inherit"}])
    expect(safeRoute({...r,...change},id,[1])).toBe(false)
+})
+
+it("checks ownership and memory and reconciles a lost resize result", async () => {
+  const driver = serviceDriver("fake", service)
+  const { machines } = client
+  const current = { ...machine, status: "running", resources: { vcpu: 2 } }
+  machines.list.mockResolvedValue(Object.assign([current], { unavailable: [], elsewhere: [] }))
+  await expect(driver.resize("other", 4, async () => true)).rejects.toThrow()
+  await expect(driver.resize(id, 1, async () => false)).rejects.toThrow("Insufficient memory")
+  expect(machines.resize).not.toHaveBeenCalled()
+  machines.resize.mockImplementationOnce(() => {
+    current.resources.vcpu = 4
+    throw new Error("lost")
+  })
+  await expect(driver.resize(id, 4, async () => true)).rejects.toThrow()
+  await driver.resize(id, 4, async () => true)
+  expect(machines.resize).toHaveBeenCalledOnce()
 })

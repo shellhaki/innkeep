@@ -10,7 +10,7 @@ import {
   catalog,
   type Failure,
 } from "@innkeep/drivers"
-import type { Operation } from "./hosts"
+import { fits, type Operation } from "./hosts"
 import type { Bindings } from "./index"
 import { openKey } from "./keys"
 import { templates } from "./templates"
@@ -19,6 +19,9 @@ import collector from "../generated/collector.txt"
 import collectorCompose from "../../collector/compose.yaml"
 
 export type HostTask =
+  | "resize"
+  | "wait for reboot"
+  | `check slot ${number}`
   | "allocate"
   | "secure"
   | "collector"
@@ -80,7 +83,8 @@ export class Runner extends DurableObject<Bindings> {
     }))().finally(db.close)
     if (!host?.job || !key) throw new Error("Inactive operation")
     const { remote, job } = host
-    const app = host.services.find((s) => s.name === job.service)
+    const slot = task.startsWith("check slot ") ? Number(task.slice(11)) : undefined
+    const app = host.services.find((s) => slot ? s.slot === slot : s.name === job.service)
     const apiKey = await openKey(this.env.KEYRING, user, key)
     const driver = serviceDriver(
       apiKey,
@@ -105,7 +109,13 @@ export class Runner extends DurableObject<Bindings> {
     const control = (action: "start" | "stop" | "restart") =>
       driver.control(machine(), service().slot, action)
 
-    const tasks: Record<HostTask, () => Promise<string | void>> = {
+    const tasks: Record<Exclude<HostTask, `check slot ${number}`>, () => Promise<string | void>> = {
+      resize: async () => {
+        const state = await driver.resize(machine(), job.vcpu!, () => fits(this.env, host, job.vcpu!))
+        host.vcpu = job.vcpu!
+        return state
+      },
+      "wait for reboot": () => driver.resized(machine(), job.vcpu!),
       allocate: async () => (host.remote = await driver.allocate(host)),
       secure: () => driver.secure(machine(), true),
       collector: async () => {
@@ -149,7 +159,12 @@ export class Runner extends DurableObject<Bindings> {
     }
 
     let value: string | void
-    if (Object.hasOwn(tasks, task)) value = await tasks[task as HostTask]()
+    if (slot) {
+      // Compose uses unless-stopped. Reassert intentional stops and probe each running project separately.
+      if (service().phase === "Stopped") await control("stop")
+      else await driver.checkSlot(machine(), slot)
+      value = "ok"
+    } else if (Object.hasOwn(tasks, task)) value = await tasks[task as keyof typeof tasks]()
     else {
       const { kind, slot } = service()
       const target = { serviceId: id, machineId: machine(), upgradeId: revision, slot }
@@ -162,7 +177,7 @@ export class Runner extends DurableObject<Bindings> {
     const log = await connect(this.env.DB.connectionString)
     try {
       // Keep the machine id at once, so a later failure never hides a running machine.
-      if (task === "allocate" && !(await log.hosts(user).write(host, revision)))
+      if ((task === "allocate" || task === "resize") && !(await log.hosts(user).write(host, revision)))
         throw new Error("Stale operation")
       await log.hosts(user).log(host, "Completed · " + task)
     } finally {

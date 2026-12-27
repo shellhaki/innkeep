@@ -71,6 +71,8 @@ it.skipIf(!url)(
     }
     const workflow = new ManageHost({} as ExecutionContext, env as unknown as import("./index").Bindings)
     const driver = {
+      resize: vi.fn(async () => "running"),
+      resized: vi.fn(),
       allocate: vi.fn(async () => remote),
       secure: vi.fn(),
       retain: vi.fn(),
@@ -188,6 +190,17 @@ it.skipIf(!url)(
       expect(await submit({ action: "delete", confirm: "dev" })).toBe(false)
       expect(await submit({ action: "stop", service: "notes" })).toBe(true)
       expect((await read()).services.map((s) => s.phase)).toEqual(["Restored", "Stopped"])
+      driver.resize.mockRejectedValueOnce(new Error("Resize quota"))
+      await expect(submit({ action: "resize", vcpu: 4 })).rejects.toThrow(failures.quota)
+      expect((await read()).vcpu).toBe(2)
+      driver.checkSlot.mockRejectedValue(new Error("Not ready"))
+      await expect(submit({ action: "retry" })).rejects.toThrow(failures.recovery)
+      expect((await read()).vcpu).toBe(4)
+      driver.checkSlot.mockResolvedValue("https://example.boxd.sh")
+      driver.control.mockClear()
+      expect(await submit({ action: "retry" })).toBe(true)
+      expect(driver.control.mock.calls).toEqual([[remote, 2, "stop"]])
+      expect((await read()).services[1]?.phase).toBe("Stopped")
       expect(await submit({ action: "start", service: "notes" })).toBe(true)
       expect(await submit({ action: "remove", service: "flow", confirm: "notes" })).toBe(false)
       const publication = await read()

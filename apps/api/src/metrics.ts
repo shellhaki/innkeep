@@ -44,6 +44,10 @@ export class Metrics {
       kv.put("collector", hash.data)
       return new Response(null, { status: 204 })
     }
+    if (path === "/memory" && request.method === "GET") {
+      const latest = this.history().at(-1)
+      return Response.json(latest && latest.at > Date.now() - 30000 ? latest : null)
+    }
     if (path === "/ready" && request.method === "GET") {
       return new Response(null, { status: this.history().length ? 204 : 503 })
     }

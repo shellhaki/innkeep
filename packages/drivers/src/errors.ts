@@ -7,6 +7,9 @@ import {
 } from "@boxd-sh/sdk/web"
 
 export const failures = {
+  quota: "Your Boxd plan doesn’t allow this size.",
+  memory: "This size has too little memory. Stop a service or choose a larger size.",
+  recovery: "The size changed, but a service didn’t recover. Check its logs and retry.",
   key: "Boxd rejected the saved key. Replace it in Settings.",
   permission: "Boxd doesn’t allow this account to do that.",
   limit: "Your Boxd account is at its machine limit.",
@@ -29,6 +32,8 @@ export function classify(error: unknown): Failure {
   if (error instanceof APIConnectionError) return "offline"
   if (error instanceof NotFoundError) return "gone"
   const message = error instanceof Error ? error.message : ""
+  if (message === "Resize quota") return "quota"
+  if (message === "Insufficient memory") return "memory"
   if (message === "Machine limit reached") return "limit"
   if (message === "Service machine missing") return "gone"
   if (message === "Not ready") return "health"
@@ -36,4 +41,4 @@ export function classify(error: unknown): Failure {
 }
 
 /** Failures that the same request cannot recover from by waiting. */
-export const terminal = (failure: Failure) => ["key", "permission", "limit"].includes(failure)
+export const terminal = (failure: Failure) => ["key", "permission", "limit", "quota", "memory"].includes(failure)

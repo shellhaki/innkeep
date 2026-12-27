@@ -120,7 +120,15 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
       return
     }
     try {
-      if (job.action === "create") {
+      if (job.action === "resize") {
+        const state = await run("resize")
+        h.vcpu = job.vcpu!
+        if (state !== "stopped") {
+          await run("wait for reboot")
+          for (const app of h.services)
+            if (["Stopped", "Running", "Restored"].includes(app.phase)) await run(`check slot ${app.slot}`)
+        }
+      } else if (job.action === "create") {
         h.remote = await run("allocate")
         await run("secure")
         if (this.env.METRICS_ORIGIN) {
@@ -185,7 +193,9 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
       }
     } catch (error) {
       const code = error instanceof Error ? /Step failed: (\w+)/.exec(error.message)?.[1] : undefined
-      const reason = code && Object.hasOwn(failures, code) ? failures[code as Failure] : failures.unknown
+      const reason = job.action === "resize" && h.vcpu === job.vcpu && code === "health"
+        ? failures.recovery
+        : code && Object.hasOwn(failures, code) ? failures[code as Failure] : failures.unknown
       await step.do("record failure", async () => {
         const db = await connect(this.env.DB.connectionString)
         await db.hosts(user).fail(id, revision, reason).finally(db.close)
@@ -194,6 +204,7 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
     }
     await record(
       {
+        resize: "Machine resized",
         publish: "Setup complete",
         bind: "Domain added",
         unbind: "Domain removed",

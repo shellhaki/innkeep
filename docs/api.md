@@ -96,3 +96,7 @@ These routes serve the multi-service workspace. The earlier signed single-servic
 - DNS must expose an exact CNAME to this service’s free hostname. Check now refreshes status through waiting for DNS, issuing certificate, active or problem. Cloudflare hostname and certificate must both be active. Removal deletes provider records before dropping the service. See [zone setup](../README.md#public-service-addresses).
 
 The gateway sends non-apex traffic through the private service binding. One indexed lookup joins the hostname to its owner and machine. Published traffic needs one streaming upstream fetch, including WebSocket upgrades. Redirects pass through unchanged. Assets and webhooks consume Worker requests too. Monitor the Free daily request budget before hosting busy applications.
+
+### Machine size
+
+POST `/api/workspace` with `{"action":"resize","machine":"dev","revision":"<current UUID>","vcpu":2}`. Sizes 1, 2, 4 and 8 provide 4 GiB per vCPU. A 202 starts a job. Invalid sizes return 400, unknown or other users’ machines 404, stale or conflicting changes 409 and unsafe reductions 422. Reductions require room for the last 30 seconds’ most recent reading (or installed non-stopped catalog estimates) plus 512 MiB for Linux and Docker. Running machines restart, sleeping machines wake first and stopped machines take the new size on next start. Check the workspace for the confirmed size and any recovery failure.
