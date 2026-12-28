@@ -1,0 +1,93 @@
+/* The admin page. Everything not set here comes from workspace.css. */
+#admin { min-height: 100dvh; font-size: .875rem; letter-spacing: -.01em }
+#admin :focus-visible { outline: 2px solid var(--ember); outline-offset: 3px }
+#admin h1:focus { outline: none }
+#admin .heading > div:first-child { display: flex; align-items: center; gap: 16px }
+#admin .heading h1 { font-size: 1.25rem; padding-left: 16px; border-left: 1px solid var(--line); color: var(--muted); font-weight: 480; letter-spacing: -.02em }
+#admin .heading .actions { align-items: center; gap: 8px 20px }
+#admin .field input { width: 100%; height: 48px; padding-inline: 16px; font-size: 1rem; font-weight: 400; border-radius: 12px; background: #0b0b0c; border: 1px solid #ffffff2b }
+#admin .welcome .display { width: min(420px,100%); text-align: left }
+#admin .part { margin: 48px 0 16px }
+
+/* One large machine carries the totals. Each blade is a real machine. */
+.control { padding: 24px }
+.control:hover { background: var(--metal) }
+.control .display { margin: 0; padding: 32px }
+.control .display dl { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 24px }
+.control .display dt { font-size: .8125rem }
+.control .display dd { font-size: clamp(2.5rem,6.4vw,5.25rem); line-height: 1.05; letter-spacing: -.07em; color: #ffe0c7; text-shadow: 0 0 28px #ff6d2399 }
+.odometer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; margin-top: 32px; padding-top: 20px; border-top: 1px solid #ffab7626; font-size: .8125rem; color: #d9a27f }
+.clock { font-size: 1.5rem; color: #ffc397; font-variant-numeric: tabular-nums; white-space: nowrap }
+.clock small { margin-right: 4px }
+.blades { display: grid; grid-template-columns: repeat(auto-fill,minmax(168px,1fr)); gap: 8px; margin-top: 16px; padding: 8px 8px 14px; border-radius: 16px; background: #101011; box-shadow: 0 1px 1px #ffffff38, inset 0 4px 8px black; max-height: 420px; overflow: auto }
+.blade { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 8px; padding: 14px; border-radius: 10px; background: linear-gradient(155deg,#343436,#232325); box-shadow: inset 0 1px 2px #ffffff30, 0 4px 0 #1b1b1d }
+.blade[data-on] { background: linear-gradient(155deg,#444446,#29292b) }
+.blade .status { grid-column: 1 / -1; font-size: .8125rem }
+.blade strong { font-weight: 540; margin-bottom: 8px }
+.gauge { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; font: .75rem var(--mono); color: #c9c6c2; font-variant-numeric: tabular-nums }
+.gauge i, .ranking span > i { position: relative; overflow: hidden; width: 100%; height: 4px; margin-top: 4px; border-radius: 2px; background: #00000066 }
+.gauge i::after, .ranking span > i::after { content: ""; position: absolute; inset: 0; border-radius: 2px; background: var(--ember); transform-origin: 0 0; transform: scaleX(var(--level)) }
+.control .none { margin: 16px 4px 0 }
+.control .engraving { max-width: none; flex-wrap: wrap; gap: 4px 24px }
+
+/* Flat tiles below the machine */
+.sums { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin-top: 32px }
+.tile { display: flex; flex-direction: column; padding: 20px; border-radius: 20px; background: var(--plate) }
+.tile h2 { font-size: .875rem; font-weight: 480; letter-spacing: -.01em; color: var(--muted) }
+.figure { margin: 4px 0 20px; font-size: 2rem; font-weight: 540; line-height: 1.2; letter-spacing: -.05em; color: var(--ink); font-variant-numeric: tabular-nums }
+.figure small { display: inline-block; letter-spacing: -.01em }
+.share { display: flex; gap: 2px; height: 6px; margin-bottom: 16px; border-radius: 3px; overflow: hidden; background: #ffffff14 }
+[data-part=Active] { --part: var(--ember) }
+[data-part=Paused] { --part: #8b8a8d }
+[data-part=Starting] { --part: #ffe0c7 }
+[data-part=Failed] { --part: #f0594d }
+.share i { background: var(--part) }
+.parts, .detail { display: grid; gap: 8px }
+.detail { margin-bottom: 16px }
+:is(.parts,.detail) > div { display: flex; justify-content: space-between; gap: 12px }
+:is(.parts,.detail) dd { font-variant-numeric: tabular-nums; white-space: nowrap }
+.parts dt { display: flex; align-items: center; gap: 8px }
+.parts dt::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--part) }
+.tile > small { margin-top: auto }
+
+.trio { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px }
+.pair > * { min-width: 0 }
+.ranking li { display: flex; align-items: center; gap: 16px; padding-block: 8px }
+.ranking .app-icon { width: 40px; height: 40px; border-radius: 10px }
+.ranking li > span:not(.app-icon) { flex: 1; min-width: 0 }
+.ranking strong { font-weight: 500 }
+.ranking span > i { display: block; background: #ffffff14 }
+.ranking b { font: 1rem var(--mono); font-variant-numeric: tabular-nums }
+.rate { margin-top: 12px }
+.feed li { display: flex; flex-wrap: wrap; gap: 0 8px; padding-block: 12px; border-top: 1px solid var(--line); color: var(--muted) }
+.feed li:first-child { border: 0; padding-top: 4px }
+.feed strong { color: var(--ink); font-weight: 500 }
+.feed time { margin-left: auto; font: .75rem/1.75 var(--mono) }
+
+@media (max-width: 1080px) {
+  .sums { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 860px) {
+  .trio, .pair { grid-template-columns: minmax(0,1fr) }
+}
+@media (max-width: 600px) {
+  #admin .heading { flex-direction: column; align-items: stretch }
+  #admin .heading .actions { justify-content: space-between }
+  .control { padding: 12px }
+  .control .display { padding: 20px }
+  .control .display dl { grid-template-columns: 1fr 1fr }
+  .control .display dd { font-size: 3rem }
+  .blades { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 480px) {
+  .sums { grid-template-columns: minmax(0,1fr) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.gauge,.ranking span) > i::after { transition: transform .6s var(--ease) }
+  .control { animation: arrive .4s var(--ease) }
+}
+@media (forced-colors: active) {
+  :is(.gauge,.ranking span) > i, .share { border: 1px solid CanvasText }
+  :is(.gauge,.ranking span) > i::after, .share i { background: Highlight; forced-color-adjust: none }
+}

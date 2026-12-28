@@ -115,3 +115,13 @@ The installer uses two cookie-free JSON POSTs. Browser-originated writes are rej
 GET `/api/workspace` keeps `connected` specific to Boxd. Own machines include `memory` in MiB and a remote id beginning with `own-`. Inventory checks each connector and returns `running` or `offline`. The existing workspace delete action disconnects an empty server after exact name confirmation. It never requests provider deletion. Activity records the local uninstall command when the server was unreachable.
 
 Migration 012 adds server ownership and a separate connector table. Install the API and gateway together after migration and token setup. See [server requirements and recovery](own-machine.md).
+
+## Administrator
+
+The page at `/admin` shows totals for the whole installation. It has its own sign-in and its own cookie. A user session never opens it, and an administrator session never opens a workspace.
+
+- POST `/api/admin/login` with `username` and `password`. A 204 sets a 12-hour Secure, HttpOnly, SameSite=Strict cookie. A wrong sign-in returns 401, ten attempts in an hour from one address return 429, and an installation without `ADMIN_USERNAME` and an `ADMIN_PASSWORD` of at least 16 characters returns 503. Changing either value ends every administrator session.
+- GET `/api/admin/stats` returns counts of users, machines, services by phase and agents, machine hours, 30 days of growth and the last ten events. It never returns an email, a user ID or a name somebody typed. Live CPU and memory come from the last stored reading of the first 100 machines, so opening the page never wakes one.
+- POST `/api/admin/logout` ends the session.
+
+Machine hours run from a Boxd machine's creation to its deletion and include time asleep. They are not a Boxd bill.

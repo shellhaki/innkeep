@@ -145,3 +145,19 @@ it("passes a connector host to its tunnel only with a key, and never to the API"
     expect((await request(path, "https://other.example")).status).toBe(403)
   }
 })
+
+it("serves the admin page uncached and forwards only its own routes", async () => {
+  const assets = vi.fn(async () => new Response('<div id="admin"></div>'))
+  const page = await gateway.fetch(new Request("https://innkeep.tech/admin"), {
+    ...env,
+    ASSETS: { fetch: assets } as unknown as Fetcher,
+  })
+  expect(assets).toHaveBeenCalledWith("https://innkeep.tech/admin")
+  expect(page.headers.get("cache-control")).toContain("no-store")
+  expect(page.headers.get("x-frame-options")).toBe("DENY")
+  expect((await request("/api/admin/login", "https://other.test")).status).toBe(403)
+  expect((await request("/api/admin/stats")).status).toBe(404)
+  expect((await request("/api/admin/users")).status).toBe(404)
+  expect((await request("/api/admin/login")).status).toBe(204)
+  expect(forward.mock.calls.at(-1)![0]).toBe("https://internal/browser/admin/login")
+})

@@ -4,6 +4,9 @@ type Gateway = {
 }
 
 const routes = new Set([
+  "GET /admin/stats",
+  "POST /admin/login",
+  "POST /admin/logout",
   "GET /inventory",
   "POST /code",
   "POST /connect",
@@ -99,7 +102,7 @@ export default {
         ? "/machines"
         : pathname
       const asset = await env.ASSETS.fetch(origin + target)
-      if (target !== "/machines" || !asset.ok) return asset
+      if (!["/machines", "/admin"].includes(target) || !asset.ok) return asset
       return new Response((await asset.text()).replace('id="workspace"', 'id="workspace" data-live="true"'), {
         headers: {
           "Content-Type": "text/html; charset=utf-8",

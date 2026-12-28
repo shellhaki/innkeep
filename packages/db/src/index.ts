@@ -1,3 +1,5 @@
+import { admin } from "./admin"
+export type { Overview } from "./admin"
 import { connectors } from "./connectors"
 import { addresses } from "./addresses"
 import { auth } from "./auth"
@@ -20,6 +22,7 @@ export async function connect(connectionString: string) {
   const client = new Client({ connectionString, connectionTimeoutMillis: 5000 })
   await client.connect()
   return {
+    admin: admin(client),
     auth: auth(client),
     connectors: connectors(client),
     addresses: addresses(client),

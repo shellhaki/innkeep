@@ -139,7 +139,7 @@ We hold keys that can create and destroy other people's machines.
 - Never log or return a key, token or secret, including inside error messages.
   - Only POST /api/connect may issue an enrollment code to its signed-in owner. Only successful direct redemption may deliver the per-tunnel token to the installer. Neither goes into logs, caches or workflow state.
   - The sole password exception is POST /api/credentials. Return only the declared initial admin password to the signed-in owner on explicit request with exact Origin and no-store. Read it directly from the running slot, never through a workflow, log or database.
-- Every query on user data filters by user id. Every new route needs a test proving another user is refused.
+- Every query on user data filters by user id. The sole exception is `packages/db/src/admin.ts`, which returns counts to the administrator and never an email, user id or typed name. Every new route needs a test proving another user is refused.
 - Validate all input with Zod.
 - Never build a machine command from user input. Commands are fixed in code, and values are passed safely.
 - Browser WebSockets use a one-use ticket that expires in 30 seconds. Collector tokens can only send metrics for one machine, and only their hash is stored.

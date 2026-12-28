@@ -26,6 +26,14 @@ beforeEach(() => {
   vi.resetAllMocks()
   rows.clear()
   vi.mocked(connect).mockResolvedValue({
+    admin: {
+      attempt: vi.fn(),
+      start: vi.fn(),
+      session: vi.fn(),
+      end: vi.fn(),
+      nodes: vi.fn(),
+      overview: vi.fn(),
+    },
     connectors: {
       issue: vi.fn(),
       owner: vi.fn(),

@@ -67,3 +67,7 @@ At 860px and below the sidebar becomes a header with tabs. At 600px and below hi
 Show every wait as work in progress. The machine display runs a moving trace while it connects, and names the current setup step with a segmented bar. Other jobs use the panel above the page. A machine that is asleep, deleted or silent says so and stays still. Buttons keep their place, show a spinner and name the action while a change is sent. Never leave a bare "Loading" or "Waiting" line.
 
 Forms check a name when the person leaves the field or submits, then move focus to the problem. Show a refusal inside the form that caused it. Settings and service details use titled groups of rows, with the label and hint on the left and one value or action on the right. Destructive rows sit last in their own outlined group. Use the workspace's own menu for the machine switcher, never a native select.
+
+## Admin
+
+The page at `/admin` uses the workspace's tokens. One wide chassis carries the totals on its ember display, with one blade for each real machine below it. Everything else sits on flat surfaces. Say plainly when a reading is missing, partial or old. Never fill an empty chart with sample data.

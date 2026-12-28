@@ -6,7 +6,9 @@ process.chdir(fileURLToPath(new URL(".", import.meta.url)))
 const dry = process.argv[2] === "--dry-run"
 if (!dry && process.argv[2] !== "--deploy") throw new Error("Choose --dry-run or --deploy")
 
-const { DATABASE_URL, KEYRING, QUANTUM_KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID, ...env } = process.env
+const { DATABASE_URL, KEYRING, QUANTUM_KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID, ADMIN_USERNAME, ADMIN_PASSWORD, ...env } = process.env
+if (!dry && (ADMIN_USERNAME || ADMIN_PASSWORD) && !(ADMIN_USERNAME && ADMIN_PASSWORD?.length >= 16))
+  throw new Error("Set ADMIN_USERNAME and an ADMIN_PASSWORD of at least 16 characters, or neither")
 const name = "innkeep-api-dev"
 const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"))
 config.name = name
@@ -104,7 +106,7 @@ try {
     if (dry) args.push("--dry-run")
     const secrets = dry
       ? { KEYRING: "sample", QUANTUM_KEYRING: "sample", SERVICE_SECRET: "sample" }
-      : { KEYRING, QUANTUM_KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID }
+      : { KEYRING, QUANTUM_KEYRING, SERVICE_SECRET, RESEND_API_KEY, EMAIL_FROM, CF_API_TOKEN, CF_ZONE_ID, ADMIN_USERNAME, ADMIN_PASSWORD }
     wrangler(args, JSON.stringify(secrets))
   } finally {
     unlinkSync(path)

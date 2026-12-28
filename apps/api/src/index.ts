@@ -1,3 +1,4 @@
+import { admin } from "./admin"
 import { enrollment } from "./enrollment"
 import { browser } from "./hosts"
 import { upgradeRoutes } from "./upgrade-routes"
@@ -22,6 +23,8 @@ export type Bindings = {
   KEYRING: string
   QUANTUM_KEYRING: string
   SERVICE_SECRET: string
+  ADMIN_USERNAME?: string
+  ADMIN_PASSWORD?: string
   EMAIL_FROM?: string
   CF_ACCOUNT_ID?: string
   CF_API_TOKEN?: string
@@ -188,6 +191,8 @@ app.get("/metrics/:machine/live", c => {
 })
 
 app.route("/connect", enrollment)
+// Before the user routes, which would ask for a user session.
+app.route("/browser/admin", admin)
 app.route("/browser", browser)
 app.route("/users/:id/services/:service/upgrades", upgradeRoutes)
 

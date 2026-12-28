@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "bun run art && next dev",
-    "build": "bun run art && next build && bun build app/machines/client.tsx --target browser --minify --production --splitting --outdir out --entry-naming workspace.js --chunk-naming part-[hash].js && bun build app/machines/terminal.ts --target browser --minify --production --outdir out && node export.mjs",
+    "build": "bun run art && next build && bun build app/machines/client.tsx --target browser --minify --production --splitting --outdir out --entry-naming workspace.js --chunk-naming part-[hash].js && bun build app/admin/client.tsx --target browser --minify --production --outdir out --entry-naming admin.js && bun build app/machines/terminal.ts --target browser --minify --production --outdir out && node export.mjs",
     "art": "bun build scenes/load.ts --splitting --chunk-naming=[name].js --minify --outdir public/art"
   },
   "dependencies": {
