@@ -33,7 +33,11 @@ const identity = z.object({ sub: z.uuid(), exp: z.number().int() })
 const credentials = z.strictObject({ apiKey: z.string().regex(/^bxd_[A-Za-z0-9_-]+$/).max(512) })
 const app = new Hono<{ Bindings: Bindings; Variables: { userId: string } }>()
 
-app.onError((_, c) => c.json({ error: "request_failed" }, 500))
+app.onError((error, c) => {
+  // The type alone. A message could hold a key.
+  console.error("Request failed", new URL(c.req.url).pathname.split("/")[1], error.name)
+  return c.json({ error: "request_failed" }, 500)
+})
 
 app.use("/users/:id/*", async (c, next) => {
   c.header("Cache-Control", "private, no-store")

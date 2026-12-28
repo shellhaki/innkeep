@@ -40,7 +40,13 @@ export default {
     const url = new URL(request.url)
     const { pathname, origin } = url
     if (url.hostname === "docs.innkeep.tech") return docs(request, env)
-    if (/^ik[a-f0-9]{32}\.innkeep\.tech\.?$/.test(url.hostname)) return deny(404)
+    if (/^ik[a-f0-9]{32}\.innkeep\.tech\.?$/.test(url.hostname)) {
+      // Jobs run outside this zone, so their calls to a connected server arrive here. Pass them to its tunnel,
+      // which checks the key. The API never sees this name.
+      if (url.hostname.endsWith(".") || !/^Bearer [a-f0-9]{64}$/.test(request.headers.get("Authorization") ?? ""))
+        return deny(404)
+      return fetch(request, { redirect: "manual", cache: "no-store" })
+    }
     if (url.hostname !== "innkeep.tech") {
       // The API trusts bare internal names, so only public DNS names may reach it from here.
       if (!/\.[a-z]{2,63}$/.test(url.hostname)) return deny(404)

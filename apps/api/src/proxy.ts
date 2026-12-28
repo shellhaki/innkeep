@@ -31,7 +31,8 @@ export function forward(
   // A hosted site decides for itself which pages may open its sockets.
   if (!site && headers.has("Upgrade") && headers.has("Origin")) {
     if (headers.get("Origin") !== url.origin) return Promise.resolve(new Response(null, { status: 403 }))
-    if (kuma) headers.set("Origin", origin)
+    // Boxd replaces the Host header, so the app must see a matching Origin. A connector keeps the public host.
+    if (kuma && !server) headers.set("Origin", origin)
   }
   headers.delete("host")
   headers.delete("forwarded")

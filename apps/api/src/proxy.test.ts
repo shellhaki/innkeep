@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs"
 import { afterEach, expect, it, vi } from "vitest"
 import { catalog } from "@innkeep/drivers"
 import { connect } from "@innkeep/db"
@@ -67,6 +68,19 @@ it("streams requests, preserves app credentials and checks upgrade origin before
     origin,
   })
   expect(() => forward(request, "https://app.boxd.sh@evil.org")).toThrow()
+  // A connected server receives the public host, so its app must receive the public Origin too.
+  const id = "b".repeat(32)
+  const own = "https://ik" + id + ".innkeep.tech"
+  await forward(
+    new Request(url, { headers: { Origin: "https://example.org", Upgrade: "websocket" } }),
+    own, "c".repeat(64), true, false, false, { id, slot: 1 },
+  )
+  expect(new Headers(upstream.mock.calls.at(-1)![1].headers).get("Origin")).toBe("https://example.org")
+})
+it("never uses a redirect mode that Workers refuse at run time", () => {
+  for (const name of readdirSync("apps/api/src"))
+    if (/(?<!\.test)\.ts$/.test(name))
+      expect(readFileSync("apps/api/src/" + name, "utf8"), name).not.toMatch(/redirect: "error"/)
 })
 const url = process.env.INNKEEP_TEST_DATABASE_URL
 it.skipIf(!url)(

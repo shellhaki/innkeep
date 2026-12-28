@@ -117,7 +117,8 @@ it("serves the docs host from static files and never reaches the API", async () 
   expect(forward).not.toHaveBeenCalled()
 })
 
-it("never forwards the reserved connector host, including looped fetches", async () => {
+it("passes a connector host to its tunnel only with a key, and never to the API", async () => {
+  forward.mockClear()
   const host = "ik" + "a".repeat(32) + ".innkeep.tech"
   for (const suffix of ["", "."]) {
     const res = await gateway.fetch(
@@ -126,6 +127,20 @@ it("never forwards the reserved connector host, including looped fetches", async
     )
     expect(res.status).toBe(404)
   }
+  const tunnel = vi.fn(async () => new Response("ok"))
+  vi.stubGlobal("fetch", tunnel)
+  const call = (name: string, key: string) =>
+    gateway.fetch(new Request("https://" + name + "/exec", { method: "POST", headers: { Authorization: "Bearer " + key } }), env)
+  expect((await call(host, "short")).status).toBe(404)
+  expect((await call(host + ".", "b".repeat(64))).status).toBe(404)
+  expect(tunnel).not.toHaveBeenCalled()
+  expect((await call(host, "b".repeat(64))).status).toBe(200)
+  expect(tunnel).toHaveBeenCalledWith(expect.objectContaining({ url: "https://" + host + "/exec" }), {
+    redirect: "manual",
+    cache: "no-store",
+  })
+  vi.unstubAllGlobals()
+  expect(forward).not.toHaveBeenCalled()
   for (const path of ["/connect/redeem", "/connect/finish", "/api/connect"]) {
     expect((await request(path, "https://other.example")).status).toBe(403)
   }

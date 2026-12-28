@@ -28,7 +28,8 @@ export async function syncDomain(env: Bindings, d: Domain, free: string, remove:
   async function call(path: string, method = "GET", body?: object) {
     const response = await fetch(base + path, {
       method,
-      redirect: "error",
+      // Workers refuse "error". A redirect is not ok, so it still fails below.
+      redirect: "manual",
       headers: {
         Authorization: "Bearer " + env.CF_API_TOKEN,
         "Content-Type": "application/json",

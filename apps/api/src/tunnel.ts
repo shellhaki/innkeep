@@ -27,7 +27,8 @@ export async function manageTunnel(env: Bindings, id: string, remove = false) {
       method,
       headers: { Authorization: "Bearer " + env.CF_API_TOKEN, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      redirect: "error",
+      // Workers refuse "error". A redirect is not ok, so it still fails below.
+      redirect: "manual",
       signal: AbortSignal.timeout(10000),
     })
     if (method === "DELETE" && r.status === 404) return null
