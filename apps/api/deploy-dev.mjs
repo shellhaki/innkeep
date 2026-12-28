@@ -13,7 +13,10 @@ config.name = name
 for (const workflow of config.workflows) workflow.name += "-dev"
 
 function wrangler(args, input) {
-  return execFileSync("../../node_modules/.bin/wrangler", args, {
+  const bin = "../../node_modules/.bin/wrangler"
+  // Node hands a child a socket, which Linux cannot reopen as /dev/stdin. cat turns it into a pipe.
+  const [file, list] = input ? ["sh", ["-c", 'cat | "$0" "$@"', bin, ...args]] : [bin, args]
+  return execFileSync(file, list, {
     env: { ...env, WRANGLER_HIDE_BANNER: "true" },
     encoding: "utf8",
     stdio: ["pipe", "pipe", "pipe"],
