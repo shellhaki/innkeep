@@ -106,7 +106,7 @@ export function Switcher({
             }}
           >
             <Icon name="plus" size={16} />
-            New machine
+            Add machine
           </button>
         </div>
       )}

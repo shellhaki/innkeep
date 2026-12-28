@@ -207,8 +207,8 @@ dt { color: var(--muted) }
 .status:is([data-state="Running"],[data-state="Online"],[data-state="Restored"]) i { background: #ffd2b0; box-shadow: 0 0 8px 1px var(--glow) }
 .status:is([data-state="Starting"],[data-state="Working"],[data-state="Applying"],[data-state="Rehearsing"],[data-state="Awaiting approval"]) { color: var(--ember) }
 .status:is([data-state="Starting"],[data-state="Working"],[data-state="Applying"],[data-state="Rehearsing"],[data-state="Awaiting approval"]) i { background: var(--ember) }
-.status:is([data-state="Failed"],[data-state="Needs attention"],[data-state="Deleted on Boxd"]) { color: var(--alarm) }
-.status:is([data-state="Failed"],[data-state="Needs attention"],[data-state="Deleted on Boxd"]) i { background: var(--alarm) }
+.status:is([data-state="Offline"],[data-state="Failed"],[data-state="Needs attention"],[data-state="Deleted on Boxd"]) { color: var(--alarm) }
+.status:is([data-state="Offline"],[data-state="Failed"],[data-state="Needs attention"],[data-state="Deleted on Boxd"]) i { background: var(--alarm) }
 
 /* The machine: a metal chassis, its display and one key per service */
 .fleet { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,336px),1fr)); gap: 24px }
@@ -655,3 +655,8 @@ dialog .installer { grid-template-columns: minmax(0,1fr); gap: 16px }
 @media (max-width: 600px) {
   .row:has(.icon):not(:has(.danger)) { flex-direction: row; align-items: center }
 }
+
+dialog .enroll { grid-template-columns:minmax(0,1fr); gap:20px }
+.enroll code { display:block; padding:16px; border:1px solid var(--line); border-radius:12px; font: .875rem/1.6 ui-monospace,monospace; color:var(--ink); background:var(--canvas); overflow-wrap:anywhere; user-select:all }
+.enroll strong + p,.enroll p + p { margin-top:8px }
+.enroll .field > div, .enroll .field button { width:100% }

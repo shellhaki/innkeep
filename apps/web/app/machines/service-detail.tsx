@@ -148,7 +148,7 @@ export function ServiceDetail({
               <span>
                 {catalog[s.kind].title} {s.version}
               </span>
-              <span>{policy(s.kind)}</span>
+              {!machine.memory && <span>{policy(s.kind)}</span>}
               <a href={`/machines/${machine.name}/usage`}>Machine usage</a>
             </p>
           </div>
@@ -209,7 +209,7 @@ export function ServiceDetail({
           {section === "domains" && <Address key={servicePath(s)} s={s} machine={machine} submit={submit} />}
           {section === "version" && <Panel title="Version">
             <div className="body">
-              <Upgrade service={s} ask={ask} agents={!!machine.agents?.length} />
+              {machine.memory?<p>Version {s.version}</p>:<Upgrade service={s} ask={ask} agents={!!machine.agents?.length} />}
             </div>
           </Panel>}
           {section === "settings" && s.adminUsername && !needsSetup(s) && <Panel title="Initial admin account">

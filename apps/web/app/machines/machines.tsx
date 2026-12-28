@@ -59,7 +59,7 @@ function MachineCard({
       <p className="engraving">
         <span>{machine.region}</span>
         <span>
-          {machine.vcpu} vCPU / {machine.vcpu * 4} GiB
+          {machine.vcpu} vCPU / {machine.memory? +(machine.memory/1024).toFixed(1):machine.vcpu * 4} GiB
         </span>
       </p>
     </li>
@@ -72,17 +72,17 @@ export function Machines({ work, ask }: { work: Workspace; ask: Actions["ask"] }
     return (
       <div className="welcome">
         <img src="/compact.webp" alt="" width="360" height="300" />
-        <h1>{connected ? "Create your first machine" : "Connect Boxd to begin"}</h1>
+        <h1>{live?"Add your first machine":connected?"Create your first machine":"Connect Boxd to begin"}</h1>
         <p>
-          {connected
+          {live ? "Create a Boxd machine or connect a server you already have." : connected
             ? "A machine is a private computer in your Boxd account. Create one, then install the apps you want to host on it."
             : live
               ? "Link your Boxd account to create private machines and run services."
               : "This sandbox uses a sample account. It needs no API key and spends no credit."}
         </p>
-        <button className="primary" onClick={() => ask({ kind: connected ? "machine" : "connect" })}>
+        <button className="primary" onClick={() => ask({ kind: live || connected ? "machine" : "connect" })}>
           <Icon name="plus" size={17} />
-          {connected ? "New machine" : live ? "Connect Boxd" : "Connect sample account"}
+          {live?"Add machine":connected?"New machine":"Connect sample account"}
         </button>
       </div>
     )
@@ -100,7 +100,7 @@ export function Machines({ work, ask }: { work: Workspace; ask: Actions["ask"] }
         </div>
         <button className="primary" onClick={() => ask({ kind: "machine" })}>
           <Icon name="plus" size={17} />
-          New machine
+          Add machine
         </button>
       </div>
       <ul className="fleet">
@@ -133,7 +133,7 @@ export function MachineServices({
             <Status value={hostState(machine, services)} />
             <span>{machine.region}</span>
             <span>
-              {machine.vcpu} vCPU / {machine.vcpu * 4} GiB
+              {machine.vcpu} vCPU / {machine.memory? +(machine.memory/1024).toFixed(1):machine.vcpu * 4} GiB
             </span>
           </p>
           <Display machine={machine} services={services} activity={activity} />
@@ -192,28 +192,27 @@ export function MachineSettings({
         <h1>Settings</h1>
       </div>
       <div className="panels">
-        <Panel title="Size" text="Choose more or less memory for this machine.">
+        {!machine.memory && <Panel title="Size" text="Choose more or less memory for this machine.">
           <div className="body">
             <SizePicker vcpu={machine.vcpu} disabled={!!job} minimum={Math.max(0,...services.map(s=>catalog[s.kind].minimum))}
               setVcpu={(vcpu) => ask({ kind: "resize", machine, vcpu })} />
           </div>
-        </Panel>
+        </Panel>}
         <Panel title="Hardware">
           <Row label="Name">{machine.name}</Row>
-          <Row label="Region">{machine.region}</Row>
-          <Row label="Disk">100 GB</Row>
+          {machine.memory?<><Row label="CPU">{machine.vcpu} vCPU</Row><Row label="Memory">{machine.memory} MiB</Row></>:<><Row label="Region">{machine.region}</Row><Row label="Disk">100 GB</Row></>}
         </Panel>
         <Panel title="Access">
           <Row label="Visitors" hint="Only you can set up each app. After setup, visitors use the app’s own sign-in.">
             App access
           </Row>
-          <Row label="Network" hint="Other machines in your account can’t reach this one.">
+          {!machine.memory && <Row label="Network" hint="Other machines in your account can’t reach this one.">
             Isolated
-          </Row>
+          </Row>}
         </Panel>
         <Panel title="Danger zone" danger>
           <Row
-            label="Delete this machine"
+            label={machine.memory?"Disconnect this server":"Delete this machine"}
             hint={
               services.length || machine.agents?.length
                 ? `Remove ${[
@@ -222,11 +221,11 @@ export function MachineSettings({
                   ]
                     .filter(Boolean)
                     .join(" and ")} from ${machine.name} first.`
-                : "The machine and its disk are deleted permanently."
+                : machine.memory?"Your server keeps running. To remove the connector offline, run sudo /opt/innkeep/uninstall.":"The machine and its disk are deleted permanently."
             }
           >
             <button className="danger" disabled={blocked} onClick={() => ask({ kind: "remove-machine", machine })}>
-              Delete {machine.name}
+              {machine.memory?"Disconnect":"Delete"} {machine.name}
             </button>
           </Row>
         </Panel>

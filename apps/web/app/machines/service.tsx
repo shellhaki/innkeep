@@ -6,7 +6,7 @@ import { RowUsage } from "./metrics"
 
 export type Ask =
   | { kind: "search" }
-  | { kind: "machine" }
+  | { kind: "machine"; boxd?: boolean }
   | { kind: "resize"; machine: Machine; vcpu: number }
   | { kind: "connect" | "reset" | "empty" }
   | { kind: "remove-machine"; machine: Machine }

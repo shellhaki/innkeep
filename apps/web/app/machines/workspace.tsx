@@ -37,6 +37,7 @@ const stale = () => {
   location.reload()
   return new Promise<never>(() => {})
 }
+const AddMachine=lazy(()=>import("./add-machine").catch(stale))
 const screens = () => import("./agents").catch(stale)
 const ServiceDetail = lazy(async () => ({
   default: (await import("./service-detail").catch(stale)).ServiceDetail,
@@ -138,7 +139,7 @@ function Settings({ work, ask, signOut }: { work: Work; ask: Actions["ask"]; sig
           {live ? (
             <Row
               label="API key"
-              hint={work.connected ? "Stored encrypted and never shown again." : "Needed to create machines."}
+              hint={work.connected ? "Stored encrypted and never shown again." : "Needed for Boxd machines."}
             >
               <button
                 className={work.connected ? undefined : "primary"}
@@ -149,7 +150,7 @@ function Settings({ work, ask, signOut }: { work: Work; ask: Actions["ask"]; sig
             </Row>
           ) : (
             !work.connected && (
-              <Row label="Sample account" hint="Needed to create machines.">
+              <Row label="Sample account" hint="Needed for Boxd machines.">
                 <button className="primary" onClick={() => ask({ kind: "connect" })}>
                   Connect
                 </button>
@@ -390,6 +391,7 @@ export default function Workspace() {
   const agent = machine?.agents?.find((a) => a.kind === inside?.agent)
   const missing =
     route.page === "missing" ||
+    (!!machine?.memory && inside?.tab==="agents") ||
     (inside &&
       (!machine || (inside.service && !adding && !service) || (inside.agent && inside.agent !== "new" && !agent)))
   const base = machine && `/machines/${machine.name}`
@@ -523,7 +525,7 @@ export default function Workspace() {
   }
 
   const links: { href: string; icon: IconName; label: string; current: boolean; count?: number }[] = base
-    ? tabs.map((tab) => ({
+    ? tabs.filter(tab=>!machine?.memory || tab!=="agents").map((tab) => ({
         href: `${base}/${tab}`,
         icon: tab,
         label: capital(tab),
@@ -695,7 +697,10 @@ export default function Workspace() {
       {ask?.kind === "search" ? (
         <Search work={work} close={close} />
       ) : ask?.kind === "machine" ? (
-        <NewMachine
+        live && !ask.boxd ? <Suspense fallback={<Dialog title="Add machine" close={close}><p role="status">Loading providers…</p></Dialog>}>
+          <AddMachine work={work} close={close} refresh={remote.refresh} boxd={()=>setAsk(work.connected?{kind:"machine",boxd:true}:{kind:"connect"})}
+            open={name=>{close();go("/machines/"+name+"/services")}}/>
+        </Suspense> : <NewMachine
           machines={work.machines}
           close={close}
           save={(m): Promise<Outcome> | Outcome => {
@@ -725,7 +730,7 @@ export default function Workspace() {
         </Dialog>
       ) : ask ? (
         <Confirm ask={ask} close={close} confirm={confirm} />
-      ) : inside?.agent === "new" && machine ? (
+      ) : inside?.agent === "new" && machine && !machine.memory ? (
         !machine.job && !hosted.some((s) => wholeMachine.includes(s.kind)) && (
           <Suspense>
             <AddAgent machine={machine} operate={operate} close={() => go(`${base}/agents`)} />

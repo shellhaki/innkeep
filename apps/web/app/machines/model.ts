@@ -12,6 +12,7 @@ export const agentKinds = [...new Set([...popular, ...(Object.keys(agents) as Ag
 export type Kind = keyof typeof catalog
 export const kinds = Object.keys(catalog) as Kind[]
 export type Phase =
+  | "Offline" | "Checking"
   | "Starting"
   | "Running"
   | "Sleeping"
@@ -25,6 +26,7 @@ export type Phase =
 export const sizes = [1, 2, 4, 8]
 export const regions = ["Frankfurt", "New York"]
 export type Machine = {
+  memory?:number
   name: string
   region: string
   vcpu: number
@@ -37,6 +39,7 @@ export type Machine = {
   job?: undefined | { action: string; agent?: AgentKind; op?: string; vcpu?: number; until?: number; service?: string; failed?: boolean; reason?: string }
 }
 export type Service = {
+  own?:boolean
   locked?: boolean
   url?: string
   free?:string
@@ -184,7 +187,7 @@ export function advance(work: Workspace, now: number) {
 }
 
 export function busy(s: Service) {
-  return ["Starting", "Applying", "Rehearsing", "Awaiting approval"].includes(s.phase)
+  return ["Offline","Checking","Starting", "Applying", "Rehearsing", "Awaiting approval"].includes(s.phase)
 }
 
 export function policy(kind: Kind) {
@@ -216,11 +219,11 @@ export function validName(name: string) {
 }
 
 export function outdated(s: Service) {
-  return !!catalog[s.kind].previous && s.version === catalog[s.kind].previous
+  return !s.own && !!catalog[s.kind].previous && s.version === catalog[s.kind].previous
 }
 
 export function awake(s: Service) {
-  return !["Sleeping", "Stopped", "Starting", "Failed"].includes(s.phase)
+  return !["Offline","Checking","Sleeping", "Stopped", "Starting", "Failed"].includes(s.phase)
 }
 
 export function machineState(services: Service[]) {
@@ -356,14 +359,15 @@ export function progress(machine: Machine, services: Service[], activity: Worksp
   const { job } = machine
   if (!job) return
   const applying = services.some((s) => s.name === job.service && s.phase === "Applying")
-  const plan = job.action === "rehearse" ? (applying ? apply : upgrade) : ((job.op ? agentSteps[job.op] : steps[job.action]) ?? [])
+  const allSteps = job.action === "rehearse" ? (applying ? apply : upgrade) : ((job.op ? agentSteps[job.op] : steps[job.action]) ?? [])
+  const plan=machine.memory?allSteps.filter(([name])=>name!=="sleep policy"):allSteps
   const events = activity.filter((e) => e.machine === machine.name)
   const end = events.findIndex((e) => !e.text.startsWith(done))
   const recent = (end < 0 ? events : events.slice(0, end)).map((e) => e.text.slice(done.length))
   const current = Math.min(plan.filter(([name]) => recent.includes(name)).length, plan.length - 1)
   return {
-    title: `${(job.op && agentTitles[job.op]) ?? titles[job.op ?? job.action] ?? "Working on"} ${subject(machine)}`,
-    text: plan[current]?.[1] ?? "Working",
+    title: machine.memory && job.action==="delete"?"Disconnecting "+machine.name:`${(job.op && agentTitles[job.op]) ?? titles[job.op ?? job.action] ?? "Working on"} ${subject(machine)}`,
+    text: machine.memory && job.action==="delete"?"Removing the connector":plan[current]?.[1] ?? "Working",
     current,
     total: plan.length,
   }
@@ -378,6 +382,7 @@ export function outcomes(activity: Workspace["activity"]) {
 
 export function hostState(machine: Machine, services: Service[]) {
   if (machine.job) return machine.job.failed ? "Needs attention" : "Working"
+  if(machine.memory && !machine.status)return "Checking"
   if (!machine.status) return machineState(services)
   if (machine.status === "hibernated" || machine.status === "suspended") return "Sleeping"
   if (machine.status === "missing") return "Deleted on Boxd"
