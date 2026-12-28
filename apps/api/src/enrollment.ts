@@ -15,8 +15,9 @@ const uuid = (id: string) => id.slice(0, 32).replace(/^(.{8})(.{4})(.{4})(.{4})(
 export const enrollment = new Hono<{ Bindings: Bindings }>()
 enrollment.use("*", async (c, next) => {
   c.header("Cache-Control", "private, no-store")
+  if (c.req.header("Cookie") || c.req.header("Origin")) return c.body(null, 403)
   if (!enabled(c.env)) return c.body(null, 503)
-  await next()
+  return next()
 })
 enrollment.use("*", bodyLimit({ maxSize: 1024, onError: (c) => c.body(null, 413) }))
 enrollment.post("/redeem", async (c) => {

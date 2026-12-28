@@ -100,3 +100,17 @@ it("forwards terminals only from the dashboard, with the cookie and nothing else
   expect((await request(path, "https://other.test")).status).toBe(403)
   expect((await request(path)).status).toBe(204)
 })
+
+it("never forwards the reserved connector host, including looped fetches", async () => {
+  const host = "ik" + "a".repeat(32) + ".innkeep.tech"
+  for (const suffix of ["", "."]) {
+    const res = await gateway.fetch(
+      new Request("https://" + host + suffix + "/exec", { method: "POST" }),
+      env,
+    )
+    expect(res.status).toBe(404)
+  }
+  for (const path of ["/connect/redeem", "/connect/finish", "/api/connect"]) {
+    expect((await request(path, "https://other.example")).status).toBe(403)
+  }
+})

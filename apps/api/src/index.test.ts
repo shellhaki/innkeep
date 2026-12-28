@@ -26,9 +26,25 @@ beforeEach(() => {
   vi.resetAllMocks()
   rows.clear()
   vi.mocked(connect).mockResolvedValue({
-    connectors:{issue:vi.fn(),owner:vi.fn(),redeem:vi.fn(),finish:vi.fn(),expired:vi.fn(),forget:vi.fn(),pending:vi.fn(),key:vi.fn()},
-    addresses:{issue:vi.fn(),resolve:vi.fn(),valid:vi.fn(),exchange:vi.fn()},
-    auth: { cancel: vi.fn(), issue: vi.fn(), verify: vi.fn(), session: vi.fn(), logout: vi.fn(), prune: vi.fn() },
+    connectors: {
+      issue: vi.fn(),
+      owner: vi.fn(),
+      redeem: vi.fn(),
+      finish: vi.fn(),
+      expired: vi.fn(),
+      forget: vi.fn(),
+      pending: vi.fn(),
+      key: vi.fn(),
+    },
+    addresses: { issue: vi.fn(), resolve: vi.fn(), valid: vi.fn(), exchange: vi.fn() },
+    auth: {
+      cancel: vi.fn(),
+      issue: vi.fn(),
+      verify: vi.fn(),
+      session: vi.fn(),
+      logout: vi.fn(),
+      prune: vi.fn(),
+    },
     link: vi.fn(),
     hosts: vi.fn(),
     services: vi.fn(),
@@ -37,7 +53,9 @@ beforeEach(() => {
       rows.set(id, key)
       return true
     },
-    async read(id) { return rows.get(id) },
+    async read(id) {
+      return rows.get(id)
+    },
     stale: vi.fn(),
     rewrap: vi.fn(),
     close,

@@ -111,7 +111,19 @@ export function hosts(db: Client, user: string) {
       const result = await db.query(
         `UPDATE hosts SET revision=$4,remote=$5,services=$6,job=$7,vcpu=$8,agents=$9,access=$10,memory=$11
  WHERE user_id=$1 AND id=$2 AND revision=$3`,
-        [user, h.id, expected, h.revision, h.remote, JSON.stringify(h.services), h.job, h.vcpu, JSON.stringify(h.agents ?? []), h.access ?? {keys:[]},h.memory ?? null],
+        [
+          user,
+          h.id,
+          expected,
+          h.revision,
+          h.remote,
+          JSON.stringify(h.services),
+          h.job,
+          h.vcpu,
+          JSON.stringify(h.agents ?? []),
+          h.access ?? { keys: [] },
+          h.memory ?? null,
+        ],
       )
       return result.rowCount === 1
     },

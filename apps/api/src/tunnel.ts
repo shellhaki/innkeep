@@ -13,6 +13,7 @@ const dnsSchema = z.object({
   content: z.string(),
   type: z.string(),
   proxied: z.boolean(),
+  comment: z.string().nullable().optional(),
 })
 
 export async function manageTunnel(env: Bindings, id: string, remove = false) {
@@ -54,7 +55,12 @@ export async function manageTunnel(env: Bindings, id: string, remove = false) {
     }
   }
   if (!tunnel) {
-    if (remove) return ""
+    if (remove) {
+      const orphan = await dns()
+      if (orphan?.comment === name && orphan.type === "CNAME" && orphan.content.endsWith(".cfargotunnel.com"))
+        await call(records + "/" + orphan.id, "DELETE")
+      return ""
+    }
     throw Error("Tunnel unavailable")
   }
   if (tunnel.name !== name) throw Error("Unexpected tunnel")
@@ -74,7 +80,7 @@ export async function manageTunnel(env: Bindings, id: string, remove = false) {
   if (!record) {
     try {
       record = dnsSchema.parse(
-        await call(records, "POST", { type: "CNAME", name: hostname, content, proxied: true }),
+        await call(records, "POST", { type: "CNAME", name: hostname, content, proxied: true, comment: name }),
       )
     } catch {
       record = await dns()

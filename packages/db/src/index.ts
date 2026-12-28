@@ -1,4 +1,4 @@
-import {connectors} from "./connectors"
+import { connectors } from "./connectors"
 import { addresses } from "./addresses"
 import { auth } from "./auth"
 import { hosts } from "./hosts"
@@ -76,7 +76,7 @@ export async function connect(connectionString: string) {
     /** Maintenance only: every user's keys that aren't under this post-quantum key version. */
     async stale(outer: number) {
       const result = await client.query<{ user: string; key: EncryptedKey }>(
-        `SELECT user_id::text AS user, json_build_object('version', key_version, 'outer', outer_version,
+        `SELECT user_id::text AS user, jsonb_build_object('version', key_version, 'outer', outer_version,
            'iv', iv, 'ciphertext', ciphertext) AS key
          FROM boxd_connections WHERE outer_version IS DISTINCT FROM $1
          UNION ALL SELECT user_id::text||':'||id::text AS user,sealed AS key FROM connectors
@@ -87,9 +87,16 @@ export async function connect(connectionString: string) {
     },
     /** Swaps only the post-quantum layer, and only if the key wasn't replaced meanwhile. */
     async rewrap(userId: string, from: EncryptedKey, to: EncryptedKey) {
-      if(userId.includes(":")){
-        const [owner,id]=userId.split(":")
-        return (await client.query("UPDATE connectors SET sealed=$4 WHERE user_id=$1 AND id=$2 AND sealed->>'ciphertext'=$3",[owner,id,from.ciphertext,to])).rowCount===1
+      if (userId.includes(":")) {
+        const [owner, id] = userId.split(":")
+        return (
+          (
+            await client.query(
+              "UPDATE connectors SET sealed=$4 WHERE user_id=$1 AND id=$2 AND sealed->>'ciphertext'=$3",
+              [owner, id, from.ciphertext, to],
+            )
+          ).rowCount === 1
+        )
       }
       const result = await client.query(
         "UPDATE boxd_connections SET outer_version=$3, ciphertext=$4 WHERE user_id=$1 AND ciphertext=$2",

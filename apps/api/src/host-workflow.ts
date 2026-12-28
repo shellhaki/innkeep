@@ -165,12 +165,21 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
         await run("retain")
         await run("idle")
       } else if (job.action === "delete") {
-        const result=await run("delete empty host")
+        const result = await run("delete empty host")
         await run("forget metrics")
         await step.do("forget host", async () => {
           const db = await connect(this.env.DB.connectionString)
           try {
-            await db.hosts(user).log(h, h.memory ? result==="offline" ? "Disconnected offline. Run sudo /opt/innkeep/uninstall on the server." : "Server disconnected" : "Machine deleted")
+            await db
+              .hosts(user)
+              .log(
+                h,
+                h.memory
+                  ? result === "offline"
+                    ? "Disconnected offline. Run sudo /opt/innkeep/uninstall on the server."
+                    : "Server disconnected"
+                  : "Machine deleted",
+              )
             await db.hosts(user).remove(h)
           } finally {
             await db.close()
@@ -220,12 +229,17 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
       }
     } catch (error) {
       const code = error instanceof Error ? /Step failed: (\w+)/.exec(error.message)?.[1] : undefined
-      const reason = job.action === "resize" && h.vcpu === job.vcpu && code === "health"
-        ? failures.recovery
-        : code && Object.hasOwn(failures, code) ? failures[code as Failure] : failures.unknown
+      const reason =
+        h.memory && (!code || code === "unknown")
+          ? failures.server
+          : job.action === "resize" && h.vcpu === job.vcpu && code === "health"
+            ? failures.recovery
+            : code && Object.hasOwn(failures, code)
+              ? failures[code as Failure]
+              : failures.unknown
       await step.do("record failure", async () => {
         const db = await connect(this.env.DB.connectionString)
-        await db.hosts(user).fail(id, revision, h.memory && reason===failures.unknown ? failures.server : reason).finally(db.close)
+        await db.hosts(user).fail(id, revision, reason).finally(db.close)
       })
       throw new Error(reason)
     }
