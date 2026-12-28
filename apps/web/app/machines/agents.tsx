@@ -200,6 +200,47 @@ function InstallLog({ machine, kind, working }: { machine: string; kind: AgentKi
   )
 }
 
+function Command({ children }: { children: string }) {
+  return (
+    <div className="key-command">
+      <code>{children}</code>
+      <CopyIcon value={children} label="Copy command" />
+    </div>
+  )
+}
+
+/** The same commands work in Terminal on macOS and Linux and in PowerShell on Windows. */
+function KeyGuide({ open }: { open: boolean }) {
+  return (
+    <details className="ssh-guide" open={open}>
+      <summary>{open ? "How to get your public key" : "Add another computer"}</summary>
+      <ol>
+        <li>
+          <strong>Open a terminal on your computer</strong>
+          <p>Use Terminal on macOS or Linux, or PowerShell on Windows.</p>
+        </li>
+        <li>
+          <strong>Check for a key</strong>
+          <Command>cat ~/.ssh/id_ed25519.pub</Command>
+          <p>If you see a line that starts with ssh-ed25519, skip to step 4.</p>
+        </li>
+        <li>
+          <strong>Create a key if you don’t have one</strong>
+          <Command>ssh-keygen -t ed25519</Command>
+          <p>
+            Press Enter to accept the suggested file. A passphrase is optional. If it asks to overwrite a key, answer n.
+            Then run step 2 again.
+          </p>
+        </li>
+        <li>
+          <strong>Paste the whole line below</strong>
+          <p>Copy it from the file that ends in .pub. Never share the file without .pub, because that is your private key.</p>
+        </li>
+      </ol>
+    </details>
+  )
+}
+
 function Keys({ machine, kind, operate, blocked }: { machine: Machine; kind: AgentKind; operate: Operate; blocked: boolean }) {
   const { pending, error, run } = useTask()
   const [value, set] = useState("")
@@ -210,15 +251,30 @@ function Keys({ machine, kind, operate, blocked }: { machine: Machine; kind: Age
       <Panel title="Your own terminal" text="Use SSH from your computer. It opens the same sessions as the browser terminal.">
         {command ? (
           <>
-            <Row label={<code>{command}</code>}>
-              <CopyIcon value={command} label="Copy command" />
-            </Row>
-            <Row label="Host key" hint="Check that this matches when SSH asks on your first connection.">
-              <code>{endpoint.fingerprint}</code>
-            </Row>
+            <ol className="ssh-guide">
+              <li>
+                <strong>Connect</strong>
+                <Command>{command}</Command>
+                <p>Run this on the computer that has your key. It opens {agents[kind].title}.</p>
+              </li>
+              <li>
+                <strong>Check the host key the first time</strong>
+                <p>
+                  SSH shows a fingerprint. If it matches this one, type yes. If not, stop.
+                  <code>{endpoint.fingerprint}</code>
+                </p>
+              </li>
+              <li>
+                <strong>Leave without stopping the agent</strong>
+                <p>Close the window, or press Ctrl+B and then D. Run the same command to come back.</p>
+              </li>
+            </ol>
+            <p className="hint">
+              “Permission denied (publickey)” means this computer’s key isn’t in the list below.
+            </p>
           </>
         ) : (
-          <p>Add a public key below to turn on SSH. Passwords are never accepted.</p>
+          <p>Add a public key below to turn on SSH. The command to connect then appears here. Passwords are never accepted.</p>
         )}
       </Panel>
       <Panel title="SSH keys" text={`These keys open every agent on ${machine.name}, never the machine itself.`}>
@@ -229,6 +285,7 @@ function Keys({ machine, kind, operate, blocked }: { machine: Machine; kind: Age
             </button>
           </Row>
         ))}
+        {fingerprints.length < 10 && <KeyGuide open={!fingerprints.length} />}
         <form
           className="field ssh-key"
           onSubmit={(e) => {

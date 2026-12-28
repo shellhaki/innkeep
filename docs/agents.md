@@ -40,7 +40,7 @@ A program in the terminal may write to the clipboard. It may not read it.
 
 ## SSH
 
-Adding the first public key starts a second SSH server on port 2222 and gives it a public port. It accepts keys only, refuses forwarding and SFTP, and always runs `ik-agent`. Removing the last key closes the port. Show the host key fingerprint so the user can compare it.
+Adding the first public key starts a second SSH server on port 2222 and gives it a public port. It accepts keys only, refuses forwarding and SFTP, and always runs `ik-agent`. Removing the last key closes the port. Show the host key fingerprint so the user can compare it. The Connect tab explains how to find or create a key, connect, check the fingerprint and leave. Its commands work in Terminal and in PowerShell.
 
 ## Claude Code
 
