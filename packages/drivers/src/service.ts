@@ -5,7 +5,7 @@ import { catalog, type ServiceKind } from "./catalog"
 import { plainEmail } from "../../shared/names"
 import { Boxd } from "@boxd-sh/sdk/web"
 
-const launch = (home:string) => `cd ${home}/innkeep && (
+const launch = (home: string) => `cd ${home}/innkeep && (
   flock -n 9 || exit 0
   docker compose up -d > launch.log 2>&1
   echo $? > result
@@ -51,8 +51,8 @@ export function serviceDriver(
   const boxd = serverSlots ? undefined : new Boxd({ apiKey })
   const machines = boxd?.machines ?? connector(serviceId, apiKey, serverSlots!)
   const home = serverSlots ? "/home/innkeep" : "/home/boxd"
-  const slotInfo = (slot:number) => boxdSlot(slot,home)
-  const namespace = serverSlots ? "ik"+serviceId.replaceAll("-","") : undefined
+  const slotInfo = (slot: number) => boxdSlot(slot, home)
+  const namespace = serverSlots ? "ik" + serviceId.replaceAll("-", "") : undefined
   const name = "ik-" + serviceId.replaceAll("-", "").slice(0, 16)
 
   async function find() {
@@ -103,7 +103,9 @@ export function serviceDriver(
       !route ||
       route.port !== port ||
       route.machineId !== id ||
-      (serverSlots ? "https://"+route.domain !== tunnelOrigin(serviceId) : !/^[-a-z0-9.]+\.boxd\.sh$/.test(route.domain))
+      (serverSlots
+        ? "https://" + route.domain !== tunnelOrigin(serviceId)
+        : !/^[-a-z0-9.]+\.boxd\.sh$/.test(route.domain))
     )
       throw new Error("Missing private proxy")
     return "https://" + route.domain
@@ -163,7 +165,7 @@ exit 0`,
       return { state: "ready", text: stdout }
     },
     async policy(id: string, always: boolean) {
-      if(serverSlots) return
+      if (serverSlots) return
       await owned(id)
       if (!always) await machines.setIdleIgnoreOutbound(id, true)
       await machines.setAutoHibernateTimeout(id, always ? 0 : 900)
@@ -188,9 +190,13 @@ exit 0`,
       if (!probe) return false
       const machine = await owned(id)
       if (machine.status !== "running") return false
-      return (await machines.exec(id, { command: `cd ${slotInfo(slot).dir} && (
-${setupCommand(app,namespace)}
-)` })).success
+      return (
+        await machines.exec(id, {
+          command: `cd ${slotInfo(slot).dir} && (
+${setupCommand(app, namespace)}
+)`,
+        })
+      ).success
     },
     async address(id: string, slot: number, host: string) {
       await owned(id)
@@ -206,13 +212,20 @@ ${environmentScript(app)}
 if test -s alias; then ${sharedNetwork(namespace)}; fi
 ${catalog[app].prepare}
 docker compose up -d
-${join(app,namespace)}`,
+${join(app, namespace)}`,
           })
         ).success
       )
         throw new Error("Address update failed")
     },
-    async install(id: string, slot: number, compose: string, host?: string, alias: string = app, owner?: string) {
+    async install(
+      id: string,
+      slot: number,
+      compose: string,
+      host?: string,
+      alias: string = app,
+      owner?: string,
+    ) {
       const { dir, project, port } = slotInfo(slot)
       await owned(id)
       const all = await routes(id)
@@ -228,7 +241,7 @@ ${join(app,namespace)}`,
       const command = `cd ${dir} && (
   flock -n 9 || exit 0
   rm -f result
-  ( ${up(app,namespace)}
+  ( ${up(app, namespace)}
   ) > launch.log 2>&1
   echo $? > result
 ) 9>launch.lock </dev/null >/dev/null 2>&1 &`
@@ -267,7 +280,7 @@ cd ${dir}
 ${sharedNetwork(namespace)}
 ${catalog[app].prepare ? catalog[app].prepare + "\ndocker compose up --no-start" : ""}
 docker compose ${action}
-${join(app,namespace)}`
+${join(app, namespace)}`
       if (!(await machines.exec(id, { command })).success) throw new Error("Service command failed")
     },
     async checkSlot(id: string, slot: number) {
@@ -355,7 +368,9 @@ tr -d '\n' < token | sha256sum`,
       await machines.files.upload(id, path + "/compose.yaml", compose)
       const result = await machines.exec(id, {
         command:
-          "cd "+home+"/innkeep/metrics && (flock -n 9 && docker compose up -d) 9>launch.lock </dev/null >launch.log 2>&1 &",
+          "cd " +
+          home +
+          "/innkeep/metrics && (flock -n 9 && docker compose up -d) 9>launch.lock </dev/null >launch.log 2>&1 &",
       })
       if (!result.success) throw new Error("Collector launch failed")
       return hash

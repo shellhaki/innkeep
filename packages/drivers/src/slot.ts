@@ -112,6 +112,7 @@ export function scopedCompose(kind: ServiceKind, slot: number, compose: string, 
   if (ports?.length !== 1 || !result.includes(mapped) || /^      - "\d+:\d+"\n      -/m.test(result))
     throw Error("Unexpected ports")
   return result
+    .replace(ownHeader, "")
     .replace("name: " + project, "name: " + namespace + "-" + project)
     .replace(mapped, `    ports:\n      - "127.0.0.1:${port}:`)
 }

@@ -1,6 +1,8 @@
 #!/bin/sh
 install_innkeep() {
   set -eu
+  PATH=/usr/sbin:/usr/bin:/sbin:/bin
+  export PATH
   fail() { echo "$1" >&2; exit 1; }
   [ "$(id -u)" = 0 ] || fail "Run this command as root."
   [ "$(uname -m)" = x86_64 ] || fail "Innkeep needs an x86-64 server."
@@ -22,22 +24,32 @@ install_innkeep() {
   for unit in innkeep innkeep-tunnel; do
     [ "$(systemctl show "$unit.service" -p LoadState --value)" = not-found ] || fail "An Innkeep service already exists."
   done
-  awk '$4=="0A" && $2 ~ /:744B$/ {exit 1}' /proc/net/tcp /proc/net/tcp6 || fail "Port 29771 is busy."
+  set -- "$1" /proc/net/tcp
+  if [ -e /proc/net/tcp6 ]; then set -- "$@" /proc/net/tcp6; fi
+  code=$1
+  shift
+  awk '$4=="0A" && $2 ~ /:744B$/ {exit 1}' "$@"  || fail "Port 29771 is busy."
+  set -- "$code"
   export DEBIAN_FRONTEND=noninteractive
   command -v openssl >/dev/null || fail "Install openssl first."
   unset DOCKER_HOST DOCKER_CONTEXT
   if command -v docker >/dev/null; then
+    [ "$(docker context show)" = default ] && [ -S /var/run/docker.sock ] || fail "Use the local Docker daemon."
     version=$(docker version --format '{{.Server.Version}}') || fail "Start your existing Docker daemon first."
     dpkg --compare-versions "$version" ge 28 || fail "Upgrade Docker to 28 or newer before connecting."
-    docker compose version >/dev/null || fail "Install the Docker Compose plugin."
-    [ "$(docker context show)" = default ] && [ -S /var/run/docker.sock ] || fail "Use the local Docker daemon."
+    compose=$(docker compose version --short) || fail "Install the Docker Compose plugin."
+    dpkg --compare-versions "${compose#v}" ge 2.24 || fail "Upgrade Docker Compose to 2.24 or newer."
   else
     for path in /var/lib/docker /var/run/docker.sock /etc/docker/daemon.json /etc/apt/keyrings/innkeep-docker.asc /etc/apt/sources.list.d/innkeep-docker.list; do
       [ ! -e "$path" ] || fail "An existing Docker installation needs attention."
     done
     if command -v containerd >/dev/null || command -v dockerd >/dev/null; then fail "Install Docker alongside the existing container runtime first."; fi
-    install -d -m755 /etc/apt/keyrings
+    if [ ! -d /etc/apt/keyrings ]; then mkdir -m755 /etc/apt/keyrings; fi
+    cleanup_apt() {
+      rm -f /etc/apt/keyrings/innkeep-docker.asc /etc/apt/sources.list.d/innkeep-docker.list "$key"
+    }
     key=$(mktemp)
+    trap cleanup_apt EXIT
     curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o "$key"
     echo "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570  $key" | sha256sum -c -
     install -m644 "$key" /etc/apt/keyrings/innkeep-docker.asc
@@ -45,10 +57,12 @@ install_innkeep() {
     echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/innkeep-docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" >/etc/apt/sources.list.d/innkeep-docker.list
     apt-get update
     release="$ID.$VERSION_ID~$VERSION_CODENAME"
-    apt-get install -y --no-install-recommends "docker-ce=5:29.9.3-1~$release" "docker-ce-cli=5:29.9.3-1~$release" "containerd.io=2.4.3-1~$release" "docker-compose-plugin=5.8.1-1~$release"
+    apt-get install -y --no-remove --no-install-recommends "docker-ce=5:29.9.3-1~$release" "docker-ce-cli=5:29.9.3-1~$release" "containerd.io=2.4.3-1~$release" "docker-compose-plugin=5.8.1-1~$release"
+    trap - EXIT
     systemctl enable --now docker
   fi
   docker info >/dev/null
+  if docker network inspect "ik$id" >/dev/null 2>&1; then fail "The server network name is already in use."; fi
   if ! command -v xz >/dev/null; then apt-get update; apt-get install -y xz-utils; fi
   umask 077
   mkdir "$dir"
@@ -69,7 +83,8 @@ rm -f /home/innkeep/disconnect
 for unit in innkeep-tunnel innkeep; do
   path=/etc/systemd/system/$unit.service
   if [ -f "$path" ] && grep -qx "# innkeep $id" "$path"; then
-    systemctl disable --now "$unit.service"
+    systemctl stop "$unit.service"
+    systemctl --root=/ disable "$unit.service"
     rm -f "$path"
   fi
 done
@@ -89,12 +104,13 @@ REMOVE
 e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  node.tar.xz
 758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  cloudflared
 SUMS
-  tar -xJf node.tar.xz --strip-components=2 node-v24.24.0-linux-x64/bin/node
+  tar --no-same-owner -xJf node.tar.xz --strip-components=2 node-v24.24.0-linux-x64/bin/node
   rm node.tar.xz
   cat >main.mjs <<'CONNECTOR'
 @@SOURCE@@
 CONNECTOR
   echo '@@DIGEST@@  main.mjs' | sha256sum -c -
+  chown root:root node cloudflared
   chmod 755 node cloudflared
   chmod 644 main.mjs
   useradd --system -m -U -G docker -s /usr/sbin/nologin -c "Innkeep-$id" innkeep

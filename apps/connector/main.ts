@@ -20,10 +20,60 @@ function authorized(req: IncomingMessage) {
   return !!key && timingSafeEqual(hash, createHash("sha256").update(key).digest())
 }
 
-function upstream(req: IncomingMessage) {
+// A stopped project can lose its port to an unrelated process. Verify the live binding
+// against Docker instead of trusting the last successful health check.
+function ownsPort(port: number) {
+  const project = "ik" + id + "-ikapp" + (port - 10000)
+  const filters = encodeURIComponent(JSON.stringify({ label: ["com.docker.compose.project=" + project] }))
+  return new Promise<boolean>((resolve) => {
+    const query = request(
+      {
+        socketPath: "/var/run/docker.sock",
+        path: "/v1.48/containers/json?filters=" + filters,
+        timeout: 3000,
+      },
+      (reply) => {
+        let body = ""
+        reply.setEncoding("utf8")
+        reply.on("data", (part) => {
+          body += part
+          if (body.length > 1048576) reply.destroy()
+        })
+        reply.on("error", () => resolve(false))
+        reply.on("end", () => {
+          try {
+            const list: unknown = JSON.parse(body)
+            resolve(
+              reply.statusCode === 200 &&
+                Array.isArray(list) &&
+                list.some(
+                  (container) =>
+                    container.Labels?.["com.docker.compose.project"] === project &&
+                    Array.isArray(container.Ports) &&
+                    container.Ports.some(
+                      (entry: { IP: string; PublicPort: number; Type: string }) =>
+                        entry.IP === "127.0.0.1" && entry.PublicPort === port && entry.Type === "tcp",
+                    ),
+                ),
+            )
+          } catch {
+            resolve(false)
+          }
+        })
+        reply.on("close", () => resolve(false))
+      },
+    )
+    query.on("timeout", () => query.destroy())
+    query.on("error", () => resolve(false))
+    query.end()
+  })
+}
+
+async function upstream(req: IncomingMessage) {
   const headers = { ...req.headers }
   const port = headers["x-innkeep-port"]
   if (typeof port !== "string" || !/^1\d{4}$/.test(port) || Number(port) <= 10000) return
+  if (!(await ownsPort(Number(port)))) return
   const auth = headers["x-innkeep-authorization"]
   delete headers["x-innkeep-control"]
   delete headers.authorization
@@ -32,7 +82,11 @@ function upstream(req: IncomingMessage) {
   delete headers["proxy-authorization"]
   if (typeof auth === "string") headers.authorization = auth
   headers.host = String(headers["x-forwarded-host"] || "localhost")
-  return request({ host: "127.0.0.1", port: Number(port), path: req.url, method: req.method, headers })
+  try {
+    return request({ host: "127.0.0.1", port: Number(port), path: req.url, method: req.method, headers })
+  } catch {
+    return
+  }
 }
 
 async function control(req: IncomingMessage) {
@@ -81,12 +135,12 @@ async function control(req: IncomingMessage) {
   }
 }
 
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store, no-transform")
-  if (!authorized(req)) return res.writeHead(401).end()
+  if (!authorized(req)) return void res.writeHead(401).end()
   if ("x-innkeep-port" in req.headers) {
-    const proxy = upstream(req)
-    if (!proxy) return res.writeHead(403).end()
+    const proxy = await upstream(req)
+    if (!proxy) return void res.writeHead(403).end()
     proxy.on("response", (reply) => {
       res.writeHead(reply.statusCode ?? 502, {
         ...reply.headers,
@@ -96,19 +150,23 @@ const server = createServer((req, res) => {
       reply.on("error", () => res.destroy()).pipe(res)
       res.on("close", () => reply.destroy())
     })
-    proxy.on("error", () => res.destroy())
+    proxy.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()))
     req.on("aborted", () => proxy.destroy()).pipe(proxy)
     return
   }
-  if (req.headers["x-innkeep-control"] !== "1") return res.writeHead(403).end()
+  if (req.headers["x-innkeep-control"] !== "1") return void res.writeHead(403).end()
   void control(req).then(
     (result) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(result)),
     () => res.writeHead(400).end(),
   )
 })
-server.on("upgrade", (req, socket, head) => {
-  const proxy = authorized(req) && req.headers.upgrade?.toLowerCase() === "websocket" && upstream(req)
-  if (!proxy) return socket.destroy()
+server.on("upgrade", async (req, socket, head) => {
+  socket.on("error", () => socket.destroy())
+  const proxy = authorized(req) && req.headers.upgrade?.toLowerCase() === "websocket" && (await upstream(req))
+  if (!proxy || socket.destroyed) {
+    if (proxy) proxy.destroy()
+    return void socket.destroy()
+  }
   socket.on("error", () => proxy.destroy())
   proxy.on("error", () => socket.destroy())
   proxy.on("response", (reply) => {
