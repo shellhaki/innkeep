@@ -1,0 +1,150 @@
+#!/bin/sh
+install_innkeep() {
+  set -eu
+  fail() { echo "$1" >&2; exit 1; }
+  [ "$(id -u)" = 0 ] || fail "Run this command as root."
+  [ "$(uname -m)" = x86_64 ] || fail "Innkeep needs an x86-64 server."
+  . /etc/os-release
+  case "$ID" in
+    ubuntu) dpkg --compare-versions "$VERSION_ID" ge 22.04 || fail "Use Ubuntu 22.04 or newer." ;;
+    debian) dpkg --compare-versions "$VERSION_ID" ge 12 || fail "Use Debian 12 or newer." ;;
+    *) fail "Use Ubuntu 22.04+ or Debian 12+." ;;
+  esac
+  [ -d /run/systemd/system ] && systemctl show-environment >/dev/null || fail "Start systemd first."
+  [ "$(df -Pm /opt | awk 'END{print $4}')" -ge 2048 ] || fail "Free at least 2 GiB on /opt."
+  [ "$#" = 1 ] && printf %s "$1" | grep -Eq '^[0-9a-f]{96}$' || fail "Use the command shown in Innkeep."
+  id=$(printf %.32s "$1")
+  dir=/opt/innkeep
+  for path in "$dir" /home/innkeep /etc/systemd/system/innkeep.service /etc/systemd/system/innkeep-tunnel.service; do
+    if [ -e "$path" ] || [ -L "$path" ]; then fail "Innkeep files already exist. Check the existing connection."; fi
+  done
+  if getent passwd innkeep >/dev/null || getent group innkeep >/dev/null; then fail "The innkeep account already exists."; fi
+  for unit in innkeep innkeep-tunnel; do
+    [ "$(systemctl show "$unit.service" -p LoadState --value)" = not-found ] || fail "An Innkeep service already exists."
+  done
+  awk '$4=="0A" && $2 ~ /:744B$/ {exit 1}' /proc/net/tcp /proc/net/tcp6 || fail "Port 29771 is busy."
+  export DEBIAN_FRONTEND=noninteractive
+  command -v openssl >/dev/null || fail "Install openssl first."
+  unset DOCKER_HOST DOCKER_CONTEXT
+  if command -v docker >/dev/null; then
+    version=$(docker version --format '{{.Server.Version}}') || fail "Start your existing Docker daemon first."
+    dpkg --compare-versions "$version" ge 28 || fail "Upgrade Docker to 28 or newer before connecting."
+    docker compose version >/dev/null || fail "Install the Docker Compose plugin."
+    [ "$(docker context show)" = default ] && [ -S /var/run/docker.sock ] || fail "Use the local Docker daemon."
+  else
+    for path in /var/lib/docker /var/run/docker.sock /etc/docker/daemon.json /etc/apt/keyrings/innkeep-docker.asc /etc/apt/sources.list.d/innkeep-docker.list; do
+      [ ! -e "$path" ] || fail "An existing Docker installation needs attention."
+    done
+    if command -v containerd >/dev/null || command -v dockerd >/dev/null; then fail "Install Docker alongside the existing container runtime first."; fi
+    install -d -m755 /etc/apt/keyrings
+    key=$(mktemp)
+    curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o "$key"
+    echo "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570  $key" | sha256sum -c -
+    install -m644 "$key" /etc/apt/keyrings/innkeep-docker.asc
+    rm "$key"
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/innkeep-docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" >/etc/apt/sources.list.d/innkeep-docker.list
+    apt-get update
+    release="$ID.$VERSION_ID~$VERSION_CODENAME"
+    apt-get install -y --no-install-recommends "docker-ce=5:29.9.3-1~$release" "docker-ce-cli=5:29.9.3-1~$release" "containerd.io=2.4.3-1~$release" "docker-compose-plugin=5.8.1-1~$release"
+    systemctl enable --now docker
+  fi
+  docker info >/dev/null
+  if ! command -v xz >/dev/null; then apt-get update; apt-get install -y xz-utils; fi
+  umask 077
+  mkdir "$dir"
+  rollback() {
+    if [ -x "$dir/uninstall" ]; then "$dir/uninstall"; else rm -rf "$dir"; fi
+  }
+  trap rollback EXIT
+  trap 'exit 1' INT TERM HUP
+  cd "$dir"
+  echo "$id" >id
+  cat >uninstall <<'REMOVE'
+#!/bin/sh
+set -eu
+cd /opt/innkeep
+id=$(cat id)
+echo "$id" | grep -Eq '^[0-9a-f]{32}$'
+rm -f /home/innkeep/disconnect
+for unit in innkeep-tunnel innkeep; do
+  path=/etc/systemd/system/$unit.service
+  if [ -f "$path" ] && grep -qx "# innkeep $id" "$path"; then
+    systemctl disable --now "$unit.service"
+    rm -f "$path"
+  fi
+done
+systemctl daemon-reload
+network=ik$id
+if [ "$(docker network inspect "$network" --format '{{index .Labels "tech.innkeep.owner"}}' 2>/dev/null || true)" = "$id" ]; then
+  docker network rm "$network"
+fi
+if getent passwd innkeep | grep -q ":Innkeep-$id:/home/innkeep:"; then userdel -r innkeep; fi
+cd /
+rm -rf /opt/innkeep
+REMOVE
+  chmod 700 uninstall
+  curl -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz -o node.tar.xz
+  curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64 -o cloudflared
+  sha256sum -c - <<'SUMS'
+e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  node.tar.xz
+758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  cloudflared
+SUMS
+  tar -xJf node.tar.xz --strip-components=2 node-v24.24.0-linux-x64/bin/node
+  rm node.tar.xz
+  cat >main.mjs <<'CONNECTOR'
+@@SOURCE@@
+CONNECTOR
+  echo '@@DIGEST@@  main.mjs' | sha256sum -c -
+  chmod 755 node cloudflared
+  chmod 644 main.mjs
+  useradd --system -m -U -G docker -s /usr/sbin/nologin -c "Innkeep-$id" innkeep
+  docker network create --label "tech.innkeep.owner=$id" "ik$id" >/dev/null
+  key=$(openssl rand -hex 32)
+  printf %s "$key" | sha256sum | cut -d' ' -f1 >hash
+  openssl rand -hex 32 >metrics
+  api=https://innkeep.tech/connect
+  printf '{"code":"%s","key":"%s","metrics":"%s"}' "$1" "$key" "$(cat metrics)" |
+    curl -fsS --max-time 90 -H 'Content-Type: application/json' --data-binary @- "$api/redeem" -o tunnel || fail "Connection refused. Get a new command in Innkeep."
+  chgrp innkeep . id hash metrics
+  chmod 750 .
+  chmod 640 id hash metrics
+  cat >/etc/systemd/system/innkeep.service <<UNIT
+# innkeep $id
+[Unit]
+Description=Innkeep connector
+After=network.target
+[Service]
+User=innkeep
+WorkingDirectory=/home/innkeep
+ExecStart=/opt/innkeep/node /opt/innkeep/main.mjs
+ExecStopPost=+/bin/sh -c 'if test -f /home/innkeep/disconnect; then systemd-run --no-block /opt/innkeep/uninstall; fi'
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+UNIT
+  cat >/etc/systemd/system/innkeep-tunnel.service <<UNIT
+# innkeep $id
+[Unit]
+Description=Innkeep tunnel
+After=network.target
+[Service]
+ExecStart=/opt/innkeep/cloudflared tunnel --no-autoupdate --protocol http2 run --token-file /opt/innkeep/tunnel
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now innkeep.service innkeep-tunnel.service
+  attempt=0
+  until printf '{"id":"%s","key":"%s"}' "$id" "$key" |
+    curl -fs --max-time 10 -H 'Content-Type: application/json' --data-binary @- "$api/finish" >/dev/null; do
+    attempt=$((attempt+1))
+    [ "$attempt" -lt 20 ] || fail "Innkeep could not reach this server."
+    sleep 3
+  done
+  trap - EXIT
+  echo "Server connected."
+}
+install_innkeep "$@"

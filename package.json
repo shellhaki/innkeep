@@ -14,7 +14,7 @@
     "build": "bun run collector:build && wrangler deploy --dry-run --config apps/api/proof/wrangler.jsonc --outdir dist && wrangler deploy --dry-run --config apps/api/wrangler.jsonc --outdir dist && bun run --cwd apps/web build",
     "db:migrate": "bun run packages/db/src/migrate.ts",
     "proof:dev": "wrangler dev --local --config apps/api/proof/wrangler.jsonc",
-    "collector:build": "bun build apps/collector/src/main.ts --target=node --outfile apps/api/generated/collector.txt",
+    "collector:build": "bun build apps/collector/src/main.ts --target=node --outfile apps/api/generated/collector.txt && bun build apps/connector/main.ts --target=node --outfile apps/api/generated/connector.txt",
     "dev:web": "bun run --cwd apps/web dev"
   },
   "devDependencies": {
