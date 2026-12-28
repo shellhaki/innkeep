@@ -1,6 +1,7 @@
 import { catalog, type ServiceKind } from "./catalog"
 
-const relayImage = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+const relayImage =
+  "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
 
 // Boxd replaces the Host header, so the relay restores the public one.
 // An owner-only app is reached with the user's Boxd key in Authorization. The relay removes that key and
@@ -65,16 +66,20 @@ services:
 ${sites ? siteRoute(sites) : ""}        route {
 ${owner ? ownHeader : ""}          request_header -X-Innkeep-Authorization
 ${Object.entries(catalog[kind].relay ?? {})
-  .map(([path, to]) => `          handle_path ${path}/* {
+  .map(
+    ([path, to]) => `          handle_path ${path}/* {
             ${forward(to)}
           }
-`)
+`,
+  )
   .join("")}${Object.entries(paths)
-  .map(([path, to]) => `          handle ${path}* {
+      .map(
+        ([path, to]) => `          handle ${path}* {
             ${forward(to)}
           }
-`)
-  .join("")}          handle {
+`,
+      )
+      .join("")}          handle {
             ${forward(kind + ":" + inside)}
           }
         }
@@ -83,20 +88,30 @@ ${Object.entries(catalog[kind].relay ?? {})
   )
 }
 
-export function slotInfo(slot: number) {
+export function slotInfo(slot: number, home = "/home/boxd") {
   if (!Number.isSafeInteger(slot) || slot < 1 || slot > 9999) throw new Error("Invalid service slot")
   const project = "ikapp" + slot
-  return { project, dir: "/home/boxd/innkeep/" + project, port: 10000 + slot }
+  return { project, dir: home + "/innkeep/" + project, port: 10000 + slot }
 }
 
-export function scopedCompose(kind: ServiceKind, slot: number, compose: string) {
+export function scopedCompose(kind: ServiceKind, slot: number, compose: string, namespace?: string) {
   const { project, port } = slotInfo(slot)
   const inside = catalog[kind].port
   const mapping = '"' + inside + ":" + inside + '"'
   if (!compose.startsWith("name: innkeep\n") || !compose.includes(mapping))
     throw new Error("Unexpected service template")
   const named = compose.replace("name: innkeep", "name: " + project)
-  return catalog[kind].relay
+  const result = catalog[kind].relay
     ? relayed(kind, inside, port, named)
     : named.replace(mapping, '"' + port + ":" + inside + '"')
+  if (!namespace) return result
+  if (!/^ik[a-f0-9]{32}$/.test(namespace) || catalog[kind].wholeMachine) throw Error("Unsupported app")
+  // Fail closed if a future template adds another publication or long syntax.
+  const ports = result.match(/^ +ports:.*$/gm)
+  const mapped = `    ports:\n      - "${port}:`
+  if (ports?.length !== 1 || !result.includes(mapped) || /^      - "\d+:\d+"\n      -/m.test(result))
+    throw Error("Unexpected ports")
+  return result
+    .replace("name: " + project, "name: " + namespace + "-" + project)
+    .replace(mapped, `    ports:\n      - "127.0.0.1:${port}:`)
 }

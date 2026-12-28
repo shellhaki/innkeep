@@ -4,12 +4,16 @@ import { catalog, type ServiceKind } from "./catalog"
 // kind as an alias, which is ambiguous when two projects run the same image.
 export const ensureNetwork =
   "docker network inspect innkeep >/dev/null 2>&1 || docker network create innkeep >/dev/null"
-export function join(kind: ServiceKind) {
+export function sharedNetwork(namespace?:string) {
+  if (!namespace) return ensureNetwork
+  return `test "$(docker network inspect ${namespace} --format '{{index .Labels "tech.innkeep.owner"}}')" = "${namespace.slice(2)}"`
+}
+export function join(kind: ServiceKind, network = "innkeep") {
   return `if test -s alias; then
   web=$(docker compose ps -q ${kind})
   test -n "$web"
-  if ! docker inspect -f '{{if index .NetworkSettings.Networks "innkeep"}}joined{{end}}' "$web" | grep -qx joined; then
-    docker network connect --alias "$(cat alias)" innkeep "$web"
+  if ! docker inspect -f '{{if index .NetworkSettings.Networks "${network}"}}joined{{end}}' "$web" | grep -qx joined; then
+    docker network connect --alias "$(cat alias)" ${network} "$web"
   fi
 fi`
 }
@@ -45,14 +49,14 @@ mv .env.next .env
 ${install ? "touch initialized" : ""}`
 }
 
-export function up(kind: ServiceKind) {
+export function up(kind: ServiceKind, namespace?:string) {
   return `set -e
 ${environmentScript(kind, true)}
-${ensureNetwork}
+${sharedNetwork(namespace)}
 ${catalog[kind].prepare}
 docker compose up -d
 ${catalog[kind].initialize}
-${join(kind)}`
+${join(kind,namespace)}`
 }
 
 export function offlineCompose(app: ServiceKind) {
@@ -64,12 +68,12 @@ export function offlineCompose(app: ServiceKind) {
 }
 
 // Check the account both before and after a template closes registration.
-export function setupCommand(kind: ServiceKind) {
+export function setupCommand(kind: ServiceKind, namespace?:string) {
   const { probe, finalize } = catalog[kind]
   if (!finalize) return probe
   return `set -e
 ${probe}
 ${finalize}
-${join(kind)}
+${join(kind,namespace)}
 ${probe}`
 }

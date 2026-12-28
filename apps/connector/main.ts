@@ -25,6 +25,7 @@ function upstream(req: IncomingMessage) {
   const port = headers["x-innkeep-port"]
   if (typeof port !== "string" || !/^1\d{4}$/.test(port) || Number(port) <= 10000) return
   const auth = headers["x-innkeep-authorization"]
+  delete headers["x-innkeep-control"]
   delete headers.authorization
   delete headers["x-innkeep-authorization"]
   delete headers["x-innkeep-port"]
@@ -99,6 +100,7 @@ const server = createServer((req, res) => {
     req.on("aborted", () => proxy.destroy()).pipe(proxy)
     return
   }
+  if (req.headers["x-innkeep-control"] !== "1") return res.writeHead(403).end()
   void control(req).then(
     (result) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(result)),
     () => res.writeHead(400).end(),

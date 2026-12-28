@@ -7,6 +7,7 @@ import {
 } from "@boxd-sh/sdk/web"
 
 export const failures = {
+  server: "Check the server connection and Docker, then retry.",
   quota: "Your Boxd plan doesn’t allow this size.",
   memory: "This size has too little memory. Stop a service or choose a larger size.",
   recovery: "The size changed, but a service didn’t recover. Check its logs and retry.",
