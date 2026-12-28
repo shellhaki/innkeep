@@ -12,7 +12,9 @@ Innkeep is an open-source control plane for self-hosted machines and services. A
 
 **Version 1 scope:** connect Boxd, list machines, create a service, live metrics, safe upgrade. The workspace supports n8n, Uptime Kuma, Memos, Gitea and Umami. Only the original three support safe upgrades.
 
-**Not in version 1:** VPS machines, adopting existing services, teams, Postgres as a service, a public SDK or a CLI. Don't build or scaffold these.
+**Your own server:** Users may connect an x86-64 Ubuntu or Debian server by pasting one command. Follow [the server guide](docs/own-machine.md). Keep every app port on loopback. Never delete the server, adopt unrelated Docker resources or offer whole-machine apps, agents, resize, sleep or safe upgrades on it.
+
+**Not in version 1:** adopting existing services, teams, Postgres as a service, a public SDK or a CLI. Don't build or scaffold these.
 
 ## Stack
 
@@ -135,6 +137,7 @@ We hold keys that can create and destroy other people's machines.
 - Wrap the encrypted Boxd key again with `seal` from `@envilabs/crypto` (X25519 with ML-KEM-768), under a separate key. The library is 0.1 and unaudited, so never remove the AES layer or change its pinned version without checking the format.
 - The master keys are Worker secrets in `apps/api`. Never put them in Neon, the repository or `apps/web`.
 - Never log or return a key, token or secret, including inside error messages.
+  - Only POST /api/connect may issue an enrollment code to its signed-in owner. Only successful direct redemption may deliver the per-tunnel token to the installer. Neither goes into logs, caches or workflow state.
   - The sole password exception is POST /api/credentials. Return only the declared initial admin password to the signed-in owner on explicit request with exact Origin and no-store. Read it directly from the running slot, never through a workflow, log or database.
 - Every query on user data filters by user id. Every new route needs a test proving another user is refused.
 - Validate all input with Zod.
@@ -210,4 +213,4 @@ Work on one phase at a time, and don't start the next until its check passes.
 - Keep the apex dashboard separate from service hosts. Only the private API resolves hostnames and handles setup credentials. Never forward setup cookies, log tickets or follow upstream redirects with credentials.
 - A free address may be displayed behind the owner gate. Keep the default proxy private on port 65534. Only an exact named service slot with verified setup may become public. Keep other routes and all rehearsal forks private. Verify setup probes against pinned images before changing versions. Kuma database setup does not establish an administrator.
 - Reserve custom names transactionally, including pending names. Verify the service-specific DNS target and certificate before routing. Remove managed hostnames on teardown. Send validated origins as file contents only. Reconcile the Compose project through Runner when the primary address changes.
-- Follow the [deployment checklist](README.md#public-service-addresses). Free addresses work without the optional API-only zone and certificate management secrets.
+- Follow the [deployment checklist](docs/deploy.md#public-service-addresses). Free addresses work without the optional API-only zone and certificate management secrets.

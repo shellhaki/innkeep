@@ -8,6 +8,7 @@ import { Icon } from "./icons"
 import { Select } from "./select"
 import {
   catalog,
+  availableApps,
   kinds,
   policy,
   regions,
@@ -62,7 +63,7 @@ export function Dialog({
 
 const rule = "Use 2 to 32 lowercase letters, numbers or hyphens. Start and end with a letter or number."
 
-function NameField({
+export function NameField({
   label,
   value,
   change,
@@ -106,7 +107,7 @@ function NameField({
 }
 
 /** Validates the name on submit and returns focus to it when it needs a change. */
-function useNamed(taken: boolean, name: string) {
+export function useNamed(taken: boolean, name: string) {
   const [checked, setChecked] = useState(false)
   const task = useTask()
   function submit(e: FormEvent<HTMLFormElement>, save: () => Promise<Outcome> | Outcome) {
@@ -248,7 +249,7 @@ function Installer({
   close,
   save,
 }: InstallerProps & { cards: Picker }) {
-  const ordered = [...kinds].sort((a,b) => cards[a].category.localeCompare(cards[b].category))
+  const ordered = availableApps(machine).sort((a, b) => cards[a].category.localeCompare(cards[b].category))
   function suggest(kind: Kind) {
     let name: string = kind
     for (let i = 2; names.includes(name); i++) name = `${kind}-${i}`
@@ -267,7 +268,7 @@ function Installer({
   })
   const selected = results.includes(kind)
   const app = catalog[kind]
-  const small = app.minimum > machine.vcpu * 4096
+  const small = app.minimum > (machine.memory ?? machine.vcpu * 4096)
   const alone = sharing(kind, machine, services)
   const blocked = small || !!alone
   const taken = names.includes(name)
@@ -299,11 +300,11 @@ function Installer({
             value={category}
             change={filter}
             options={[
-              { value: "", label: "All categories", hint: String(kinds.length) },
-              ...[...new Set(kinds.map((k) => cards[k].category))].sort().map((c) => ({
+              { value: "", label: "All categories", hint: String(ordered.length) },
+              ...[...new Set(ordered.map((k) => cards[k].category))].sort().map((c) => ({
                 value: c,
                 label: c,
-                hint: String(kinds.filter((k) => cards[k].category === c).length),
+                hint: String(ordered.filter((k) => cards[k].category === c).length),
               })),
             ]}
           />
@@ -333,12 +334,13 @@ function Installer({
           ) : small ? (
             <p role="status">
               {app.title} needs at least {app.minimum / 1024} GiB.{" "}
-              <a href={`/machines/${machine.name}/settings`}>Change size</a>
+              {!machine.memory && <a href={`/machines/${machine.name}/settings`}>Change size</a>}
             </p>
           ) : (
             <>
               <small>
-                {app.title} {app.version} · {policy(kind)}
+                {app.title} {app.version}
+                {!machine.memory && " · " + policy(kind)}
               </small>
               {cards[kind].untested && (
                 <p className="hint">Not tested on Innkeep yet. It stays private: only you can open it.</p>
@@ -440,6 +442,13 @@ function copy(ask: Confirmable): { title: string; text: string; button: string; 
         button: ask.kind === "reset" ? "Restore examples" : "Clear everything",
       }
     case "remove-machine":
+      if (ask.machine.memory)
+        return {
+          title: `Disconnect ${ask.machine.name}`,
+          text: "Your server keeps running. If it’s offline, run sudo /opt/innkeep/uninstall on the server to remove the connector.",
+          button: "Disconnect",
+          type: ask.machine.name,
+        }
       return {
         title: `Delete ${ask.machine.name}`,
         text: "The machine and its disk are deleted permanently.",

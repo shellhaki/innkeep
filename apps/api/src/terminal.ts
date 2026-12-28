@@ -21,7 +21,7 @@ async function ticket(env: Bindings, user: string, input: z.infer<typeof params>
     const hosts = db.hosts(user)
     const host = (await hosts.list()).find((h) => h.name === input.machine)
     const agent = host?.agents?.find((a) => a.kind === input.agent)
-    if (!host?.remote || agent?.phase !== "Running") return
+    if (host?.memory || !host?.remote || agent?.phase !== "Running") return
     const hash = await digest([token, host.id, input.agent, input.action, input.session].join(" "))
     if (!(await hosts.ticket(hash, host.revision, spend))) return
     const key = await db.read(user)
@@ -68,7 +68,7 @@ browser.get("/agent-logs/:machine/:agent", async (c) => {
     key: await db.read(user),
     host: (await db.hosts(user).list()).find((h) => h.name === c.req.param("machine")),
   }))().finally(db.close)
-  if (!key || !host?.remote || !host.agents?.some((a) => a.kind === kind.data)) return c.body(null, 404)
+  if (host?.memory || !key || !host?.remote || !host.agents?.some((a) => a.kind === kind.data)) return c.body(null, 404)
   const logs = await agentDriver(await openKey(c.env, user, key), host.id, host.remote, kind.data)
     .logs()
     .catch(() => null)

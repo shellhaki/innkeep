@@ -368,3 +368,60 @@ it("checks private names, minimum size and upgrade eligibility before reserving 
   expect(reserve(host, { ...target, action: "rehearse", service: "analytics" })).toBe(false)
   release.minimum = minimum
 })
+
+it.skipIf(!url)("disconnects an unreachable empty server without deleting any machine", async () => {
+  const db = await connect(url!)
+  const email = crypto.randomUUID() + "@example.test"
+  const id = crypto.randomUUID()
+  const token = crypto.randomUUID()
+  const config = {
+    DB: { connectionString: url! },
+    KEYRING: JSON.stringify({ active: 1, keys: { 1: btoa("a".repeat(32)) } }),
+    QUANTUM_KEYRING: JSON.stringify({ active: 1, keys: { 1: btoa("q".repeat(32)) } }),
+    CF_ACCOUNT_ID: "test",
+    CF_API_TOKEN: "test",
+    CF_ZONE_ID: "test",
+    METRICS: { getByName: () => ({ fetch: async () => new Response() }) },
+    RUNNER: {
+      getByName: () => new Runner({} as DurableObjectState, config as unknown as import("./index").Bindings),
+    },
+  }
+  const destroy = vi.fn()
+  vi.mocked(serviceDriver).mockReturnValue({ destroy } as unknown as ReturnType<typeof serviceDriver>)
+  const requests = vi.fn(async (target: string) => {
+    if (target.endsWith("/disconnect")) throw Error("offline")
+    if (target.includes("/cfd_tunnel?") || target.includes("/dns_records?")) return Response.json({ success: true, result: [] })
+    throw Error()
+  })
+  vi.stubGlobal("fetch", requests)
+  try {
+    await db.auth.issue(email, "test", token)
+    await db.auth.verify(email, "test", token)
+    const user = (await db.auth.session(token))!.id
+    const hosts = db.hosts(user)
+    await db.connectors.issue(user, id, "studio", token)
+    await db.connectors.redeem(user, id, token, await seal(config, user + ":" + id, "fake"))
+    expect(await db.connectors.finish(user, id, 3, 2048)).toBe(true)
+    const h = (await hosts.list())[0]!,
+      revision = h.revision
+    expect(reserve(h, { action: "delete", machine: h.name, revision, confirm: "other" })).toBe(false)
+    expect(reserve(h, { action: "delete", machine: h.name, revision, confirm: h.name })).toBe(true)
+    await hosts.write(h, revision)
+    const step = {
+      async do(_name: string, ...args: unknown[]) {
+        return (args.at(-1) as () => Promise<unknown>)()
+      },
+    } as unknown as WorkflowStep
+    await new ManageHost({} as ExecutionContext, config as unknown as import("./index").Bindings).run(
+      { payload: { user, id, revision: h.revision } } as WorkflowEvent<Operation>,
+      step,
+    )
+    expect(await hosts.list()).toEqual([])
+    expect(await db.connectors.key(user, id)).toBeUndefined()
+    expect((await hosts.events()).some((e) => e.text.includes("sudo /opt/innkeep/uninstall"))).toBe(true)
+    expect(destroy).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+    await db.close()
+  }
+})

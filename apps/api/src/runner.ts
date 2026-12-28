@@ -2,7 +2,9 @@ import { configured } from "./setup"
 import { DurableObject } from "cloudflare:workers"
 import { connect } from "@innkeep/db"
 import {
-  classify, agentDriver,
+  classify,
+  agentDriver,
+  tunnelFetch,
   scopedCompose,
   serviceDriver,
   terminal,
@@ -12,7 +14,8 @@ import {
 } from "@innkeep/drivers"
 import { fits, privateName, type Operation } from "./hosts"
 import type { Bindings } from "./index"
-import { openKey } from "./keys"
+import { machineKey, slots } from "./machine"
+import { manageTunnel } from "./tunnel"
 import { templates } from "./templates"
 import { upgradeTasks, type UpgradeTask } from "./upgrade-plan"
 import collector from "../generated/collector.txt"
@@ -61,14 +64,14 @@ export class Runner extends DurableObject<Bindings> {
       if (!host || !app || catalog[app.kind].access === "owner" || app.published || app.phase === "Stopped" || host.job?.action === "remove")
         return "stop"
       if (host.job) return "wait"
-      const key = await db.read(user)
-      if (key) {
-        const apiKey = await openKey(this.env, user, key)
+      const apiKey = await machineKey(db, this.env, user, host)
+      if (apiKey) {
         const rule = catalog[app.kind].setup
         const ready =
           rule === "machine"
-            ? host.remote && (await serviceDriver(apiKey, id, app.kind).configured(host.remote, app.slot))
-            : await configured(app, apiKey)
+            ? host.remote &&
+              (await serviceDriver(apiKey, id, app.kind, [], slots(host)).configured(host.remote, app.slot))
+            : await configured(app, apiKey, host.memory ? id : undefined)
         if (ready) return "ready"
       }
     } catch {
@@ -90,22 +93,28 @@ export class Runner extends DurableObject<Bindings> {
 
   private async attempt({ user, id, revision }: Operation, task: HostTask | UpgradeTask) {
     const db = await connect(this.env.DB.connectionString)
-    const { host, key } = await (async () => ({
-      host: (await db.hosts(user).list()).find((h) => h.id === id && h.revision === revision),
-      key: await db.read(user),
-    }))().finally(db.close)
-    if (!host?.job || !key) throw new Error("Inactive operation")
+    const { host, apiKey } = await (async () => {
+      const host = (await db.hosts(user).list()).find((h) => h.id === id && h.revision === revision)
+      return { host, apiKey: host && (await machineKey(db, this.env, user, host)) }
+    })().finally(db.close)
+    if (!host?.job || !apiKey) throw new Error("Inactive operation")
+    if (host.memory && ["create", "agent", "resize", "rehearse"].includes(host.job.action))
+      throw Error("Unsupported operation")
     const { remote, job } = host
     const slot = task.startsWith("check slot ") ? Number(task.slice(11)) : undefined
     const app = host.services.find((s) => (slot ? s.slot === slot : s.name === job.service))
-    const apiKey = await openKey(this.env, user, key)
     const driver = serviceDriver(
       apiKey,
       id,
       app?.kind,
       host.services
-        .filter((s) => catalog[s.kind].access !== "owner" && (s.published || (job.action === "publish" && s.name === job.service)))
+        .filter(
+          (s) =>
+            catalog[s.kind].access !== "owner" &&
+            (s.published || (job.action === "publish" && s.name === job.service)),
+        )
         .map((s) => s.slot),
+      slots(host),
     )
     const machine = () => {
       if (!remote) throw new Error("Service machine missing")
@@ -158,7 +167,15 @@ export class Runner extends DurableObject<Bindings> {
       idle: () => driver.policy(machine(), false),
       "delete empty host": async () => {
         if (host.services.length || host.agents?.length) throw new Error("Occupied host")
-        await (remote ? driver.destroy(remote) : driver.cleanup())
+        if (host.memory) {
+          const reply = await tunnelFetch(id, apiKey, "/disconnect", {
+            method: "POST",
+            signal: AbortSignal.timeout(8000),
+          }).catch(() => null)
+          await manageTunnel(this.env, id, true)
+          return reply?.ok ? "requested" : "offline"
+        }
+        return remote ? driver.destroy(remote) : driver.cleanup()
       },
       "forget metrics": async () => {
         if (remote) await metrics("reset", { method: "DELETE" })
@@ -200,6 +217,7 @@ export class Runner extends DurableObject<Bindings> {
       value = "ok"
     } else if (Object.hasOwn(tasks, task)) value = await tasks[task as keyof typeof tasks]()
     else {
+      if (host.memory) throw Error("Upgrade unavailable")
       const { kind, slot } = service()
       const target = { serviceId: id, machineId: machine(), upgradeId: revision, slot, alias: privateName(service()) }
       value = await upgradeTasks[task as UpgradeTask](

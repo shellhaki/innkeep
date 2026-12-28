@@ -86,7 +86,7 @@ A failed rehearsal leaves the source version in place. A rolled_back result mean
 
 ## Development deployment
 
-Follow the [release instructions](../README.md#development-release). The API deploy script creates or validates the innkeep-api-dev Hyperdrive configuration using DATABASE_URL. It sets METRICS_ORIGIN to https://innkeep.tech and checks all four Worker secrets. The innkeep-dashboard-dev gateway uses a service binding to the API. The API has no public Worker URL.
+Follow the [release instructions](deploy.md#check-and-deploy). The API deploy script creates or validates the innkeep-api-dev Hyperdrive configuration using DATABASE_URL. It sets METRICS_ORIGIN to https://innkeep.tech and checks all four Worker secrets. The innkeep-dashboard-dev gateway uses a service binding to the API. The API has no public Worker URL.
 
 API deployment exit codes 1 through 4 indicate secret validation, Hyperdrive setup, deployment and binding verification failures respectively. Check existing resources before retrying. A failed deployment does not reverse database migrations.
 
@@ -98,10 +98,20 @@ These routes serve the multi-service workspace. The earlier signed single-servic
 - POST `/api/open` registers a browser-generated random UUID `ticket` with `machine` and `service` for the signed-in owner. A 204 permits one form POST of `ticket` to `https://<free>/.innkeep/open` from the apex within 30 seconds. The credentialed CORS exchange returns 204 and sets a 30-minute Secure, HttpOnly host-only cookie. Only hashes are stored. Reopen from the dashboard if setup times out.
 - During setup, the private API supplies the [Boxd member credential](https://docs.boxd.sh/guides/proxy-sign-in.md) only for validated Boxd origins. Boxd consumes the Authorization header during this window. An organization key cannot authorize setup. Other visitors receive 403. Opening the app starts a bounded workflow that checks n8n’s `/rest/settings` user management flag, Memos’ `/api/instance/profile` setup flag or Kuma’s Socket.IO `needSetup` acknowledgement. Those three checks require an explicit false. Gitea requires an active admin in the machine-local user list. Umami requires a completed password rotation and explicit rejection of the default login. The owner receives a retrieval command in `setupHint`. See [template setup](templates.md). The job updates ORIGIN, reconciles Compose and checks health before disabling auth on that named route. Subsequent requests forward application Authorization unchanged.
 - POST `/api/workspace` accepts `bind`, `check` and `unbind` as actions with machine, revision, service and lowercase domain. The service must be published and running. A 202 starts the job. Invalid input returns 400, another owner’s machine 404, stale revisions or reserved domains 409 and missing provider configuration 503. Up to ten names can be reserved per service. Pending names are unique too.
-- DNS must expose an exact CNAME to this service’s free hostname. Check now refreshes status through waiting for DNS, issuing certificate, active or problem. Cloudflare hostname and certificate must both be active. Removal deletes provider records before dropping the service. See [zone setup](../README.md#public-service-addresses).
+- DNS must expose an exact CNAME to this service’s free hostname. Check now refreshes status through waiting for DNS, issuing certificate, active or problem. Cloudflare hostname and certificate must both be active. Removal deletes provider records before dropping the service. See [zone setup](deploy.md#public-service-addresses).
 
 The gateway sends non-apex traffic through the private service binding. One indexed lookup joins the hostname to its owner and machine. Published traffic needs one streaming upstream fetch, including WebSocket upgrades. Redirects pass through unchanged. Assets and webhooks consume Worker requests too. Monitor the Free daily request budget before hosting busy applications.
 
 ### Machine size
 
 POST `/api/workspace` with `{"action":"resize","machine":"dev","revision":"<current UUID>","vcpu":2}`. Sizes 1, 2, 4 and 8 provide 4 GiB per vCPU. A 202 starts a job. Invalid sizes return 400, unknown or other users’ machines 404, stale or conflicting changes 409 and unsafe reductions 422. Reductions require room for the last 30 seconds’ most recent reading (or installed non-stopped catalog estimates) plus 512 MiB for Linux and Docker. Running machines restart, sleeping machines wake first and stopped machines take the new size on next start. Check the workspace for the confirmed size and any recovery failure.
+
+## Own servers
+
+POST `/api/connect` with the signed-in session, same Origin and `{"name":"studio"}`. The no-store response contains a single-use code scoped to that user and machine. Only its hash is saved. No Cloudflare resources exist at this point. The dashboard displays a command using GET `/connect.sh`, a public installer with no embedded credentials.
+
+The installer uses two cookie-free JSON POSTs. Browser-originated writes are rejected. POST `/connect/redeem` supplies the code, connector key and metrics token. Atomic redemption expires after 15 minutes. The response is the individual tunnel token. POST `/connect/finish` supplies the machine id and connector key. A successful hardware probe activates the machine and returns 204. A retry is safe if the response was lost. Failed connections expire after ten minutes and are cleaned up on a five-minute schedule.
+
+GET `/api/workspace` keeps `connected` specific to Boxd. Own machines include `memory` in MiB and a remote id beginning with `own-`. Inventory checks each connector and returns `running` or `offline`. The existing workspace delete action disconnects an empty server after exact name confirmation. It never requests provider deletion. Activity records the local uninstall command when the server was unreachable.
+
+Migration 012 adds server ownership and a separate connector table. Install the API and gateway together after migration and token setup. See [server requirements and recovery](own-machine.md).

@@ -20,13 +20,13 @@ export function MemoryNotice({ machine, services, adding }: {
 }) {
   const { samples, state } = useFeed(machine.remote)
   const used = state === "live" ? samples.at(-1)!.memoryBytes / 1048576 : undefined
-  const left = memoryWarning(machine.vcpu, services, used, adding)
+  const left = memoryWarning(machine.memory ? machine.memory / 4096 : machine.vcpu, services, used, adding)
   if (left === undefined) return null
   return (
     <p className="memory" role="status">
       {adding ? "After installation, expect " : "Memory is running low. You have "}
       {left ? `about ${left} MiB` : "no memory"} left.{" "}
-      <a href={`/machines/${machine.name}/settings`}>Change machine size</a>
+      {!machine.memory && <a href={`/machines/${machine.name}/settings`}>Change machine size</a>}
     </p>
   )
 }
@@ -164,7 +164,7 @@ export function Display({
 }) {
   const usage = useUsage(services, machine.remote)
   const { text, wait } = useAbsence(machine, services)
-  const capacity = machine.vcpu * 4096
+  const capacity = machine.memory ?? machine.vcpu * 4096
   const job = machine.job?.action === "create" && !machine.job.failed && progress(machine, services, activity)
   if (job)
     return (
@@ -174,7 +174,7 @@ export function Display({
         <Steps {...job} />
       </div>
     )
-  if (!usage)
+  if (!usage || machine.status === "offline")
     return (
       <div className={wait ? "display boot" : "display quiet"}>
         {wait && <Scan />}
@@ -193,7 +193,7 @@ export function Display({
         <div>
           <dt>Memory</dt>
           <dd>
-            {memory} MB <small>/ {machine.vcpu * 4} GiB</small>
+            {memory} MB <small>/ {+(capacity / 1024).toFixed(1)} GiB</small>
             <meter aria-label="Memory in use" min={0} max={capacity} value={memory} />
           </dd>
         </div>
@@ -226,7 +226,7 @@ export function Charts({ services, machine }: { services: Service[]; machine: Ma
   const { vcpu, remote } = machine
   const usage = useUsage(services, remote)
   const { text, wait } = useAbsence(machine, services)
-  if (!usage)
+  if (!usage || machine.status === "offline")
     return (
       <div className="charts" role="status">
         {["CPU", "Memory"].map((label) => (
@@ -249,7 +249,7 @@ export function Charts({ services, machine }: { services: Service[]; machine: Ma
         const unit = memory ? " MB" : "%"
         // A lone service would be a flat line against the whole machine, so scale memory to the data.
         const max = memory
-          ? Math.min(vcpu * 4096, 2 ** Math.ceil(Math.log2(Math.max(1, ...data) * 1.1)))
+          ? Math.min(machine.memory ?? vcpu * 4096, 2 ** Math.ceil(Math.log2(Math.max(1, ...data) * 1.1)))
           : 100
         const last = data.length - 1
         const at = Math.min(cursor ?? last, last)
@@ -263,7 +263,9 @@ export function Charts({ services, machine }: { services: Service[]; machine: Ma
             <strong>
               {data[at]}
               {unit}
-              {memory && <small> of {vcpu * 4} GiB</small>}
+              {memory && (
+                <small> of {machine.memory ? +(machine.memory / 1024).toFixed(1) : vcpu * 4} GiB</small>
+              )}
             </strong>
             <div className="plot" onPointerLeave={() => setCursor(undefined)}>
               <span>

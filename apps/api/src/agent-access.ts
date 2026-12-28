@@ -52,7 +52,7 @@ export const agentInput=z.strictObject({
 })
 export async function reserveAgent(h:Host,input:z.infer<typeof agentInput>){
   const {agent,op,confirm,add,remove}=input
-  if(!h.remote || h.name!==input.machine || h.revision!==input.revision) return false
+  if(h.memory || !h.remote || h.name!==input.machine || h.revision!==input.revision) return false
   if(h.job && !(h.job.failed && (h.job.action==="resize" ||
     (h.job.agent===agent && op==="remove" && h.job.op!=="keys")))) return false
   const list=h.agents??=[]

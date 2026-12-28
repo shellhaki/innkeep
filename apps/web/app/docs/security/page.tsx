@@ -12,7 +12,7 @@ export default function Doc() {
           ["Email address", "Plain text in Postgres. It is your account."],
           ["Sign-in codes and sessions", "Only a hash. Codes last ten minutes and allow five tries. Sessions last seven days."],
           ["Boxd API key", "Encrypted twice, as described below."],
-          ["Your own server's sign-in", "Never stored. See your own server."],
+          ["Key for your own server", "Made on that server and encrypted the same way as the Boxd key. Your root password and SSH keys are never asked for."],
           ["App passwords", "Not stored. They are made on your machine and stay there."],
           ["App data and agent sign-ins", "Not stored. They live on your machine."],
           ["Terminal text", "Passed through. Never logged or stored."],

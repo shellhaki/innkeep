@@ -6,6 +6,7 @@ type Gateway = {
 const routes = new Set([
   "GET /inventory",
   "POST /code",
+  "POST /connect",
   "POST /open",
   "POST /credentials",
   "POST /verify",
@@ -39,6 +40,7 @@ export default {
     const url = new URL(request.url)
     const { pathname, origin } = url
     if (url.hostname === "docs.innkeep.tech") return docs(request, env)
+    if (/^ik[a-f0-9]{32}\.innkeep\.tech\.?$/.test(url.hostname)) return deny(404)
     if (url.hostname !== "innkeep.tech") {
       // The API trusts bare internal names, so only public DNS names may reach it from here.
       if (!/\.[a-z]{2,63}$/.test(url.hostname)) return deny(404)
@@ -46,6 +48,20 @@ export default {
     }
     const method = request.method
     if (/^\/docs(\/|$)/.test(pathname)) return Response.redirect("https://docs.innkeep.tech" + (pathname.slice(5) || "/"), 308)
+    if (method === "GET" && pathname === "/connect.sh") return env.API.fetch("https://internal/connect.sh")
+    if (method === "POST" && ["/connect/redeem", "/connect/finish"].includes(pathname)) {
+      if (
+        request.headers.has("Cookie") ||
+        request.headers.has("Origin") ||
+        request.headers.get("Content-Type") !== "application/json"
+      )
+        return deny(403)
+      return env.API.fetch("https://internal" + pathname, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: request.body,
+      })
+    }
     if (/^\/metrics\/[a-zA-Z0-9_-]{1,128}\/samples$/.test(pathname) && method === "POST") {
       return env.API.fetch("https://internal" + pathname, {
         method,
@@ -96,7 +112,9 @@ export default {
     const upgrade = request.headers.get("Upgrade")?.toLowerCase() === "websocket"
     // The origin check above covers every POST and every upgrade.
     if (terminal && (method === "POST" || (method === "GET" && upgrade))) {
-      const copied = upgrade ? ["Cookie", "Upgrade", "Sec-WebSocket-Protocol"] : ["Cookie", "X-Innkeep-Ticket"]
+      const copied = upgrade
+        ? ["Cookie", "Upgrade", "Sec-WebSocket-Protocol"]
+        : ["Cookie", "X-Innkeep-Ticket"]
       return env.API.fetch("https://internal/browser" + path, {
         method,
         headers: copied.map((name): [string, string] => [name, request.headers.get(name) ?? ""]),

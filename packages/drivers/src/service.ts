@@ -1,10 +1,11 @@
-import { ensureNetwork, environmentScript, join, setupCommand, up } from "./project"
-import { slotInfo, scopedCompose } from "./slot"
+import { sharedNetwork, environmentScript, join, setupCommand, up } from "./project"
+import { connector, tunnelOrigin } from "./connector"
+import { slotInfo as boxdSlot, scopedCompose } from "./slot"
 import { catalog, type ServiceKind } from "./catalog"
 import { plainEmail } from "../../shared/names"
 import { Boxd } from "@boxd-sh/sdk/web"
 
-const launch = `cd /home/boxd/innkeep && (
+const launch = (home: string) => `cd ${home}/innkeep && (
   flock -n 9 || exit 0
   docker compose up -d > launch.log 2>&1
   echo $? > result
@@ -29,7 +30,7 @@ export function safeRoute(
     !r.auth &&
     r.authSetting === "off" &&
     r.machineId === id &&
-    slots.some((n) => slotInfo(n).project === r.name && slotInfo(n).port === r.port)
+    slots.some((n) => boxdSlot(n).project === r.name && boxdSlot(n).port === r.port)
   )
 }
 function environment(host: string) {
@@ -43,9 +44,15 @@ export function serviceDriver(
   serviceId: string,
   app: ServiceKind = "n8n",
   publicSlots: number[] = [],
+  serverSlots?: number[],
 ) {
   const { port, path, ready, keepAwake } = catalog[app]
-  const { machines, orgs } = new Boxd({ apiKey })
+  if (serverSlots && catalog[app].wholeMachine) throw Error("Dedicated machine required")
+  const boxd = serverSlots ? undefined : new Boxd({ apiKey })
+  const machines = boxd?.machines ?? connector(serviceId, apiKey, serverSlots!)
+  const home = serverSlots ? "/home/innkeep" : "/home/boxd"
+  const slotInfo = (slot: number) => boxdSlot(slot, home)
+  const namespace = serverSlots ? "ik" + serviceId.replaceAll("-", "") : undefined
   const name = "ik-" + serviceId.replaceAll("-", "").slice(0, 16)
 
   async function find() {
@@ -96,7 +103,9 @@ export function serviceDriver(
       !route ||
       route.port !== port ||
       route.machineId !== id ||
-      !/^[-a-z0-9.]+\.boxd\.sh$/.test(route.domain)
+      (serverSlots
+        ? "https://" + route.domain !== tunnelOrigin(serviceId)
+        : !/^[-a-z0-9.]+\.boxd\.sh$/.test(route.domain))
     )
       throw new Error("Missing private proxy")
     return "https://" + route.domain
@@ -156,6 +165,7 @@ exit 0`,
       return { state: "ready", text: stdout }
     },
     async policy(id: string, always: boolean) {
+      if (serverSlots) return
       await owned(id)
       if (!always) await machines.setIdleIgnoreOutbound(id, true)
       await machines.setAutoHibernateTimeout(id, always ? 0 : 900)
@@ -180,9 +190,13 @@ exit 0`,
       if (!probe) return false
       const machine = await owned(id)
       if (machine.status !== "running") return false
-      return (await machines.exec(id, { command: `cd ${slotInfo(slot).dir} && (
-${setupCommand(app)}
-)` })).success
+      return (
+        await machines.exec(id, {
+          command: `cd ${slotInfo(slot).dir} && (
+${setupCommand(app, namespace)}
+)`,
+        })
+      ).success
     },
     async address(id: string, slot: number, host: string) {
       await owned(id)
@@ -195,16 +209,23 @@ ${setupCommand(app)}
             command: `set -e
 cd ${dir}
 ${environmentScript(app)}
-if test -s alias; then ${ensureNetwork}; fi
+if test -s alias; then ${sharedNetwork(namespace)}; fi
 ${catalog[app].prepare}
 docker compose up -d
-${join(app)}`,
+${join(app, namespace)}`,
           })
         ).success
       )
         throw new Error("Address update failed")
     },
-    async install(id: string, slot: number, compose: string, host?: string, alias: string = app, owner?: string) {
+    async install(
+      id: string,
+      slot: number,
+      compose: string,
+      host?: string,
+      alias: string = app,
+      owner?: string,
+    ) {
       const { dir, project, port } = slotInfo(slot)
       await owned(id)
       const all = await routes(id)
@@ -213,14 +234,14 @@ ${join(app)}`,
       const origin = await endpoint(id, slot)
       if (!(await machines.exec(id, { command: ["mkdir", "-p", dir] })).success)
         throw new Error("Setup failed")
-      await machines.files.upload(id, dir + "/compose.yaml", scopedCompose(app, slot, compose))
+      await machines.files.upload(id, dir + "/compose.yaml", scopedCompose(app, slot, compose, namespace))
       await machines.files.upload(id, dir + "/origin", host ? environment(host) : "ORIGIN=" + origin + "\n")
       await machines.files.upload(id, dir + "/alias", alias)
       if (owner && plainEmail.test(owner)) await machines.files.upload(id, dir + "/owner", owner)
       const command = `cd ${dir} && (
   flock -n 9 || exit 0
   rm -f result
-  ( ${up(app)}
+  ( ${up(app, namespace)}
   ) > launch.log 2>&1
   echo $? > result
 ) 9>launch.lock </dev/null >/dev/null 2>&1 &`
@@ -256,10 +277,10 @@ rm -rf -- ${dir}`
           ? ["docker", "compose", "--project-directory", dir, "stop"]
           : `set -e
 cd ${dir}
-${ensureNetwork}
+${sharedNetwork(namespace)}
 ${catalog[app].prepare ? catalog[app].prepare + "\ndocker compose up --no-start" : ""}
 docker compose ${action}
-${join(app)}`
+${join(app, namespace)}`
       if (!(await machines.exec(id, { command })).success) throw new Error("Service command failed")
     },
     async checkSlot(id: string, slot: number) {
@@ -278,7 +299,8 @@ ${"answers" in catalog[app].health ? `curl -sS -o /dev/null -w "%{http_code}" --
     async allocate(size?: { vcpu: number; region: string }) {
       const existing = await find()
       if (existing) return existing.id
-      const limit = await orgs.getMachineLimit()
+      if (!boxd) throw Error("Cannot allocate server")
+      const limit = await boxd.orgs.getMachineLimit()
       if (limit.vmCount >= limit.maxVms) throw new Error("Machine limit reached")
       const machine = await machines.create({
         name,
@@ -314,11 +336,11 @@ ${"answers" in catalog[app].health ? `curl -sS -o /dev/null -w "%{http_code}" --
       const origin = new URL(machine.access.url)
       if (origin.protocol !== "https:" || !origin.hostname.endsWith(".boxd.sh"))
         throw new Error("Unexpected origin")
-      const dir = await machines.exec(id, { command: ["mkdir", "-p", "/home/boxd/innkeep"] })
+      const dir = await machines.exec(id, { command: ["mkdir", "-p", home + "/innkeep"] })
       if (!dir.success) throw new Error("Setup failed")
-      await machines.files.upload(id, "/home/boxd/innkeep/compose.yaml", compose)
-      await machines.files.upload(id, "/home/boxd/innkeep/.env", "ORIGIN=" + origin.origin + "\n")
-      const result = await machines.exec(id, { command: launch })
+      await machines.files.upload(id, home + "/innkeep/compose.yaml", compose)
+      await machines.files.upload(id, home + "/innkeep/.env", "ORIGIN=" + origin.origin + "\n")
+      const result = await machines.exec(id, { command: launch(home) })
       if (!result.success) throw new Error("Launch failed")
     },
     async healthy(id: string) {
@@ -331,10 +353,10 @@ ${"answers" in catalog[app].health ? `curl -sS -o /dev/null -w "%{http_code}" --
     },
     async collector(id: string, endpoint: string, compose: string, source: string) {
       await owned(id)
-      const path = "/home/boxd/innkeep/metrics"
+      const path = home + "/innkeep/metrics"
       const init = await machines.exec(id, {
         command: `umask 077
-mkdir -p /home/boxd/innkeep/metrics/config && cd /home/boxd/innkeep/metrics/config || exit 1
+mkdir -p ${home}/innkeep/metrics/config && cd ${home}/innkeep/metrics/config || exit 1
 echo "COLLECTOR_USER=$(id -u):$(id -g)" > ../.env || exit 1
 if [ ! -s token ]; then openssl rand -hex 32 > token || exit 1; fi
 tr -d '\n' < token | sha256sum`,
@@ -346,7 +368,9 @@ tr -d '\n' < token | sha256sum`,
       await machines.files.upload(id, path + "/compose.yaml", compose)
       const result = await machines.exec(id, {
         command:
-          "cd /home/boxd/innkeep/metrics && (flock -n 9 && docker compose up -d) 9>launch.lock </dev/null >launch.log 2>&1 &",
+          "cd " +
+          home +
+          "/innkeep/metrics && (flock -n 9 && docker compose up -d) 9>launch.lock </dev/null >launch.log 2>&1 &",
       })
       if (!result.success) throw new Error("Collector launch failed")
       return hash

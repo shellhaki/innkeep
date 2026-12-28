@@ -37,6 +37,7 @@ const stale = () => {
   location.reload()
   return new Promise<never>(() => {})
 }
+const AddMachine = lazy(() => import("./add-machine").catch(stale))
 const screens = () => import("./agents").catch(stale)
 const ServiceDetail = lazy(async () => ({
   default: (await import("./service-detail").catch(stale)).ServiceDetail,
@@ -138,7 +139,7 @@ function Settings({ work, ask, signOut }: { work: Work; ask: Actions["ask"]; sig
           {live ? (
             <Row
               label="API key"
-              hint={work.connected ? "Stored encrypted and never shown again." : "Needed to create machines."}
+              hint={work.connected ? "Stored encrypted and never shown again." : "Needed for Boxd machines."}
             >
               <button
                 className={work.connected ? undefined : "primary"}
@@ -149,7 +150,7 @@ function Settings({ work, ask, signOut }: { work: Work; ask: Actions["ask"]; sig
             </Row>
           ) : (
             !work.connected && (
-              <Row label="Sample account" hint="Needed to create machines.">
+              <Row label="Sample account" hint="Needed for Boxd machines.">
                 <button className="primary" onClick={() => ask({ kind: "connect" })}>
                   Connect
                 </button>
@@ -390,8 +391,11 @@ export default function Workspace() {
   const agent = machine?.agents?.find((a) => a.kind === inside?.agent)
   const missing =
     route.page === "missing" ||
+    (!!machine?.memory && inside?.tab === "agents") ||
     (inside &&
-      (!machine || (inside.service && !adding && !service) || (inside.agent && inside.agent !== "new" && !agent)))
+      (!machine ||
+        (inside.service && !adding && !service) ||
+        (inside.agent && inside.agent !== "new" && !agent)))
   const base = machine && `/machines/${machine.name}`
 
   const close = () => setAsk(undefined)
@@ -523,14 +527,16 @@ export default function Workspace() {
   }
 
   const links: { href: string; icon: IconName; label: string; current: boolean; count?: number }[] = base
-    ? tabs.map((tab) => ({
-        href: `${base}/${tab}`,
-        icon: tab,
-        label: capital(tab),
-        current: inside?.tab === tab,
-        ...(tab === "services" && { count: hosted.length }),
-        ...(tab === "agents" && { count: machine?.agents?.length ?? 0 }),
-      }))
+    ? tabs
+        .filter((tab) => !machine?.memory || tab !== "agents")
+        .map((tab) => ({
+          href: `${base}/${tab}`,
+          icon: tab,
+          label: capital(tab),
+          current: inside?.tab === tab,
+          ...(tab === "services" && { count: hosted.length }),
+          ...(tab === "agents" && { count: machine?.agents?.length ?? 0 }),
+        }))
     : (["machines", "activity", "settings"] as const).map((page) => ({
         href: "/" + page,
         icon: page,
@@ -605,14 +611,15 @@ export default function Workspace() {
             <button onClick={remote.refresh}>Refresh</button>
           </div>
         )}
-        {current && !(current.job?.action === "create" && !current.job.failed && inside?.tab === "services") && (
-          <JobPanel
-            machine={current}
-            services={hosted}
-            activity={work.activity}
-            retry={() => act("retry")}
-          />
-        )}
+        {current &&
+          !(current.job?.action === "create" && !current.job.failed && inside?.tab === "services") && (
+            <JobPanel
+              machine={current}
+              services={hosted}
+              activity={work.activity}
+              retry={() => act("retry")}
+            />
+          )}
         {unavailable && <p className="notice">Storage is unavailable. Refreshing clears your changes.</p>}
         {machine && service && (
           <a className="crumb" href={`${base}/services`}>
@@ -637,7 +644,13 @@ export default function Workspace() {
         ) : machine && inside ? (
           service ? (
             <Suspense fallback={<p role="status">Loading…</p>}>
-              <ServiceDetail section={inside.section ?? "logs"} submit={remote.submit} service={service} machine={machine} {...actions} />
+              <ServiceDetail
+                section={inside.section ?? "logs"}
+                submit={remote.submit}
+                service={service}
+                machine={machine}
+                {...actions}
+              />
             </Suspense>
           ) : agent ? (
             <Suspense fallback={<p role="status">Loading…</p>}>
@@ -695,19 +708,40 @@ export default function Workspace() {
       {ask?.kind === "search" ? (
         <Search work={work} close={close} />
       ) : ask?.kind === "machine" ? (
-        <NewMachine
-          machines={work.machines}
-          close={close}
-          save={(m): Promise<Outcome> | Outcome => {
-            if (live)
-              return remote.submit({ action: "create", ...m }, () => {
+        live && !ask.boxd ? (
+          <Suspense
+            fallback={
+              <Dialog title="Add machine" close={close}>
+                <p role="status">Loading providers…</p>
+              </Dialog>
+            }
+          >
+            <AddMachine
+              work={work}
+              close={close}
+              refresh={remote.refresh}
+              boxd={() => setAsk(work.connected ? { kind: "machine", boxd: true } : { kind: "connect" })}
+              open={(name) => {
                 close()
-                go("/machines/" + m.name + "/services")
-              })
-            setWork(changeMachine(work, m, Date.now()))
-            go(`/machines/${m.name}/services`)
-          }}
-        />
+                go("/machines/" + name + "/services")
+              }}
+            />
+          </Suspense>
+        ) : (
+          <NewMachine
+            machines={work.machines}
+            close={close}
+            save={(m): Promise<Outcome> | Outcome => {
+              if (live)
+                return remote.submit({ action: "create", ...m }, () => {
+                  close()
+                  go("/machines/" + m.name + "/services")
+                })
+              setWork(changeMachine(work, m, Date.now()))
+              go(`/machines/${m.name}/services`)
+            }}
+          />
+        )
       ) : live && ask?.kind === "connect" ? (
         <Dialog
           title={
@@ -725,8 +759,9 @@ export default function Workspace() {
         </Dialog>
       ) : ask ? (
         <Confirm ask={ask} close={close} confirm={confirm} />
-      ) : inside?.agent === "new" && machine ? (
-        !machine.job && !hosted.some((s) => wholeMachine.includes(s.kind)) && (
+      ) : inside?.agent === "new" && machine && !machine.memory ? (
+        !machine.job &&
+        !hosted.some((s) => wholeMachine.includes(s.kind)) && (
           <Suspense>
             <AddAgent machine={machine} operate={operate} close={() => go(`${base}/agents`)} />
           </Suspense>

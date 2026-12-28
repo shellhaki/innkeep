@@ -318,3 +318,162 @@ it.skipIf(!url)(
   },
   20000,
 )
+
+it.skipIf(!url)("enrolls without Boxd, authenticates every publication and isolates owners", async () => {
+  const cookie = await login(),
+    other = await login()
+  const config = { ...env, CF_ACCOUNT_ID: "fixture" }
+  const post = (path: string, data: object, session = "") =>
+    api.request(
+      path,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: session },
+        body: JSON.stringify(data),
+      },
+      config,
+    )
+  const cf = vi.fn()
+  vi.stubGlobal("fetch", cf)
+  expect((await post("/browser/connect", { name: "studio" })).status).toBe(401)
+  expect((await post("/browser/connect", { name: "studio", user: "other" }, other)).status).toBe(400)
+  const res = await post("/browser/connect", { name: "studio" }, cookie)
+  expect(res.status).toBe(200)
+  expect(res.headers.get("cache-control")).toContain("no-store")
+  const { code } = (await res.json()) as { code: string }
+  expect(cf).not.toHaveBeenCalled()
+  const tag = code.slice(0, 32),
+    remote = "own-" + tag
+  const id = tag.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
+  const name = "innkeep-" + id,
+    hostname = "ik" + tag + ".innkeep.tech"
+  const tunnel = { name, id: crypto.randomUUID() }
+  const record = {
+    id: "e".repeat(32),
+    name: hostname,
+    type: "CNAME",
+    content: tunnel.id + ".cfargotunnel.com",
+    proxied: true,
+  }
+  let created = false,
+    dns = false,
+    offline = false
+  const key = "b".repeat(64),
+    metrics = "c".repeat(64)
+  let headers = new Headers()
+  cf.mockImplementation(async (target: string, init: RequestInit) => {
+    const u = new URL(target)
+    if (u.hostname === hostname) {
+      headers = new Headers(init.headers)
+      if (offline) throw Error("offline")
+      if (u.pathname === "/facts") return Response.json({ id: tag, vcpu: 7, memory: 1024 })
+      return new Response("stream")
+    }
+    const ok = (result: unknown) => Response.json({ success: true, result })
+    if (u.pathname.endsWith("/token")) return ok("dummy".repeat(8))
+    if (u.pathname.endsWith("/configurations")) return ok({})
+    if (u.pathname.endsWith("/cfd_tunnel")) {
+      if (init.method === "POST") {
+        created = true
+        throw Error("lost response")
+      }
+      return ok(created ? [tunnel] : [])
+    }
+    if (u.pathname.endsWith("/dns_records")) {
+      if (init.method === "POST") {
+        dns = true
+        throw Error("lost response")
+      }
+      return ok(dns ? [record] : [])
+    }
+    throw Error("unexpected request")
+  })
+  const claim = { code, key, metrics }
+  expect((await post("/connect/redeem", { ...claim, code: tag + "0".repeat(64) })).status).toBe(403)
+  expect((await post("/connect/redeem", claim, other)).status).toBe(403)
+  expect((await post("/connect/redeem", claim)).status).toBe(200)
+  expect((await post("/connect/finish", { id: tag, key }, other)).status).toBe(403)
+  expect((await post("/connect/redeem", claim)).status).toBe(403)
+  expect((await post("/connect/finish", { id: tag, key: metrics })).status).toBe(403)
+  expect((await post("/connect/finish", { id: tag, key })).status).toBe(204)
+  expect((await post("/connect/finish", { id: tag, key })).status).toBe(204)
+  const workspace = (await (await request("workspace", cookie)).json()) as {
+    machines: Host[]
+    connected: boolean
+  }
+  expect(workspace.connected).toBe(false)
+  expect(workspace.machines).toHaveLength(1)
+  expect(workspace.machines[0]).toMatchObject({ remote, vcpu: 7, memory: 1024 })
+  expect(JSON.stringify(workspace)).not.toContain(key)
+  expect(await (await request("inventory", cookie)).json()).toEqual({ [remote]: "running" })
+  offline = true
+  expect(await (await request("inventory", cookie)).json()).toEqual({ [remote]: "offline" })
+  offline = false
+  expect(await (await request("inventory", other)).json()).toEqual({})
+  const target = { machine: "studio", revision: workspace.machines[0]!.revision }
+  const install = { action: "install", service: "app", kind: "memos" }
+  for (const change of [
+    { action: "resize", vcpu: 2 },
+    { action: "agent", op: "install", agent: "codex" },
+    { action: "rehearse", service: "app" },
+    { action: "apply", service: "app" },
+    ...["dokploy", "coolify", "activepieces"].map((kind) => ({ ...install, kind })),
+  ]) {
+    expect((await request("workspace", cookie, { ...target, ...change })).status).toBe(409)
+  }
+  expect((await request("workspace", other, { ...target, ...install })).status).toBe(404)
+  expect((await request("logs/studio/app/runtime", other)).status).toBe(404)
+  expect((await request("workspace", other, { ...target, action: "delete", confirm: "studio" })).status).toBe(
+    404,
+  )
+  const db = await connect(url!)
+  try {
+    const { digest } = await import("./metrics")
+    const user = (await db.auth.session(await digest(cookie.split("=")[1]!)))!.id
+    const tenant = (await db.auth.session(await digest(other.split("=")[1]!)))!.id
+    expect(await db.connectors.key(tenant, id)).toBeUndefined()
+    expect(await db.connectors.finish(tenant, id, 1, 2048)).toBe(false)
+    const saved = await db.connectors.key(user, id)
+    expect(saved?.outer).toBe(1)
+    expect(JSON.stringify(saved)).not.toContain(key)
+    const hosts = db.hosts(user)
+    const host = (await hosts.list())[0]!
+    const free = "memos-" + tag.slice(0, 6) + ".innkeep.tech"
+    const app: import("@innkeep/db").App = {
+      name: "app",
+      kind: "memos",
+      free,
+      slot: 1,
+      phase: "Running",
+      changed: 1,
+      version: "1",
+      url: "https://" + hostname,
+    }
+    host.services = [app]
+    await hosts.write(host, host.revision)
+    expect(
+      (await request("workspace", cookie, { ...target, action: "delete", confirm: "studio" })).status,
+    ).toBe(409)
+    const { serve } = await import("./proxy")
+    const visit = () =>
+      serve(
+        new Request("https://" + free + "/exec", {
+          headers: { "X-Innkeep-Control": "1", "X-Innkeep-Port": "22", Authorization: "Basic visitor" },
+        }),
+        config as unknown as import("./index").Bindings,
+      )
+    expect((await visit()).status).toBe(403)
+    app.published = true
+    await hosts.write(host, host.revision)
+    expect(await (await visit()).text()).toBe("stream")
+    expect(headers.get("Authorization") === "Bearer " + key).toBe(true)
+    expect(headers.has("X-Innkeep-Control")).toBe(false)
+    expect(headers.get("X-Innkeep-Port")).toBe("10001")
+    expect(headers.get("X-Innkeep-Authorization")).toBe("Basic visitor")
+    app.published = false
+    await hosts.write(host, host.revision)
+    expect((await visit()).status).toBe(403)
+  } finally {
+    await db.close()
+  }
+})

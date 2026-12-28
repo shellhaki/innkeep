@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { memoryWarning, changeMachine, hostState, machineState, outcomes, progress, parseRoute, advance, busy, catalog, example, record, type Phase } from "./model"
+import { availableApps, outdated, memoryWarning, changeMachine, hostState, machineState, outcomes, progress, parseRoute, advance, busy, catalog, example, record, type Phase } from "./model"
 
 function atPhase(phase: Phase) {
   const work = example(0)
@@ -138,4 +138,18 @@ it("opens agents inside a machine and describes their jobs", () => {
   for (const path of ["/unknown", "/codex/root", "/codex/connect/x", "/new/logs"]) expect(at(path)).toEqual({ page: "missing" })
   const machine = { name: "dev", region: "Frankfurt", vcpu: 2, job: { action: "agent", agent: "codex" as const, op: "install" } }
   expect(progress(machine, [], [])).toMatchObject({ title: "Installing Codex", current: 0, total: 3 })
+})
+
+it("keeps server capabilities separate from Boxd and never infers online from saved apps", () => {
+  const work = example(0)
+  const machine = { ...work.machines[0]!, memory: 3000 }
+  expect(availableApps(machine)).not.toContain("dokploy")
+  expect(availableApps(machine)).not.toContain("coolify")
+  expect(availableApps(machine)).toContain("memos")
+  expect(availableApps(work.machines[0]!)).toContain("dokploy")
+  expect(hostState(machine, work.services)).toBe("Checking")
+  expect(hostState({ ...machine, status: "offline" }, work.services)).toBe("Offline")
+  expect(outdated({ ...work.services[0]!, own: true })).toBe(false)
+  expect(progress({ ...machine, job: { action: "delete" } }, [], [])?.title).toContain("Disconnecting")
+  expect(progress({ ...machine, job: { action: "install" } }, [], [])?.total).toBe(2)
 })

@@ -32,3 +32,9 @@ Verify pinned n8n, Uptime Kuma and Memos templates across create, upgrade and gu
 ## 6. Release
 
 Verify a new user can connect Boxd and launch a service without assistance. Document deployment and recovery.
+
+## Your own server
+
+1. Prove Worker SSH compatibility and tunnel streaming locally. Keep SSH sign-in separate until its dependency is approved.
+2. Support one-command enrollment without Boxd. Reuse the service driver, authenticate the connector on every request, bind published ports to loopback and verify setup before publication. Use a dedicated Docker namespace. Disconnect only empty machines and preserve unrelated resources.
+3. Before release, verify the managed tunnel and gateway with a real disposable server, including reboot, SSE, WebSockets, uploads and failed enrollment cleanup. See [the server guide](own-machine.md).
