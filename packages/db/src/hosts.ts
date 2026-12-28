@@ -53,6 +53,7 @@ export type Job = {
   reason?: string
 }
 export type Host = {
+  memory?: number | null
   id: string
   name: string
   region: string
@@ -65,7 +66,7 @@ export type Host = {
   job: Job | null
 }
 
-const fields = "id,name,region,vcpu,remote,revision,services,job,agents,access"
+const fields = "id,name,region,vcpu,memory,remote,revision,services,job,agents,access"
 export function hosts(db: Client, user: string) {
   return {
     async ticket(hash:string, revision:string, consume:boolean) {
@@ -79,8 +80,8 @@ export function hosts(db: Client, user: string) {
     },
     async log(h: Host, step: string) {
       await db.query(
-        `INSERT INTO host_events(user_id,operation,machine,subject,step)
- SELECT user_id,revision,name,coalesce(job->>'agent',job->>'service',name),$4 FROM hosts
+        `INSERT INTO host_events(user_id,operation,machine,subject,step,own)
+ SELECT user_id,revision,name,coalesce(job->>'agent',job->>'service',name),$4,memory IS NOT NULL FROM hosts
  WHERE user_id=$1 AND id=$2 AND revision=$3 ON CONFLICT DO NOTHING`,
         [user, h.id, h.revision, step],
       )
@@ -108,9 +109,9 @@ export function hosts(db: Client, user: string) {
     },
     async write(h: Host, expected: string) {
       const result = await db.query(
-        `UPDATE hosts SET revision=$4,remote=$5,services=$6,job=$7,vcpu=$8,agents=$9,access=$10
+        `UPDATE hosts SET revision=$4,remote=$5,services=$6,job=$7,vcpu=$8,agents=$9,access=$10,memory=$11
  WHERE user_id=$1 AND id=$2 AND revision=$3`,
-        [user, h.id, expected, h.revision, h.remote, JSON.stringify(h.services), h.job, h.vcpu, JSON.stringify(h.agents ?? []), h.access ?? {keys:[]}],
+        [user, h.id, expected, h.revision, h.remote, JSON.stringify(h.services), h.job, h.vcpu, JSON.stringify(h.agents ?? []), h.access ?? {keys:[]},h.memory ?? null],
       )
       return result.rowCount === 1
     },
@@ -131,8 +132,8 @@ export function hosts(db: Client, user: string) {
     },
     async remove(h: Host) {
       const result = await db.query(
-        `DELETE FROM hosts WHERE user_id=$1 AND id=$2 AND revision=$3
- AND services='[]' AND agents='[]' AND job->>'action'='delete'`,
+        `WITH removed AS (DELETE FROM hosts WHERE user_id=$1 AND id=$2 AND revision=$3
+ AND services='[]' AND agents='[]' AND job->>'action'='delete' RETURNING id), forgotten AS (DELETE FROM connectors WHERE user_id=$1 AND id IN (SELECT id FROM removed)) SELECT id FROM removed`,
         [user, h.id, h.revision],
       )
       return result.rowCount === 1

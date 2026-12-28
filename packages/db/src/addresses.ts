@@ -6,8 +6,8 @@ export function addresses(db: Client) {
     // The public directory provides the tenant id. Never read a machine by hostname alone.
     async resolve(name: string) {
       return (
-        await db.query<Pick<Host, "id" | "revision" | "job"> & { user_id: string; app: App }>(
-          `SELECT h.user_id,h.id,h.revision,h.job,s AS app FROM addresses a JOIN hosts h
+        await db.query<Pick<Host, "id" | "memory" | "revision" | "job"> & { user_id: string; app: App }>(
+          `SELECT h.user_id,h.id,h.memory,h.revision,h.job,s AS app FROM addresses a JOIN hosts h
          ON h.user_id=a.user_id AND h.id=a.host_id,
          jsonb_array_elements(h.services) s
          WHERE a.hostname=$1 AND a.active AND s->>'name'=a.service`,
