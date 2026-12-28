@@ -1,33 +1,38 @@
-import { catalog } from "@innkeep/drivers"
+import { catalog, tunnelFetch, tunnelOrigin } from "@innkeep/drivers"
 import type { App } from "@innkeep/db"
 import { z } from "zod"
 
 export const boxdOrigin = z.string().regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+boxd\.sh$/)
 
-export async function configured(app: App, key: string) {
-  const origin = boxdOrigin.parse(app.url)
+export async function configured(app: App, key: string, id?: string) {
+  const origin = id ? tunnelOrigin(id) : boxdOrigin.parse(app.url)
+  if (origin !== app.url) return false
+  const send = (path: string, headers: Headers) =>
+    id
+      ? tunnelFetch(id, key, path, { headers }, app.slot)
+      : fetch(origin + path, { headers, redirect: "manual", cache: "no-store" })
   const rule = catalog[app.kind].setup
   const headers = new Headers({ Authorization: "Bearer " + key })
   if (rule === "socket") {
     headers.set("Upgrade", "websocket")
-    const response = await fetch(origin + "/socket.io/?EIO=4&transport=websocket", {
-      headers,
-      redirect: "manual",
-    })
+    const response = await send("/socket.io/?EIO=4&transport=websocket", headers)
     const socket = response.webSocket
     if (!socket) return false
     return kumaSetup(socket)
   }
-  return httpSetup(rule, origin, headers)
+  return httpSetup(rule, origin, headers, send)
 }
 
 export async function httpSetup(
   rule: { path: string; pending: string } | string,
   origin: string,
   headers: Headers,
+  send?: (path: string, headers: Headers) => Promise<Response>,
 ) {
   if (typeof rule === "string") return false
-  const response = await fetch(origin + rule.path, { headers, redirect: "manual", cache: "no-store" })
+  const response = send
+    ? await send(rule.path, headers)
+    : await fetch(origin + rule.path, { headers, redirect: "manual", cache: "no-store" })
   if (!response.ok) return false
   let value: unknown = await response.json()
   for (const field of rule.pending.split(".")) {

@@ -165,12 +165,12 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
         await run("retain")
         await run("idle")
       } else if (job.action === "delete") {
-        await run("delete empty host")
+        const result=await run("delete empty host")
         await run("forget metrics")
         await step.do("forget host", async () => {
           const db = await connect(this.env.DB.connectionString)
           try {
-            await db.hosts(user).log(h, "Machine deleted")
+            await db.hosts(user).log(h, h.memory ? result==="offline" ? "Disconnected offline. Run sudo /opt/innkeep/uninstall on the server." : "Server disconnected" : "Machine deleted")
             await db.hosts(user).remove(h)
           } finally {
             await db.close()
@@ -216,7 +216,7 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
           s.phase = "Running"
         }
         s.changed = await step.do("changed", async () => Date.now())
-        if (!job.domain && job.action !== "publish") await run("sleep policy")
+        if (!h.memory && !job.domain && job.action !== "publish") await run("sleep policy")
       }
     } catch (error) {
       const code = error instanceof Error ? /Step failed: (\w+)/.exec(error.message)?.[1] : undefined
@@ -225,7 +225,7 @@ export class ManageHost extends WorkflowEntrypoint<Bindings, Operation> {
         : code && Object.hasOwn(failures, code) ? failures[code as Failure] : failures.unknown
       await step.do("record failure", async () => {
         const db = await connect(this.env.DB.connectionString)
-        await db.hosts(user).fail(id, revision, reason).finally(db.close)
+        await db.hosts(user).fail(id, revision, h.memory && reason===failures.unknown ? failures.server : reason).finally(db.close)
       })
       throw new Error(reason)
     }

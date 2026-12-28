@@ -1,3 +1,4 @@
+import { enrollment } from "./enrollment"
 import { browser } from "./hosts"
 import { upgradeRoutes } from "./upgrade-routes"
 import { connect } from "@innkeep/db"
@@ -22,6 +23,7 @@ export type Bindings = {
   QUANTUM_KEYRING: string
   SERVICE_SECRET: string
   EMAIL_FROM?: string
+  CF_ACCOUNT_ID?: string
   CF_API_TOKEN?: string
   CF_ZONE_ID?: string
   RESEND_API_KEY?: string
@@ -181,6 +183,7 @@ app.get("/metrics/:machine/live", c => {
   return c.env.METRICS.getByName(machine.data).fetch(new Request("https://metrics/live", c.req.raw))
 })
 
+app.route("/connect", enrollment)
 app.route("/browser", browser)
 app.route("/users/:id/services/:service/upgrades", upgradeRoutes)
 

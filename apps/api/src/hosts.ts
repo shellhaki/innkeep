@@ -1,3 +1,6 @@
+import {machineKey,slots} from "./machine"
+import {enabled} from "./tunnel"
+import {facts} from "@innkeep/drivers"
 import {agentInput, reserveAgent} from "./agent-access"
 import "./terminal"
 import { plainEmail, reserved } from "../../../packages/shared/names"
@@ -57,6 +60,8 @@ function freeAddress(kind: App["kind"]) {
 
 export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { action: "create" }>) {
   if (input.action==="agent") return false
+  if(h.memory && (["resize","rehearse","apply"].includes(input.action) ||
+     (input.action==="install" && catalog[input.kind].wholeMachine)))return false
   if (input.machine !== h.name || h.revision !== input.revision) return false
   const { action } = input
   // A failed resize never blocks the repair, such as restarting an app that did not recover.
@@ -94,7 +99,7 @@ export function reserve(h: Host, input: Exclude<z.infer<typeof command>, { actio
     const service = input.service
     const current = h.services.find((s) => s.name === service)
     if (action === "install") {
-      if (current || reserved(service) || catalog[input.kind].minimum > h.vcpu * 4096) return false
+      if (current || reserved(service) || catalog[input.kind].minimum > (h.memory ?? h.vcpu * 4096)) return false
       // An app that controls Docker could read or delete everything else on its machine.
       if (catalog[input.kind].wholeMachine ? h.services.length || h.agents?.length : h.services.some((s) => catalog[s.kind].wholeMachine))
         return false
@@ -190,6 +195,19 @@ async function settled(env: Bindings, hosts: Hosts) {
   return changed ? hosts.list() : list
 }
 
+browser.post("/connect",async c=>{
+  if(!enabled(c.env))return c.body(null,503)
+  const input=z.strictObject({name}).safeParse(await c.req.json().catch(()=>null))
+  if(!input.success)return c.body(null,400)
+  const id=crypto.randomUUID()
+  const code=id.replaceAll("-","")+Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("")
+  const db=await connect(c.env.DB.connectionString)
+  try{
+   if(!await db.connectors.issue(c.get("userId"),id,input.data.name,await digest(code)))return c.body(null,409)
+   return c.json({code})
+  }finally{await db.close()}
+})
+
 browser.get("/workspace", async (c) => {
   const user = c.get("userId")
   const db = await connect(c.env.DB.connectionString)
@@ -199,7 +217,8 @@ browser.get("/workspace", async (c) => {
     return c.json({
       connected,
       email: c.get("email"),
-      machines: hosts.map(({ name, region, vcpu, revision, job, remote, agents, access }) => ({
+      machines: hosts.map(({ name, region, vcpu, revision, job, remote, agents, access,memory }) => ({
+        ...(memory?{memory}:{}),
         agents, fingerprints:access?.keys.map(k=>k.fingerprint), endpoint:access?.endpoint,
         name,
         region,
@@ -224,20 +243,22 @@ browser.get("/workspace", async (c) => {
 browser.get("/inventory", async (c) => {
   const user = c.get("userId")
   const db = await connect(c.env.DB.connectionString)
-  const { key, hosts } = await (async () => ({
-    key: await db.read(user),
-    hosts: await db.hosts(user).list(),
-  }))().finally(db.close)
-  if (!key || !hosts.length) return c.json({})
-  const machines = await listMachines(await openKey(c.env, user, key)).catch(() => null)
-  if (!machines) return c.body(null, 502)
-  return c.json(
-    Object.fromEntries(
-      hosts
-        .filter((h) => h.remote)
-        .map((h) => [h.remote, machines.find((m) => m.id === h.remote)?.status ?? "missing"]),
-    ),
-  )
+  try{
+    const hosts=await db.hosts(user).list()
+    const states:Record<string,string>={}
+    const boxd=hosts.filter(h=>!h.memory && h.remote)
+    const key=boxd.length && await db.read(user)
+    if(key){
+      const machines=await listMachines(await openKey(c.env,user,key)).catch(()=>null)
+      if(!machines && boxd.length===hosts.length)return c.body(null,502)
+      for(const h of boxd)states[h.remote!]=machines?machines.find(m=>m.id===h.remote)?.status??"missing":"unknown"
+    }
+    await Promise.all(hosts.filter(h=>h.memory && h.remote).map(async h=>{
+      const key=await machineKey(db,c.env,user,h)
+      states[h.remote!]=key && await facts(h.id,key).catch(()=>null)?"running":"offline"
+    }))
+    return c.json(states)
+  }finally{await db.close()}
 })
 
 browser.get("/logs/:machine/:service/:source", async (c) => {
@@ -245,13 +266,13 @@ browser.get("/logs/:machine/:service/:source", async (c) => {
   if (!source.success) return c.body(null, 404)
   const user = c.get("userId")
   const db = await connect(c.env.DB.connectionString)
-  const { key, host } = await (async () => ({
-    key: await db.read(user),
-    host: (await db.hosts(user).list()).find((h) => h.name === c.req.param("machine")),
-  }))().finally(db.close)
+  const {key,host}=await (async()=>{
+    const host=(await db.hosts(user).list()).find(h=>h.name===c.req.param("machine"))
+    return {host,key:host && await machineKey(db,c.env,user,host)}
+  })().finally(db.close)
   const app = host?.services.find((s) => s.name === c.req.param("service"))
   if (!key || !host?.remote || !app) return c.body(null, 404)
-  const driver = serviceDriver(await openKey(c.env, user, key), host.id, app.kind)
+  const driver = serviceDriver(key, host.id, app.kind,[],slots(host))
   const logs = await driver.logs(host.remote, app.slot, source.data).catch(() => null)
   return logs ? c.json(logs) : c.body(null, 502)
 })
@@ -272,6 +293,14 @@ browser.post("/workspace", async (c) => {
     } else {
       h = (await settled(c.env, hosts)).find((m) => m.name === input.machine)
       if (!h) return c.body(null, 404)
+      if(h.memory && ["apply","resize","agent","rehearse"].includes(input.action))return c.body(null,409)
+      if(h.memory && input.action==="install"){
+        const key=await machineKey(db,c.env,user,h)
+        const info=key && await facts(h.id,key).catch(()=>null)
+        if(!info)return c.body(null,503)
+        h.memory=info.memory
+        h.vcpu=info.vcpu
+      }
       if (input.action === "apply") {
         const s = h.services.find((app) => app.name === input.service)
         if (
@@ -355,9 +384,9 @@ browser.post("/credentials", async (c) => {
     const app = host?.services.find((s) => s.name === input.data.service)
     if (!host?.remote || !app || !catalog[app.kind].admin) return c.body(null, 404)
     if (host.job || !["Running", "Restored"].includes(app.phase)) return c.body(null, 409)
-    const key = await db.read(user)
+    const key = await machineKey(db,c.env,user,host)
     if (!key) return c.body(null, 404)
-    const driver = serviceDriver(await openKey(c.env, user, key), host.id, app.kind)
+    const driver = serviceDriver(key, host.id, app.kind,[],slots(host))
     const password = await driver.password(host.remote, app.slot)
     return password ? c.json({ password }) : c.body(null, 409)
   } catch {

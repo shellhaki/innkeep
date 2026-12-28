@@ -6,6 +6,7 @@ type Gateway = {
 const routes = new Set([
   "GET /inventory",
   "POST /code",
+  "POST /connect",
   "POST /open",
   "POST /credentials",
   "POST /verify",
@@ -20,12 +21,18 @@ export default {
   async fetch(request: Request, env: Gateway): Promise<Response> {
     const url = new URL(request.url)
     const { pathname, origin } = url
+    if (/^ik[a-f0-9]{32}\.innkeep\.tech\.?$/.test(url.hostname)) return deny(404)
     if (url.hostname !== "innkeep.tech") {
       // The API trusts bare internal names, so only public DNS names may reach it from here.
       if (!/\.[a-z]{2,63}$/.test(url.hostname)) return deny(404)
       return env.API.fetch(request, { redirect: "manual" })
     }
     const method = request.method
+    if(method==="GET" && pathname==="/connect.sh")return env.API.fetch("https://internal/connect.sh")
+    if(method==="POST" && ["/connect/redeem","/connect/finish"].includes(pathname)){
+      if(request.headers.has("Origin")||request.headers.get("Content-Type")!=="application/json")return deny(403)
+      return env.API.fetch("https://internal"+pathname,{method,headers:{"Content-Type":"application/json"},body:request.body})
+    }
     if (/^\/metrics\/[a-zA-Z0-9_-]{1,128}\/samples$/.test(pathname) && method === "POST") {
       return env.API.fetch("https://internal" + pathname, {
         method,

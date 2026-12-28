@@ -2,6 +2,7 @@
   "name": "innkeep-api",
   "main": "src/worker.ts",
   "rules": [{ "type": "Text", "globs": ["**/*.yaml", "**/*.txt"], "fallthrough": true }],
+  "triggers": {"crons":["*/5 * * * *"]},
   "workflows": [
     { "name": "innkeep-hosts", "binding": "HOSTS", "class_name": "ManageHost" },
     { "name": "innkeep-provision", "binding": "PROVISION", "class_name": "ProvisionService" },
