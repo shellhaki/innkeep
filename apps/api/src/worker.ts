@@ -1,15 +1,11 @@
 import installer from "../../connector/connect.txt"
 import source from "../generated/connector.txt"
 import { digest } from "./metrics"
-import { cleanExpired } from "./enrollment"
 import api from "./index"
 
 import { serve } from "./proxy"
 import type { Bindings } from "./index"
 export default {
-  scheduled(_event: ScheduledController, env: Bindings) {
-    return cleanExpired(env)
-  },
   async fetch(request: Request, env: Bindings, ctx: ExecutionContext) {
     if (request.url === "https://internal/connect.sh" && request.method === "GET")
       return new Response(

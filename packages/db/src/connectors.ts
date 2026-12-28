@@ -4,6 +4,11 @@ import type { EncryptedKey } from "./index"
 export function connectors(db: Client) {
   return {
     async issue(user: string, id: string, name: string, proof: string) {
+      // A code nobody used created nothing, so a new command may take over its name.
+      await db.query(
+        "DELETE FROM connectors WHERE user_id=$1 AND proof IS NOT NULL AND (name=$2 OR expires<=now())",
+        [user, name],
+      )
       return (
         (
           await db.query(
@@ -75,6 +80,10 @@ export function connectors(db: Client) {
           "SELECT id,user_id AS user FROM connectors WHERE expires<=now() ORDER BY expires LIMIT 5",
         )
       ).rows
+    },
+    async unfinished() {
+      return !!(await db.query("SELECT 1 FROM connectors WHERE sealed IS NOT NULL AND expires IS NOT NULL LIMIT 1"))
+        .rowCount
     },
     async forget(user: string, id: string) {
       await db.query(`DELETE FROM connectors WHERE user_id=$1 AND id=$2 AND expires<=now()`, [user, id])

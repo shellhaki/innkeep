@@ -37,8 +37,10 @@ it.skipIf(!url)(
         ])
       await expire()
       expect(await db.connectors.redeem(user, id, proof, sealed)).toBe(false)
-      await db.connectors.expired()
+      const replaced = crypto.randomUUID()
+      expect(await db.connectors.issue(user, replaced, "studio", crypto.randomUUID())).toBe(true)
       expect(await db.connectors.issue(user, id, "studio", proof)).toBe(true)
+      expect((await inspect.query("SELECT 1 FROM connectors WHERE id=$1", [replaced])).rowCount).toBe(0)
       expect(await db.connectors.redeem(other, id, proof, sealed)).toBe(false)
       const claims = await Promise.all([db, peer].map((c) => c.connectors.redeem(user, id, proof, sealed)))
       expect(claims.filter(Boolean)).toHaveLength(1)
@@ -81,7 +83,8 @@ it.skipIf(!url)(
         CF_ZONE_ID: "fixture",
         METRICS: { getByName: () => ({ fetch: async () => new Response() }) },
       } as unknown as Bindings
-      await cleanExpired(env)
+      expect(await db.connectors.issue(user, crypto.randomUUID(), "studio", crypto.randomUUID())).toBe(false)
+      expect(await cleanExpired(env)).toBe(true)
       expect(await db.connectors.expired()).toContainEqual({ user, id })
       await cleanExpired(env)
       expect(removed).toEqual([record, "connections", tunnel])

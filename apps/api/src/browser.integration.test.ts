@@ -24,6 +24,7 @@ const env = {
   EMAIL_FROM: "test@example.test",
   HOSTS: { create, get: async () => ({ status }) },
   METRICS: { getByName: vi.fn(() => ({ fetch: async () => new Response(null, { status: 204 }) })) },
+  RUNNER: { getByName: () => ({ cleanLater: async () => {} }) },
 }
 const request = (
   path: string,

@@ -16,6 +16,7 @@ import { fits, privateName, type Operation } from "./hosts"
 import type { Bindings } from "./index"
 import { machineKey, slots } from "./machine"
 import { manageTunnel } from "./tunnel"
+import { cleanExpired } from "./enrollment"
 import { templates } from "./templates"
 import { upgradeTasks, type UpgradeTask } from "./upgrade-plan"
 import collector from "../generated/collector.txt"
@@ -56,6 +57,14 @@ export type Result = { ok: true; value: string } | { ok: false; failure: Failure
  * One call to this object is its own invocation, so a long job never runs out part-way through.
  */
 export class Runner extends DurableObject<Bindings> {
+  /** Used by the one object named "cleanup". An alarm needs no account-wide cron trigger. */
+  async cleanLater() {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 300000)
+  }
+  async alarm() {
+    const again = await cleanExpired(this.env).catch(() => true)
+    if (again) await this.ctx.storage.setAlarm(Date.now() + 300000)
+  }
   async setup({ user, id, watch }: Operation) {
     const db = await connect(this.env.DB.connectionString)
     try {

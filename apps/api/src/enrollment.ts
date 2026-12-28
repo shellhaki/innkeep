@@ -30,6 +30,8 @@ enrollment.post("/redeem", async (c) => {
   try {
     const user = await db.connectors.owner(id, proof)
     if (!user) return c.body(null, 403)
+    // Arm the cleanup before anything exists to clean, even if this request disappears.
+    await c.env.RUNNER.getByName("cleanup").cleanLater()
     const sealed = { ...(await seal(c.env, user + ":" + id, key)), confirmation: await digest(key) }
     if (!(await db.connectors.redeem(user, id, proof, sealed))) return c.body(null, 403)
     // The expiry is durable before the first side effect, even if this request disappears.
@@ -75,6 +77,7 @@ export async function cleanExpired(env: Bindings) {
         console.error("Server cleanup will retry")
       }
     }
+    return await db.connectors.unfinished()
   } finally {
     await db.close()
   }

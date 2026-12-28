@@ -32,6 +32,7 @@ beforeEach(() => {
       redeem: vi.fn(),
       finish: vi.fn(),
       expired: vi.fn(),
+      unfinished: vi.fn(),
       forget: vi.fn(),
       pending: vi.fn(),
       key: vi.fn(),

@@ -55,7 +55,7 @@ export default function AddMachine({
         body: JSON.stringify({ name }),
       })
       if (r.status === 503) return "Server connections are unavailable. Contact the Innkeep administrator."
-      if (r.status === 409) return "That name is in use or has a pending command. Try another name."
+      if (r.status === 409) return "That name is in use, or a server is still connecting with it. Try another name."
       if (!r.ok) throw Error()
       const result = await r.json()
       if (!/^[a-f0-9]{96}$/.test(result.code)) throw Error()

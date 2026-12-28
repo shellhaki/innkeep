@@ -19,7 +19,7 @@ The server generates a 32-byte bearer credential and a separate metrics token. I
 
 Redemption reserves cleanup before creating a managed tunnel and proxied CNAME. The only returned secret is the tunnel’s own token, delivered to the installer and kept in a root-readable file. The account token stays in the private API. Two units start independently of Docker. The connector listens on 127.0.0.1, and cloudflared reaches it over HTTP/2. The API checks the server’s identity and hardware through the tunnel before listing the machine.
 
-A failed installation rolls back local connector files and services on normal shell exit. A scheduled Worker retries abandoned enrollment cleanup every five minutes after a ten-minute completion window. The API resolves exact resource names again after lost responses. Keep the cleanup schedule and token permissions active. A power failure or SIGKILL can prevent shell cleanup. Inspect `systemctl status innkeep innkeep-tunnel` and the install directory before running the local uninstall command. Docker and downloaded images remain installed.
+A failed installation rolls back local connector files and services on normal shell exit. A Durable Object alarm retries abandoned enrollment cleanup every five minutes after a ten-minute completion window. Redemption arms it before creating anything. The API resolves exact resource names again after lost responses. Keep the token permissions active. A power failure or SIGKILL can prevent shell cleanup. Inspect `systemctl status innkeep innkeep-tunnel` and the install directory before running the local uninstall command. Docker and downloaded images remain installed.
 
 ## Apps and removal
 
