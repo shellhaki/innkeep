@@ -105,3 +105,13 @@ The gateway sends non-apex traffic through the private service binding. One inde
 ### Machine size
 
 POST `/api/workspace` with `{"action":"resize","machine":"dev","revision":"<current UUID>","vcpu":2}`. Sizes 1, 2, 4 and 8 provide 4 GiB per vCPU. A 202 starts a job. Invalid sizes return 400, unknown or other users’ machines 404, stale or conflicting changes 409 and unsafe reductions 422. Reductions require room for the last 30 seconds’ most recent reading (or installed non-stopped catalog estimates) plus 512 MiB for Linux and Docker. Running machines restart, sleeping machines wake first and stopped machines take the new size on next start. Check the workspace for the confirmed size and any recovery failure.
+
+## Own servers
+
+POST `/api/connect` with the signed-in session, same Origin and `{"name":"studio"}`. The no-store response contains a single-use code scoped to that user and machine. Only its hash is saved. No Cloudflare resources exist at this point. The dashboard displays a command using GET `/connect.sh`, a public installer with no embedded credentials.
+
+The installer uses two cookie-free JSON POSTs. Browser-originated writes are rejected. POST `/connect/redeem` supplies the code, connector key and metrics token. Atomic redemption expires after 15 minutes. The response is the individual tunnel token. POST `/connect/finish` supplies the machine id and connector key. A successful hardware probe activates the machine and returns 204. A retry is safe if the response was lost. Failed connections expire after ten minutes and are cleaned up on a five-minute schedule.
+
+GET `/api/workspace` keeps `connected` specific to Boxd. Own machines include `memory` in MiB and a remote id beginning with `own-`. Inventory checks each connector and returns `running` or `offline`. The existing workspace delete action disconnects an empty server after exact name confirmation. It never requests provider deletion. Activity records the local uninstall command when the server was unreachable.
+
+Migration 012 adds server ownership and a separate connector table. Install the API and gateway together after migration and token setup. See [server requirements and recovery](own-machine.md).
