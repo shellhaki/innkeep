@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 const title = "Innkeep — Self-host apps and AI agents"
 const description =
-  "Pick from over 100 apps and 15 AI agents, from n8n to Codex, and run them on your own private machines. Innkeep handles setup, web addresses and monitoring."
+  "Pick from over 100 apps and 15 AI agents, from n8n to Codex, and run them on Boxd or your own server. Innkeep handles setup, web addresses and monitoring."
 const image = {
   url: "https://innkeep.tech/innkeep-social.png?v=2",
   width: 1200,

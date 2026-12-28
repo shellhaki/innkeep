@@ -1,0 +1,22 @@
+name: App or agent
+description: Ask for a new one, or say how an Untested one works
+labels: [catalog]
+body:
+  - type: input
+    id: name
+    attributes: { label: Name }
+    validations: { required: true }
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this about?
+      options: [Please add it, I tested it and it works, I tested it and it fails]
+    validations: { required: true }
+  - type: input
+    id: source
+    attributes: { label: Link to its source code }
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: For a test, say what you tried, such as sign-in, upload or restart. Do not paste passwords.

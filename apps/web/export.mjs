@@ -13,6 +13,16 @@ for (const file of files) bytes += gzipSync(await readFile(`out/art/${file}`)).l
 if (bytes > 100_000 || !landing.includes('src="/art/load.js"')) throw new Error("Check landing scripts")
 await writeFile(path, landing)
 
+// The docs need no scripts. The gateway serves them at the root of docs.innkeep.tech.
+for (const file of ["out/docs.html", ...(await readdir("out/docs")).filter((name) => name.endsWith(".html")).map((name) => "out/docs/" + name)]) {
+  const page = (await readFile(file, "utf8"))
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
+    .replace(/<link\b[^>]*as="script"[^>]*>/g, "")
+    .replaceAll('href="/docs/', 'href="/')
+    .replaceAll('href="/docs"', 'href="/"')
+  await writeFile(file, page)
+}
+
 const dashboardPath = "out/machines.html"
 const dashboard = (await readFile(dashboardPath, "utf8"))
   .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")

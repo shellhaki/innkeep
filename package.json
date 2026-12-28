@@ -1,6 +1,12 @@
 {
   "name": "innkeep",
   "private": true,
+  "license": "MIT",
+  "homepage": "https://innkeep.tech",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shellhaki/innkeep.git"
+  },
   "type": "module",
   "workspaces": [
     "apps/*",

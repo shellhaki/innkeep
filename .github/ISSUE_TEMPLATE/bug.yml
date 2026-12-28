@@ -1,0 +1,35 @@
+name: Report a bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not paste keys, passwords or private addresses. Report security problems privately instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you expected as well.
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: "1. Open a machine\n2. Add an app\n3. …"
+    validations: { required: true }
+  - type: input
+    id: app
+    attributes:
+      label: App or agent
+      description: Leave empty if none is involved.
+  - type: dropdown
+    id: machine
+    attributes:
+      label: Machine
+      options: [Boxd, My own server, Not related to a machine]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Check them for secrets first.
+      render: text

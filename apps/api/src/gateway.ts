@@ -16,16 +16,36 @@ const routes = new Set([
 ])
 const deny = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } })
 
+/** The docs are static pages from the same export. Nothing here reaches the API. */
+async function docs(request: Request, env: Gateway) {
+  const { protocol, pathname } = new URL(request.url)
+  if (request.method !== "GET" && request.method !== "HEAD") return deny(405)
+  if (protocol !== "https:") return Response.redirect("https://docs.innkeep.tech" + pathname, 308)
+  if (/^\/docs(\/|$)/.test(pathname)) return Response.redirect("https://docs.innkeep.tech" + (pathname.slice(5) || "/"), 308)
+  // Pages have plain names. Everything else is a shared file, such as a font or style sheet.
+  const page = /^\/([a-z-]*)\/?$/.exec(pathname)
+  const target = page ? "/docs" + (page[1] && "/" + page[1]) : pathname
+  if (!page && !/^\/(_next\/static\/[\w./-]+|[\w-]+\.(svg|png|woff2|txt))$/.test(pathname)) return deny(404)
+  const asset = await env.ASSETS.fetch("https://innkeep.tech" + target, { method: request.method })
+  const headers = new Headers(asset.headers)
+  headers.set("X-Frame-Options", "DENY")
+  headers.set("X-Content-Type-Options", "nosniff")
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin")
+  return new Response(asset.body, { status: asset.status, headers })
+}
+
 export default {
   async fetch(request: Request, env: Gateway): Promise<Response> {
     const url = new URL(request.url)
     const { pathname, origin } = url
+    if (url.hostname === "docs.innkeep.tech") return docs(request, env)
     if (url.hostname !== "innkeep.tech") {
       // The API trusts bare internal names, so only public DNS names may reach it from here.
       if (!/\.[a-z]{2,63}$/.test(url.hostname)) return deny(404)
       return env.API.fetch(request, { redirect: "manual" })
     }
     const method = request.method
+    if (/^\/docs(\/|$)/.test(pathname)) return Response.redirect("https://docs.innkeep.tech" + (pathname.slice(5) || "/"), 308)
     if (/^\/metrics\/[a-zA-Z0-9_-]{1,128}\/samples$/.test(pathname) && method === "POST") {
       return env.API.fetch("https://internal" + pathname, {
         method,

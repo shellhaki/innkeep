@@ -100,3 +100,19 @@ it("forwards terminals only from the dashboard, with the cookie and nothing else
   expect((await request(path, "https://other.test")).status).toBe(403)
   expect((await request(path)).status).toBe(204)
 })
+
+it("serves the docs host from static files and never reaches the API", async () => {
+  forward.mockClear()
+  const assets = vi.fn(async () => new Response("page"))
+  const get = (url: string, method = "GET") =>
+    gateway.fetch(new Request(url, { method, redirect: "manual" }), { ...env, ASSETS: { fetch: assets } as unknown as Fetcher })
+  const page = await get("https://docs.innkeep.tech/security")
+  expect(assets).toHaveBeenLastCalledWith("https://innkeep.tech/docs/security", { method: "GET" })
+  expect(page.headers.get("X-Frame-Options")).toBe("DENY")
+  await get("https://docs.innkeep.tech/")
+  expect(assets).toHaveBeenLastCalledWith("https://innkeep.tech/docs", { method: "GET" })
+  expect((await get("https://innkeep.tech/docs/boxd")).headers.get("Location")).toBe("https://docs.innkeep.tech/boxd")
+  expect((await get("https://docs.innkeep.tech/api/workspace")).status).toBe(404)
+  expect((await get("https://docs.innkeep.tech/security", "POST")).status).toBe(405)
+  expect(forward).not.toHaveBeenCalled()
+})
