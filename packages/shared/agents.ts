@@ -24,7 +24,7 @@ export const agents = {
     "runtime": "runsc",
     "memory": null,
     "minimum": 4096,
-    "enabled": false
+    "enabled": true
   },
   "cline": {
     "title": "Cline",

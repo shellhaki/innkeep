@@ -215,7 +215,7 @@ it.skipIf(!url)(
     }
     expect((await step({ op: "install" }, other)).status).toBe(404)
     expect((await step({ op: "install" }, "")).status).toBe(401)
-    expect((await step({ op: "install", agent: "claude-code" })).status).toBe(400)
+    expect((await step({ op: "install", agent: "unknown-agent" })).status).toBe(400)
     expect((await step({ op: "install", agent: "codex; id" })).status).toBe(400)
     expect((await step({ op: "start" })).status).toBe(409)
     expect((await step({ op: "install" })).status).toBe(202)

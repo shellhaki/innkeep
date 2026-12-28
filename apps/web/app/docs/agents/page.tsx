@@ -1,10 +1,10 @@
 import { describe, Page } from "../shell"
 
-export const metadata = describe("agents", "AI agents", "Run Codex, Hermes, OpenClaw and other agents on your machine, from the browser or over SSH.")
+export const metadata = describe("agents", "AI agents", "Run Claude Code, Codex, Hermes, OpenClaw and other agents on your machine, from the browser or over SSH.")
 
 export default function Doc() {
   return (
-    <Page slug="agents" title="AI agents" lead="Agents run on your Boxd machine and keep working after you close the page. Use them in the browser terminal or your own.">
+    <Page slug="agents" title="AI agents" lead="Innkeep supports 16 AI agents, including Claude Code. Agents run on your Boxd machine and keep working after you close the page. Use them in the browser terminal or your own.">
       <h2 id="start">Start one</h2>
       <ol>
         <li>Open a Boxd machine, choose <strong>Agents</strong>, then <strong>Add agent</strong>. The first install takes a few minutes.</li>

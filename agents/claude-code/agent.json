@@ -9,5 +9,5 @@
   "memory": null,
   "minimum": 4096,
   "runtime": "runsc",
-  "enabled": false
+  "enabled": true
 }

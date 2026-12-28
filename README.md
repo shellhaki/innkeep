@@ -39,11 +39,11 @@ Pick an app. Innkeep installs it on your machine, gives it an HTTPS address and 
 
 Every image is pinned to an exact digest. Many apps are still marked **Untested**. You can install and use those, but only you can open them. [Testing one](CONTRIBUTING.md#add-or-test-an-app) is a great first contribution. See the [full list](docs/catalog.md).
 
-## 15 AI agents
+## 16 AI agents
 
 ![Icons of the agents](docs/images/agents.png)
 
-Codex, OpenClaw, Hermes, Gemini CLI, GitHub Copilot CLI, OpenCode, Goose, Aider, Cline, Crush, Kilo Code, Kimi Code, Muse Code, Pi and Qwen Code. Agents run in their own sandbox on a Boxd machine. [How agents work](docs/agents.md).
+Codex, Claude Code, OpenClaw, Hermes, Gemini CLI, GitHub Copilot CLI, OpenCode, Goose, Aider, Cline, Crush, Kilo Code, Kimi Code, Muse Code, Pi and Qwen Code. Agents run in their own sandbox on a Boxd machine. [How agents work](docs/agents.md).
 
 ## Start
 

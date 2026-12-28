@@ -215,7 +215,7 @@ export default function Landing() {
               Skip the server setup.
             </h1>
             <p>
-              Install over 100 self-hosted apps and 15 AI agents in one click.
+              Install over 100 self-hosted apps and 16 AI agents, including Claude Code.
               <br className="desktop" /> Run them on Boxd or on your own server.
             </p>
             <a className="button" href="/machines">

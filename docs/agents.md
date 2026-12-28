@@ -44,4 +44,4 @@ Adding the first public key starts a second SSH server on port 2222 and gives it
 
 ## Claude Code
 
-Claude Code is present but `enabled` is false. Turn it on only after the owner of Innkeep accepts Anthropic's Commercial Terms.
+Claude Code is available in Innkeep. The owner of Innkeep accepted Anthropic's Commercial Terms on 2026-12-28. Users sign in with their own account.
