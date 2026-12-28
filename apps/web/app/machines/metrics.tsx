@@ -20,7 +20,7 @@ export function MemoryNotice({ machine, services, adding }: {
 }) {
   const { samples, state } = useFeed(machine.remote)
   const used = state === "live" ? samples.at(-1)!.memoryBytes / 1048576 : undefined
-  const left = memoryWarning(machine.memory?machine.memory/4096:machine.vcpu, services, used, adding)
+  const left = memoryWarning(machine.memory ? machine.memory / 4096 : machine.vcpu, services, used, adding)
   if (left === undefined) return null
   return (
     <p className="memory" role="status">
@@ -174,7 +174,7 @@ export function Display({
         <Steps {...job} />
       </div>
     )
-  if (!usage || machine.status==="offline")
+  if (!usage || machine.status === "offline")
     return (
       <div className={wait ? "display boot" : "display quiet"}>
         {wait && <Scan />}
@@ -193,7 +193,7 @@ export function Display({
         <div>
           <dt>Memory</dt>
           <dd>
-            {memory} MB <small>/ {+(capacity/1024).toFixed(1)} GiB</small>
+            {memory} MB <small>/ {+(capacity / 1024).toFixed(1)} GiB</small>
             <meter aria-label="Memory in use" min={0} max={capacity} value={memory} />
           </dd>
         </div>
@@ -226,7 +226,7 @@ export function Charts({ services, machine }: { services: Service[]; machine: Ma
   const { vcpu, remote } = machine
   const usage = useUsage(services, remote)
   const { text, wait } = useAbsence(machine, services)
-  if (!usage || machine.status==="offline")
+  if (!usage || machine.status === "offline")
     return (
       <div className="charts" role="status">
         {["CPU", "Memory"].map((label) => (
@@ -263,7 +263,9 @@ export function Charts({ services, machine }: { services: Service[]; machine: Ma
             <strong>
               {data[at]}
               {unit}
-              {memory && <small> of {machine.memory?+(machine.memory/1024).toFixed(1):vcpu*4} GiB</small>}
+              {memory && (
+                <small> of {machine.memory ? +(machine.memory / 1024).toFixed(1) : vcpu * 4} GiB</small>
+              )}
             </strong>
             <div className="plot" onPointerLeave={() => setCursor(undefined)}>
               <span>

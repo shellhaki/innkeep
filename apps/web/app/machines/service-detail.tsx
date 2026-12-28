@@ -175,12 +175,33 @@ export function ServiceDetail({
         </div>
       </div>
       {needsSetup(s) && (
-        <section className={s.adminUsername ? "setup welcome-account" : "setup"} aria-labelledby="setup-title">
+        <section
+          className={s.adminUsername ? "setup welcome-account" : "setup"}
+          aria-labelledby="setup-title"
+        >
           <div>
-            <h2 id="setup-title">{s.adminUsername ? `Your ${catalog[s.kind].title} account is ready` : vault ? "Create your vault" : "Set up your admin account"}</h2>
-            {s.adminUsername ? <Credentials key={servicePath(s)} s={s} /> : vault ? <p>Register your account. Innkeep closes registration before making your vault public. Sign in after setup finishes.</p> : <p>Create the first administrator here before making the app public.</p>}
+            <h2 id="setup-title">
+              {s.adminUsername
+                ? `Your ${catalog[s.kind].title} account is ready`
+                : vault
+                  ? "Create your vault"
+                  : "Set up your admin account"}
+            </h2>
+            {s.adminUsername ? (
+              <Credentials key={servicePath(s)} s={s} />
+            ) : vault ? (
+              <p>
+                Register your account. Innkeep closes registration before making your vault public. Sign in
+                after setup finishes.
+              </p>
+            ) : (
+              <p>Create the first administrator here before making the app public.</p>
+            )}
           </div>
-          <OpenApp s={s} label={s.adminUsername ? "Open app" : vault ? "Create account" : "Set up admin account"} />
+          <OpenApp
+            s={s}
+            label={s.adminUsername ? "Open app" : vault ? "Create account" : "Set up admin account"}
+          />
         </section>
       )}
       {s.ownerOnly && <Private kind={s.kind} />}
@@ -192,8 +213,11 @@ export function ServiceDetail({
       )}
       <nav ref={bar} className="service-tabs" aria-label="Service">
         {sections.map((name) => (
-          <a key={name} aria-current={section === name ? "page" : undefined}
-            href={servicePath(s) + (name === "logs" ? "" : "/" + name)}>
+          <a
+            key={name}
+            aria-current={section === name ? "page" : undefined}
+            href={servicePath(s) + (name === "logs" ? "" : "/" + name)}
+          >
             {name[0]!.toUpperCase() + name.slice(1)}
             {name === "version" && outdated(s) && <i aria-label="Update available" role="img" />}
           </a>
@@ -207,24 +231,40 @@ export function ServiceDetail({
       ) : (
         <div className="panels">
           {section === "domains" && <Address key={servicePath(s)} s={s} machine={machine} submit={submit} />}
-          {section === "version" && <Panel title="Version">
-            <div className="body">
-              {machine.memory?<p>Version {s.version}</p>:<Upgrade service={s} ask={ask} agents={!!machine.agents?.length} />}
-            </div>
-          </Panel>}
-          {section === "settings" && s.adminUsername && !needsSetup(s) && <Panel title="Initial admin account">
-            <div className="body"><Credentials key={servicePath(s)} s={s} /></div>
-          </Panel>}
-          {section === "settings" && <Panel title="Danger zone" danger>
-            <Row
-              label="Remove this service"
-              hint={`Deletes ${s.name} and its data. ${machine.name} and its other services keep running.`}
-            >
-              <button className="danger" disabled={working} onClick={() => ask({ kind: "remove", service: s })}>
-                Remove {s.name}
-              </button>
-            </Row>
-          </Panel>}
+          {section === "version" && (
+            <Panel title="Version">
+              <div className="body">
+                {machine.memory ? (
+                  <p>Version {s.version}</p>
+                ) : (
+                  <Upgrade service={s} ask={ask} agents={!!machine.agents?.length} />
+                )}
+              </div>
+            </Panel>
+          )}
+          {section === "settings" && s.adminUsername && !needsSetup(s) && (
+            <Panel title="Initial admin account">
+              <div className="body">
+                <Credentials key={servicePath(s)} s={s} />
+              </div>
+            </Panel>
+          )}
+          {section === "settings" && (
+            <Panel title="Danger zone" danger>
+              <Row
+                label="Remove this service"
+                hint={`Deletes ${s.name} and its data. ${machine.name} and its other services keep running.`}
+              >
+                <button
+                  className="danger"
+                  disabled={working}
+                  onClick={() => ask({ kind: "remove", service: s })}
+                >
+                  Remove {s.name}
+                </button>
+              </Row>
+            </Panel>
+          )}
         </div>
       )}
     </>

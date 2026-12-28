@@ -8,7 +8,8 @@ import { Icon } from "./icons"
 import { Select } from "./select"
 import {
   catalog,
-  kinds, wholeMachine,
+  availableApps,
+  kinds,
   policy,
   regions,
   sharing,
@@ -248,7 +249,7 @@ function Installer({
   close,
   save,
 }: InstallerProps & { cards: Picker }) {
-  const ordered = kinds.filter(k=>!machine.memory || !wholeMachine.includes(k)).sort((a,b) => cards[a].category.localeCompare(cards[b].category))
+  const ordered = availableApps(machine).sort((a, b) => cards[a].category.localeCompare(cards[b].category))
   function suggest(kind: Kind) {
     let name: string = kind
     for (let i = 2; names.includes(name); i++) name = `${kind}-${i}`
@@ -299,11 +300,11 @@ function Installer({
             value={category}
             change={filter}
             options={[
-              { value: "", label: "All categories", hint: String(kinds.length) },
-              ...[...new Set(kinds.map((k) => cards[k].category))].sort().map((c) => ({
+              { value: "", label: "All categories", hint: String(ordered.length) },
+              ...[...new Set(ordered.map((k) => cards[k].category))].sort().map((c) => ({
                 value: c,
                 label: c,
-                hint: String(kinds.filter((k) => cards[k].category === c).length),
+                hint: String(ordered.filter((k) => cards[k].category === c).length),
               })),
             ]}
           />
@@ -338,7 +339,8 @@ function Installer({
           ) : (
             <>
               <small>
-                {app.title} {app.version}{!machine.memory && " · "+policy(kind)}
+                {app.title} {app.version}
+                {!machine.memory && " · " + policy(kind)}
               </small>
               {cards[kind].untested && (
                 <p className="hint">Not tested on Innkeep yet. It stays private: only you can open it.</p>
@@ -440,11 +442,13 @@ function copy(ask: Confirmable): { title: string; text: string; button: string; 
         button: ask.kind === "reset" ? "Restore examples" : "Clear everything",
       }
     case "remove-machine":
-      if(ask.machine.memory)return {
-        title:`Disconnect ${ask.machine.name}`,
-        text:"Your server keeps running. If it’s offline, run sudo /opt/innkeep/uninstall on the server to remove the connector.",
-        button:"Disconnect", type:ask.machine.name
-      }
+      if (ask.machine.memory)
+        return {
+          title: `Disconnect ${ask.machine.name}`,
+          text: "Your server keeps running. If it’s offline, run sudo /opt/innkeep/uninstall on the server to remove the connector.",
+          button: "Disconnect",
+          type: ask.machine.name,
+        }
       return {
         title: `Delete ${ask.machine.name}`,
         text: "The machine and its disk are deleted permanently.",

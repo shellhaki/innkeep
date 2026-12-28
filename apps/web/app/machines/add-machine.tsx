@@ -54,11 +54,13 @@ export default function AddMachine({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
       })
+      if (r.status === 503) return "Server connections are unavailable. Contact the Innkeep administrator."
       if (r.status === 409) return "That name is in use or has a pending command. Try another name."
       if (!r.ok) throw Error()
       const result = await r.json()
       if (!/^[a-f0-9]{96}$/.test(result.code)) throw Error()
       setCode(result.code)
+      return ""
     } catch {
       return "Couldn’t create a command. Check your connection and try again."
     }

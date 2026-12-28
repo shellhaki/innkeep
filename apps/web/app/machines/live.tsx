@@ -61,26 +61,37 @@ export function useRemote() {
   const inventoryKey = workspace?.machines.map((m) => m.remote).join(",")
   useEffect(() => {
     if (!live || !inventoryKey) return
-    const own=inventoryKey.includes("own-")
+    const own = inventoryKey.includes("own-")
     let disposed = false
+    let generation = 0
     async function update() {
-      if (document.hidden) return
+      const current = ++generation
+      if (document.hidden) {
+        if (own)
+          setStates((prev) =>
+            Object.fromEntries(Object.entries(prev).filter(([id]) => !id.startsWith("own-"))),
+          )
+        return
+      }
       try {
-        if(own)setStates(prev=>Object.fromEntries(Object.entries(prev).filter(([id])=>!id.startsWith("own-"))))
-        const result = await fetch("/api/inventory", { signal:AbortSignal.timeout(12000), cache: "no-store", redirect: "error" })
+        const result = await fetch("/api/inventory", {
+          signal: AbortSignal.timeout(12000),
+          cache: "no-store",
+          redirect: "error",
+        })
         if (!result.ok) throw new Error()
         const states = await result.json()
-        if (disposed) return
+        if (disposed || current !== generation) return
         setStates(states)
         setUnreachable(false)
       } catch {
-        if (disposed) return
+        if (disposed || current !== generation) return
         setStates({})
         setUnreachable(true)
       }
     }
     void update()
-    const timer = setInterval(update, own?20000:60000)
+    const timer = setInterval(update, own ? 20000 : 60000)
     document.addEventListener("visibilitychange", update)
     return () => {
       disposed = true
@@ -115,14 +126,32 @@ export function useRemote() {
   }
   const machines = workspace?.machines.map((m) => ({
     ...m,
-    status: m.remote ? (states[m.remote] ?? (unreachable ? m.memory?"offline":"unknown" : "checking")) : "pending",
+    status: m.remote
+      ? (states[m.remote] ?? (unreachable ? (m.memory ? "offline" : "unknown") : "checking"))
+      : "pending",
   }))
   return {
-    workspace: workspace && machines ? { ...workspace, machines,services:workspace.services.map(s=>{
-      const m=machines.find(m=>m.name===s.machine)
-      if(!m?.memory)return s
-      return {...s,own:true,phase:s.phase==="Running" && m.status!=="running" ? (m.status==="checking"?"Checking" as const:"Offline" as const):s.phase}
-    }) } : workspace,
+    workspace:
+      workspace && machines
+        ? {
+            ...workspace,
+            machines,
+            services: workspace.services.map((s) => {
+              const m = machines.find((m) => m.name === s.machine)
+              if (!m?.memory) return s
+              return {
+                ...s,
+                own: true,
+                phase:
+                  s.phase === "Running" && m.status !== "running"
+                    ? m.status === "checking"
+                      ? ("Checking" as const)
+                      : ("Offline" as const)
+                    : s.phase,
+              }
+            }),
+          }
+        : workspace,
     error,
     pending,
     refresh,
