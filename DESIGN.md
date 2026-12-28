@@ -56,7 +56,7 @@ The workspace lives at `/machines` and shares the landing page's canvas, ink, em
 
 Opening a machine replaces the workspace navigation with the machine's own. Never list services outside their machine, except in search and activity.
 
-Draw a machine as the landing page's console. The chassis holds an ember display with live readings and a key for each service. Use the same keys to choose an app in the installer. Keep metal, scan lines and glow on the machine. Service rows, charts and settings use flat #151516 surfaces.
+Draw a machine as the landing page's console. The chassis holds an ember display with live readings and a key for each service. Use the same keys to choose an app or agent in the [picker](apps/web/app/machines/picker.tsx). Keys sit on a shelf at the left, and an ember display at the right shows the choice with its facts. Compact screens stack the two. A check marks apps tested on Innkeep. Keep metal, scan lines and glow on the machine. Service rows, charts and settings use flat #151516 surfaces.
 
 A lit ember lamp means running, a grey lamp means asleep, stopped or empty, and red means failed. Always pair the lamp with text. Ember also marks focus, the current page, charts and available updates. Use one white button per view for the next step. Use Geist for text and the system mono face for the display, engraving, axes and times.
 

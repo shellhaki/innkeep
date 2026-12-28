@@ -5,12 +5,11 @@ import { live } from "./live"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Problem, Submit, useTask, type Outcome } from "./form"
 import { Icon } from "./icons"
-import { Select } from "./select"
+import { Facts, Picker, Showcase } from "./picker"
 import {
   catalog,
   availableApps,
   kinds,
-  policy,
   regions,
   sharing,
   sizes,
@@ -26,10 +25,12 @@ export function Dialog({
   title,
   children,
   close,
+  wide,
 }: {
   title: ReactNode
   children: ReactNode
   close: () => void
+  wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -41,6 +42,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      className={wide ? "wide" : undefined}
       aria-labelledby="dialog-title"
       onCancel={(e) => {
         e.preventDefault()
@@ -212,10 +214,10 @@ type InstallerProps = {
   close: () => void
   save: (kind: Kind, name: string) => Promise<Outcome> | Outcome
 }
-type Picker = Record<Kind, { category: string; use: string; icon: string; beta: boolean; untested?: boolean; note?: string }>
-let cards: Picker | undefined
-let loading: Promise<Picker> | undefined
-async function loadCards(): Promise<Picker> {
+type Cards = Record<Kind, { category: string; use: string; icon: string; beta: boolean; untested?: boolean; note?: string }>
+let cards: Cards | undefined
+let loading: Promise<Cards> | undefined
+async function loadCards(): Promise<Cards> {
   const response = await fetch(pickerUrl)
   if (!response.ok) throw Error()
   const json = await response.json()
@@ -235,7 +237,7 @@ export function useCards() {
 
 export function AddService(props: InstallerProps) {
   const { data, error } = useCards()
-  if (!data) return <Dialog title="Add a service" close={props.close}>
+  if (!data) return <Dialog title="Add a service" close={props.close} wide>
     <p role="status">{error ? "Couldn’t load apps. Close and try again." : "Loading apps…"}</p>
   </Dialog>
   return <Installer {...props} cards={data} />
@@ -248,8 +250,10 @@ function Installer({
   names,
   close,
   save,
-}: InstallerProps & { cards: Picker }) {
-  const ordered = availableApps(machine).sort((a, b) => cards[a].category.localeCompare(cards[b].category))
+}: InstallerProps & { cards: Cards }) {
+  // Tested apps come first in their category.
+  const rank = (k: Kind) => cards[k].category + (cards[k].untested ? 2 : cards[k].beta ? 1 : 0) + catalog[k].title.toLowerCase()
+  const ordered = availableApps(machine).sort((a, b) => rank(a).localeCompare(rank(b)))
   function suggest(kind: Kind) {
     let name: string = kind
     for (let i = 2; names.includes(name); i++) name = `${kind}-${i}`
@@ -257,16 +261,6 @@ function Installer({
   }
   const [kind, setKind] = useState<Kind>(ordered[0]!)
   const [name, setName] = useState(() => suggest(kind))
-  const [query, search] = useState("")
-  const [category, filter] = useState("")
-  const results = ordered.filter((k) => {
-    const c = cards[k]
-    return (
-      (!category || c.category === category) &&
-      (catalog[k].title + " " + c.use).toLowerCase().includes(query.trim().toLowerCase())
-    )
-  })
-  const selected = results.includes(kind)
   const app = catalog[kind]
   const small = app.minimum > (machine.memory ?? machine.vcpu * 4096)
   const alone = sharing(kind, machine, services)
@@ -278,91 +272,72 @@ function Installer({
     if (name === suggest(kind)) setName(suggest(k))
   }
   return (
-    <Dialog title={`Add a service to ${machine.name}`} close={close}>
+    <Dialog title={`Add a service to ${machine.name}`} close={close} wide>
       <form
         className="installer"
         noValidate
         onSubmit={(e) => {
-          if (!selected || blocked) return e.preventDefault()
+          if (blocked) return e.preventDefault()
           submit(e, () => save(kind, name))
         }}
       >
-        <div className="filters field">
-          <input
-            type="search"
-            aria-label="Search apps"
-            placeholder="Search apps"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-          <Select
-            label="Category"
-            value={category}
-            change={filter}
-            options={[
-              { value: "", label: "All categories", hint: String(ordered.length) },
-              ...[...new Set(ordered.map((k) => cards[k].category))].sort().map((c) => ({
-                value: c,
-                label: c,
-                hint: String(ordered.filter((k) => cards[k].category === c).length),
-              })),
-            ]}
-          />
-        </div>
-        <fieldset className="catalog">
-          <legend className="sr-only">Apps</legend>
-          {!results.length && <p role="status">No apps match. Try another search or category.</p>}
-          {results.map((k) => (
-            <label key={k}>
-              <input type="radio" name="app" checked={kind === k} onChange={() => choose(k)} />
-              <AppIcon kind={k} size={26} icon={cards[k].icon} />
-              <span>
-                {catalog[k].title}
-                {cards[k].beta && <span className="beta"> {cards[k].untested ? "Untested" : "Beta"}</span>}
-                <small>{cards[k].use}</small>
-              </span>
-              <small>{catalog[k].memory ? catalog[k].memory + " MiB" : "Unmeasured"}</small>
-            </label>
-          ))}
-        </fieldset>
-        {results.length > 0 && !selected && <p role="status">Select an app to continue.</p>}
-        {selected &&
-          (alone ? (
-            <p role="status">
+        <Picker
+          noun="apps"
+          value={kind}
+          choose={(id) => choose(id as Kind)}
+          choices={ordered.map((k) => ({
+            id: k,
+            title: catalog[k].title,
+            icon: cards[k].icon,
+            words: cards[k].use + " " + cards[k].category,
+            group: cards[k].category,
+            proven: !cards[k].untested,
+          }))}
+        >
+          <Showcase icon={cards[kind].icon} title={app.title} by={cards[kind].category}>
+            {cards[kind].use}
+          </Showcase>
+          {alone ? (
+            <p role="status" className="hint">
               {alone} <a href="/machines">Choose another machine</a>
             </p>
           ) : small ? (
-            <p role="status">
+            <p role="status" className="hint">
               {app.title} needs at least {app.minimum / 1024} GiB.{" "}
               {!machine.memory && <a href={`/machines/${machine.name}/settings`}>Change size</a>}
             </p>
           ) : (
             <>
-              <small>
-                {app.title} {app.version}
-                {!machine.memory && " · " + policy(kind)}
-              </small>
+              <Facts
+                list={[
+                  ["Version", app.version],
+                  ["Memory", app.memory ? `About ${app.memory} MiB` : "Not measured"],
+                  ["Opens to", cards[kind].untested ? "Only you" : "Visitors, after setup"],
+                  ...(machine.memory ? [] : [["When idle", app.keepAwake ? "Stays awake" : "Sleeps after 15 min"] as [string, string]]),
+                ]}
+              />
               {cards[kind].untested && (
-                <p className="hint">Not tested on Innkeep yet. It stays private: only you can open it.</p>
+                <p className="hint">We haven’t tested this app yet, so it stays private to you.</p>
               )}
               {cards[kind].note && <p className="hint">{cards[kind].note}</p>}
               <MemoryNotice machine={machine} services={services} adding={kind} />
+              <NameField
+                label="Service name"
+                value={name}
+                change={setName}
+                taken={taken && !pending}
+                checked={checked}
+              />
             </>
-          ))}
-        <NameField
-          label="Service name"
-          value={name}
-          change={setName}
-          taken={taken && !pending}
-          checked={checked}
-        />
-        <Problem>{error}</Problem>
+          )}
+          <Problem>{error}</Problem>
+        </Picker>
         <div className="actions">
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <Submit pending={pending} disabled={!selected || blocked} waiting="Starting install">
-            Install {selected && app.title}
+          <Submit pending={pending} disabled={blocked} waiting="Starting install">
+            Install {app.title}
           </Submit>
         </div>
       </form>

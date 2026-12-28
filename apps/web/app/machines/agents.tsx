@@ -5,6 +5,7 @@ import { AgentTerminal } from "./agent-terminal"
 import { Dialog } from "./dialogs"
 import { Panel, Problem, Row, Submit, useTask } from "./form"
 import { Icon } from "./icons"
+import { Facts, Picker, Showcase } from "./picker"
 import { live } from "./live"
 import { agentKinds, agents, agentSections, catalog, wholeMachine, type Agent, type AgentKind, type AgentSection, type Machine, type Service } from "./model"
 import { Status } from "./service"
@@ -87,19 +88,12 @@ export function MachineAgents({ machine, services }: { machine: Machine; service
 }
 
 export function AddAgent({ machine, operate, close }: { machine: Machine; operate: Operate; close: () => void }) {
-  const [query, search] = useState("")
   const taken = machine.agents?.map((a) => a.kind) ?? []
-  const results = agentKinds.filter((k) =>
-    [agents[k].title, agents[k].maker, agents[k].description]
-      .join(" ")
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  )
   const [kind, choose] = useState(agentKinds.find((k) => !taken.includes(k)))
   const { pending, error, run } = useTask()
-  const chosen = kind && results.includes(kind) ? agents[kind] : undefined
+  const chosen = kind && agents[kind]
   return (
-    <Dialog title={`Add an agent to ${machine.name}`} close={close}>
+    <Dialog title={`Add an agent to ${machine.name}`} close={close} wide>
       <form
         className="installer"
         onSubmit={(e) => {
@@ -107,46 +101,38 @@ export function AddAgent({ machine, operate, close }: { machine: Machine; operat
           if (kind && chosen) void run(() => operate(kind, "install"))
         }}
       >
-        <div className="field">
-          <input
-            type="search"
-            aria-label="Search agents"
-            placeholder="Search agents"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-        </div>
-        <fieldset className="catalog">
-          <legend className="sr-only">Agents</legend>
-          {!results.length && <p role="status">No agents match. Try another search.</p>}
-          {results.map((k) => (
-            <label key={k}>
-              <input
-                type="radio"
-                name="agent"
-                disabled={taken.includes(k)}
-                checked={kind === k}
-                onChange={() => choose(k)}
+        <Picker
+          noun="agents"
+          value={kind}
+          choose={(id) => choose(id as AgentKind)}
+          choices={agentKinds.map((k) => ({
+            id: k,
+            title: agents[k].title,
+            icon: agents[k].icon,
+            words: agents[k].maker + " " + agents[k].description,
+            taken: taken.includes(k),
+          }))}
+        >
+          {chosen && (
+            <>
+              <Showcase icon={chosen.icon} title={chosen.title} by={chosen.maker}>
+                {chosen.description}
+              </Showcase>
+              <Facts
+                list={[
+                  ["Version", chosen.version],
+                  ["Sign-in", "Your own account"],
+                  ["Machine", "Stays awake"],
+                ]}
               />
-              <Mark kind={k} size={26} />
-              <span>
-                {agents[k].title}
-                <small>{agents[k].description}</small>
-              </span>
-              <small>{taken.includes(k) ? "Installed" : agents[k].maker}</small>
-            </label>
-          ))}
-        </fieldset>
-        {chosen && (
-          <>
-            <p className="hint">{chosen.note}</p>
-            <p className="hint">
-              You sign in with your own account, under {chosen.maker}’s <a href={chosen.terms}>terms</a>. Running
-              agents keep this machine awake.
-            </p>
-          </>
-        )}
-        <Problem>{error}</Problem>
+              <p className="hint">{chosen.note}</p>
+              <p className="hint">
+                {chosen.maker}’s <a href={chosen.terms}>terms</a> apply.
+              </p>
+            </>
+          )}
+          <Problem>{error}</Problem>
+        </Picker>
         <div className="actions">
           <button type="button" onClick={close}>
             Cancel

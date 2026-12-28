@@ -35,6 +35,8 @@ Pick an app. Innkeep installs it on your machine, gives it an HTTPS address and 
 
 ![Icons of the apps in the catalog](docs/images/apps.png)
 
+![The app picker, with n8n selected](docs/images/picker.png)
+
 Every image is pinned to an exact digest. Many apps are still marked **Untested**. You can install and use those, but only you can open them. [Testing one](CONTRIBUTING.md#add-or-test-an-app) is a great first contribution. See the [full list](docs/catalog.md).
 
 ## 15 AI agents
